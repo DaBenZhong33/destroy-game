@@ -4,7 +4,7 @@ import { inStreet, prepare, type Player } from './walk.ts';
 
 const radius = .30, height = 1.8, maxStep = .21, epsilon = 1e-6;
 
-export function locomotion(city: City, objects: Obstacle[], parts: readonly ApartmentPart[]) {
+export function locomotion(city: City, objects: Obstacle[], parts: readonly ApartmentPart[], missing: ReadonlySet<string> = new Set()) {
   const neighbors = city.buildings.filter(b => b.id !== '120').map(prepare);
   const sidewalks = city.sidewalks.map(prepare);
   const apartment = city.buildings.find(b => b.id === '120');
@@ -29,6 +29,7 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
     let ceiling = Infinity;
     const local = cells.get(key(Math.floor(x / 2), Math.floor(z / 2)));
     if (local) for (const p of local) {
+      if (missing.has(p.id)) continue;
       if (Math.abs(x - p.x) >= p.width / 2 + radius || Math.abs(z - p.z) >= p.depth / 2 + radius) continue;
       const top = p.y + p.height / 2;
       if (top <= feet + step + epsilon) floor = Math.max(floor, top);

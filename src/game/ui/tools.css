@@ -1,0 +1,60 @@
+#toolbelt {
+  position: fixed;
+  left: 50%;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  background: #10191de0;
+  padding: 4px;
+  border: 1px solid #ffffff40;
+  border-radius: 8px;
+  box-shadow: 0 3px 13px #0004;
+}
+#toolbelt button, #use {
+  width: 44px;
+  height: 44px;
+  background: transparent;
+  border-radius: 5px;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#toolbelt button:hover { background: #ffffff21; }
+#toolbelt button[aria-pressed=true] { background: #ffd06a; color: #212723; }
+#toolbelt svg, #use svg { width: 23px; height: 23px; pointer-events: none; }
+#reticle {
+  position: fixed;
+  pointer-events: none;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 9px;
+  height: 9px;
+  color: #fff;
+  border: 2px solid;
+  border-radius: 50%;
+  box-shadow: 0 0 1px 1px #0008, inset 0 0 1px 1px #0005;
+}
+#reticle.ready { color: #ffd15a; width: 13px; height: 13px; }
+#reticle.carrying { color: #74f4e3; }
+#use {
+  position: fixed;
+  display: none;
+  width: 65px;
+  height: 65px;
+  border-radius: 50%;
+  right: max(24px, env(safe-area-inset-right));
+  bottom: calc(max(30px, env(safe-area-inset-bottom)) + 76px);
+  background: #112325c4;
+  border: 2px solid #ffffff9e;
+}
+#use.ready { border-color: #ffd06a; color: #ffd06a; }
+#use:active { color: #27271d; background: #ffd06a; }
+@media (any-pointer: coarse) {
+  #use { display: flex; }
+}
+@media (any-pointer: coarse) and (max-width: 470px) {
+  #toolbelt { bottom: max(8px, env(safe-area-inset-bottom)); gap: 1px; }
+  #stick { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 68px); }
+}

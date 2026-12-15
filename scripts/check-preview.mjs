@@ -86,6 +86,20 @@ try {
       await page.evaluate(() => Object.assign(window.preview.player,
         {x: -13.5975, y: .15, z: 8.35, yaw: -2.45, pitch: -.08}));
       await canvas.screenshot({path: path.replace('.png', '-deli.png')});
+      await page.evaluate(() => Object.assign(window.preview.player,
+        {x: -6.25, y: .15, z: 8.6, yaw: Math.PI / 2, pitch: 0}));
+      for (let i = 1; i <= 2; i++) {
+        if (width < height) await page.locator('#use').tap();
+        else await page.keyboard.press('f');
+        await page.waitForFunction(n => window.preview.marks.get('shell/east/pane/0')?.amount === n, i);
+      }
+      assert.ok(await page.evaluate(() => window.preview.missing.has('shell/east/pane/0')));
+      await page.keyboard.press('2');
+      await page.evaluate(() => { window.preview.player.z = 10.3; });
+      await page.keyboard.down('f');
+      await page.waitForFunction(() => window.preview.marks.size > 1);
+      await page.keyboard.up('f');
+      await canvas.screenshot({path: path.replace('.png', '-open.png')});
       assert.deepEqual(errors, []);
     } finally {
       if (errors.length) console.error(errors);

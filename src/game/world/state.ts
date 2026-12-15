@@ -1,5 +1,6 @@
 import type { City, Obstacle } from '../city/types.ts';
 import { spawn } from '../gameplay/walk.ts';
+import type { Mark } from '../destruction/damage.ts';
 import type { ApartmentPart } from './apartment.ts';
 
 export type EntityId = `${'building' | 'sidewalk' | 'curb' | 'street'}:${string}`;
@@ -30,6 +31,9 @@ export function blueprint(city: City, objects: Obstacle[], parts: ApartmentPart[
 }
 
 export class WorldState {
+  readonly marks = new Map<string, Mark>();
+  readonly missing = new Set<string>();
+  meshMs = 0;
   readonly player = spawn();
   tick = 0;
   generation = 0;
@@ -50,6 +54,8 @@ export class WorldState {
     Object.assign(this.player, spawn());
   }
   reset() {
+    this.marks.clear();
+    this.missing.clear();
     this.generation++;
     this.tick = 0;
     this.revisions.clear();

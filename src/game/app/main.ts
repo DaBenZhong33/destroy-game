@@ -1,4 +1,8 @@
-import { PerspectiveCamera, Scene } from 'three/webgpu';
+import { PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
+import { createTools } from '../rendering/tools';
+import { projection } from '../rendering/changes';
+import { actions } from '../ui/actions';
+import { cast, strike, damage } from '../destruction/damage';
 import source from '../city/orchard.json';
 import { district } from '../city/district';
 import { buildFacades } from '../city/facades';
@@ -33,7 +37,15 @@ async function start() {
   const world = new WorldState(blueprint(city, objects, [...rooms, ...shell]));
   buildRooms(scene, rooms);
   buildEnvelope(scene, shell);
-  const walk = locomotion(city, objects, world.blueprint.parts);
+  const { parts } = world.blueprint;
+  const walk = locomotion(city, objects, parts, world.missing);
+  const view = projection(scene, world);
+  const tools = createTools(renderer, canvas);
+  const action = actions(canvas);
+  const buttons = action.state;
+  const dir = new Vector3();
+  const pause = document.querySelector('dialog')!;
+  let lastStrike = -Infinity;
   const { player } = world;
   const input = controls(canvas, player, () => world.home());
   const clock = fixedClock();
@@ -53,8 +65,25 @@ async function start() {
   function frame(now: number) {
     const elapsed = (now - last) / 1000;
     last = now;
-    if (!document.querySelector('dialog')!.open) clock(elapsed, dt => {
+    if (pause.open) action.cancel();
+    else clock(elapsed, dt => {
       input(dt, walk);
+      camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+      camera.position.set(player.x, eye + 1.64, player.z);
+      camera.getWorldDirection(dir);
+      if (buttons.tool !== 2 && (buttons.pressed ||
+          (buttons.tool === 1 && buttons.active && world.tick - lastStrike >= 10))) {
+        lastStrike = world.tick;
+        tools.swing();
+        const events = strike(parts, world.missing, camera.position, dir, buttons.tool === 1);
+        const changed = damage(parts, world.marks, world.missing, events);
+        if (changed.length) {
+          world.change('building:120');
+          view.sync(changed);
+        }
+      }
+      buttons.pressed = false;
+      view.effects.tick(dt);
       world.tick++;
     });
     eye = player.grounded && Math.abs(eye - player.y) < .45
@@ -62,6 +91,8 @@ async function start() {
     camera.position.set(player.x, eye + 1.64, player.z);
     camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
     renderer.render(scene, camera);
+    const hit = cast(parts, world.missing, camera.position, camera.getWorldDirection(dir), buttons.tool === 0 ? 3 : 8);
+    tools.draw(buttons.tool, buttons.active, buttons.tool !== 2 && !!hit, false);
     requestAnimationFrame(frame);
   }
   frame(last);
