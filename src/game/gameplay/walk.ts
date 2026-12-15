@@ -1,4 +1,4 @@
-import type { City, Footprint, Obstacle } from '../city/types.ts';
+import type { Footprint } from '../city/types.ts';
 
 export function spawn() {
   return { x: 3.55, y: 0, z: -1.35, yaw: 2.185, pitch: .127, vy: 0, grounded: true };
@@ -30,22 +30,3 @@ export function prepare({rings}: Footprint) {
 export const streetLimit = 42, streetHalfWidth = 8.6;
 export const inStreet = (x: number, z: number) =>
   Math.max(Math.abs(x), Math.abs(z)) <= streetLimit && Math.min(Math.abs(x), Math.abs(z)) <= streetHalfWidth;
-
-export function walkSpace(city: City, objects: Obstacle[]) {
-  const walls = city.buildings.map(prepare);
-  const sidewalks = city.sidewalks.map(prepare);
-  function clear(x: number, z: number) {
-    return inStreet(x, z) && !walls.some(hit => hit(x, z, .38)) &&
-      !objects.some(o => Math.abs(o.x - x) < o.halfX + .27 && Math.abs(o.z - z) < o.halfZ + .27);
-  }
-  return (player: Player, right: number, forward: number, distance: number) => {
-    if (!right && !forward) return;
-    const cos = Math.cos(player.yaw), sin = Math.sin(player.yaw);
-    const stride = distance / Math.max(1, Math.hypot(right, forward));
-    const dx = (right * cos - forward * sin) * stride;
-    const dz = (-right * sin - forward * cos) * stride;
-    if (clear(player.x + dx, player.z)) player.x += dx;
-    if (clear(player.x, player.z + dz)) player.z += dz;
-    player.y = sidewalks.some(hit => hit(player.x, player.z, 0)) ? .15 : 0;
-  };
-}

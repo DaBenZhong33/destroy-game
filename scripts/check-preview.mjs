@@ -71,6 +71,21 @@ try {
       await page.locator('#pause').click();
       await page.locator('#home').click();
       assert.deepEqual(await page.evaluate(() => window.preview.player), initial);
+      await page.evaluate(() => Object.assign(window.preview.player,
+        {x: -15.75, y: .15, z: 6, yaw: Math.PI, pitch: .08}));
+      await page.keyboard.down('Shift');
+      await page.keyboard.down('w');
+      await page.waitForFunction(() => window.preview.player.z > 9);
+      await canvas.screenshot({path: path.replace('.png', '-stair.png')});
+      await page.waitForFunction(() => window.preview.player.z > 18 && window.preview.player.y > 3.94);
+      await page.keyboard.up('w');
+      await page.keyboard.down('s');
+      await page.waitForFunction(() => window.preview.player.z < 7 && window.preview.player.y < .16);
+      await page.keyboard.up('s');
+      await page.keyboard.up('Shift');
+      await page.evaluate(() => Object.assign(window.preview.player,
+        {x: -13.5975, y: .15, z: 8.35, yaw: -2.45, pitch: -.08}));
+      await canvas.screenshot({path: path.replace('.png', '-deli.png')});
       assert.deepEqual(errors, []);
     } finally {
       if (errors.length) console.error(errors);

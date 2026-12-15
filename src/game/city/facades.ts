@@ -83,24 +83,23 @@ function shop(f: Front, left: number, width: number, kind: number, near: boolean
   for (let k = 0; k < count; k++) {
     const u = left + 0.12 + (k + 0.5) * step;
     const tile = kind === 0 ? (k % 2 === 0 ? 11 : 8) : kind === 1 ? 9 : (kind === 2 ? 10 : 11);
-    f.panel(u, 1.58, 0.037, step, height, tile);
+    if (kind > 1) f.panel(u, 1.58, 0.037, step, height, tile);
     if (near) {
       f.box(u - step / 2, 1.52, 0.08, 0.075, 2.47, 0.13, iron);
       f.box(u, 2.32, 0.075, step, 0.075, 0.1, iron);
     }
   }
-  f.box(center, 0.295, 0.075, width, 0.35, 0.16, color);
+  if (!entry) f.box(center, 0.295, 0.075, width, 0.35, 0.16, color);
   f.box(center, 3.13, 0.12, width, 0.83, 0.25, color);
   f.panel(center, 3.15, 0.252, width - 0.18, 0.76, 16 + kind);
   for (const d of [-1, 1]) f.box(center + d * (width / 2 - 0.079), 1.49, 0.098, 0.16, 2.75, 0.22, color);
   if (!near) return;
   f.box(center, 2.716, 0.13, width, 0.083, 0.29, iron);
-  f.box(center, 0.457, 0.118, width, 0.076, 0.2, stone);
+  if (!entry) f.box(center, 0.457, 0.118, width, 0.076, 0.2, stone);
   if (entry) {
     const door = left + 0.12 + step * (kind === 0 ? count - 0.5 : 0.5);
-    f.box(door, 1.379, 0.124, 1.23, 2.46, 0.21, iron);
-    f.panel(door, 1.36, 0.232, 1.116, 2.396, 12);
-    f.box(door - 0.389, 1.271, 0.266, 0.037, 0.465, 0.057, '#d6c594');
+    for (const d of [-.64, .64]) f.box(door + d, 1.325, .09, .08, 2.35, .18, iron);
+    f.box(door, 2.54, .095, 1.36, .08, .19, iron);
     f.box(door, 0.168, 0.174, 1.32, 0.052, 0.342, stone);
   }
   if (!awning) return;
@@ -120,13 +119,11 @@ function apartment(f: Front) {
   const width = w * 0.54 - 1.2;
   shop(f, left, width, 0, true, true, true);
   shop(f, f.cornerLeft ? door + 1.2 : 0, w * 0.46 - 1.2, 1, true, false, true);
-  f.box(door, 1.89, 0.035, 2.4, 3.50, 0.096, '#453e35');
+  f.box(door, 3.07, 0.035, 2.4, 1.14, 0.096, '#453e35');
   for (const d of [-0.91, 0.91]) {
     f.box(door + d, 1.85, 0.096, 0.37, 3.45, 0.21, stone);
     f.box(door + d, 0.42, 0.127, 0.42, 0.54, 0.26, '#81796c');
   }
-  f.panel(door, 1.46, 0.089, 1.45, 2.6, 7);
-  f.box(door, 1.34, 0.116, 0.048, 2.34, 0.067, '#928165');
   f.box(door, 3.15, 0.136, 1.5, 0.8, 0.2, '#123e36');
   f.panel(door, 3.15, 0.241, 0.9, 0.8, 14);
   f.box(door + 0.91, 1.4, 0.23, 0.21, 0.36, 0.074, '#364043');
@@ -195,7 +192,7 @@ export function buildFacades(scene: Scene, buildings: readonly Building[]) {
     const main = id === '120', seed = hash(id);
     const color = new Color(main ? '#d07854' : bricks[seed % bricks.length]);
     const fronts: Front[] = [];
-    batch.walls.roof(rings, height);
+    if (!main) batch.walls.roof(rings, height);
     for (const [index, ring] of rings.entries()) {
       // 统一外环顺时针，内环反向；面板文字和法线始终朝室外。
       const area = ring.reduce((sum, [x, z], i) => {
@@ -206,7 +203,7 @@ export function buildFacades(scene: Scene, buildings: readonly Building[]) {
       for (const [i, [x, z]] of path.entries()) {
         const [nx, nz] = path[(i + 1) % path.length];
         if (Math.hypot(nx - x, nz - z) < 0.001) continue;
-        batch.walls.quad(x, z, nx, nz, -0.04, height + 0.04, color);
+        if (!main) batch.walls.quad(x, z, nx, nz, -0.04, height + 0.04, color);
         if (index === 0) fronts.push(new Front(batch, x, z, nx, nz));
       }
     }

@@ -5,7 +5,7 @@ import { inStreet, prepare, type Player } from './walk.ts';
 const radius = .30, height = 1.8, maxStep = .21, epsilon = 1e-6;
 
 export function locomotion(city: City, objects: Obstacle[], parts: readonly ApartmentPart[]) {
-  const neighbors = city.buildings.filter(b => !parts.length || b.id !== '120').map(prepare);
+  const neighbors = city.buildings.filter(b => b.id !== '120').map(prepare);
   const sidewalks = city.sidewalks.map(prepare);
   const apartment = city.buildings.find(b => b.id === '120');
   const interior = apartment && prepare(apartment);

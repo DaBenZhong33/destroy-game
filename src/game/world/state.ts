@@ -1,11 +1,13 @@
 import type { City, Obstacle } from '../city/types.ts';
 import { spawn } from '../gameplay/walk.ts';
+import type { ApartmentPart } from './apartment.ts';
 
 export type EntityId = `${'building' | 'sidewalk' | 'curb' | 'street'}:${string}`;
 export interface WorldBlueprint {
   readonly city: City;
   readonly objects: Obstacle[];
   readonly entities: readonly EntityId[];
+  readonly parts: readonly ApartmentPart[];
 }
 
 function freeze<T>(node: T): T {
@@ -16,14 +18,15 @@ function freeze<T>(node: T): T {
   return node;
 }
 
-export function blueprint(city: City, objects: Obstacle[]): WorldBlueprint {
+export function blueprint(city: City, objects: Obstacle[], parts: ApartmentPart[] = []): WorldBlueprint {
   const entities: EntityId[] = [];
   for (const b of city.buildings) entities.push(`building:${b.id}`);
   for (const s of city.sidewalks) entities.push(`sidewalk:${s.id}`);
   for (const c of city.curbs) entities.push(`curb:${c.id}`);
   for (const o of objects) entities.push(`street:${o.id}`);
   if (new Set(entities).size !== entities.length) throw new Error('重复场景编号');
-  return freeze({ city, objects, entities: entities.sort() });
+  if (new Set(parts.map(p => p.id)).size !== parts.length) throw new Error('重复部件编号');
+  return freeze({ city, objects, parts, entities: entities.sort() });
 }
 
 export class WorldState {
