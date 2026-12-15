@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>纽约街角 · 破坏沙盒</title>
+  <style>/*STYLE*/</style>
+</head>
+<body>
+  <canvas id="city" aria-label="纽约街角，第一人称自由沙盒" tabindex="0"></canvas>
+  <div class="location">
+    <div class="place"><i data-lucide="map-pin"></i><strong id="area">纽约 · 下东区</strong></div>
+    <div class="score"><i data-lucide="boxes"></i>已破坏<b id="count">0</b></div>
+  </div>
+  <nav id="actions">
+    <button id="reset" title="重置街区" aria-label="重置街区"><i data-lucide="rotate-ccw"></i></button>
+    <button id="sound" title="关闭声音" aria-label="关闭声音"><i data-lucide="volume-2"></i></button>
+    <button id="pause" title="暂停" aria-label="暂停"><i data-lucide="pause"></i></button>
+  </nav>
+  <div id="reticle"></div>
+  <div id="damage" hidden><span></span><div></div></div>
+  <div id="notification" role="status"></div>
+  <div id="tools"><strong id="toolname">拆解锤</strong>
+    <button aria-label="拆解锤" title="拆解锤" aria-pressed="true"><b>1</b><img alt=""></button>
+    <button aria-label="共振器" title="共振器" aria-pressed="false"><b>2</b><img alt=""></button>
+    <button aria-label="引力夹爪" title="引力夹爪" aria-pressed="false"><b>3</b><img alt=""></button>
+  </div>
+  <div id="pad"><span></span></div>
+  <button class="touch" id="jump" aria-label="跳跃"><i data-lucide="arrow-big-up"></i></button>
+  <button class="touch" id="use" aria-label="使用工具"><i data-lucide="hammer"></i></button>
+  <dialog id="menu">
+    <h1>已暂停</h1>
+    <label>画面质量<select id="quality"><option value="low">流畅</option><option value="mid" selected>均衡</option><option value="high">精细</option></select></label>
+    <label>视角灵敏度<input id="sensitivity" type="range" min=".4" max="2" step=".1" value="1"></label>
+    <button id="return"><i data-lucide="map-pin"></i>回到街口</button>
+    <button id="restart"><i data-lucide="rotate-ccw"></i>重置街区</button>
+    <button id="resume"><i data-lucide="play"></i>继续游戏</button>
+  </dialog>
+  <div id="loading">正在载入街区…</div>
+  <script>/*GAME*/</script>
+</body>
+</html>
