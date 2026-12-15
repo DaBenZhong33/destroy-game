@@ -46,5 +46,9 @@ export async function setupGrip(scene: Scene, world: WorldState) {
     physics.restore(pose, world.missing);
     sync();
   }
-  return {canGrab, step, release, restore, remove: physics.remove};
+  function remove(id: string) {
+    physics.remove(id);
+    sync();
+  }
+  return {canGrab, step, release, restore, remove};
 }

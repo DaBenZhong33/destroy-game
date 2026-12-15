@@ -44,4 +44,5 @@ export function daylight(scene: T.Scene, renderer: T.WebGPURenderer) {
     towers.setColorAt(i, new T.Color([0x67747b, 0x7f878c, 0x9c9086][i % 3]));
   }
   scene.add(towers);
+  return sun;
 }

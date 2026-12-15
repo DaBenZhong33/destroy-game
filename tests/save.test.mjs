@@ -25,7 +25,7 @@ test('不接受异版、缺字段、无效坐标、空中或姿态损坏的侧�
     { version: 2 }, { scene: 'orchard-2' }, { player: null }, { damage: {} }, { sign: [] },
     ...[{ pitch: 7 }, { x: 45 }, { z: Infinity }, { yaw: NaN }, { y: null }].map(p => ({ player: { ...sample.player, ...p } })),
     ...[{ x: 0 }, { held: true }, { sleeping: false }, { detached: true, qw: 0 }, { qx: NaN },
-      { detached: true, y: '0' }].map(s => ({ sign: { ...sample.sign, ...s } })),
+      { detached: true, x: 30, z: 30 }, { detached: true, y: '0' }].map(s => ({ sign: { ...sample.sign, ...s } })),
   ]) assert.equal(valid({ ...sample, ...change }), false, JSON.stringify(change));
   for (const broken of [null, [], '', undefined]) assert.equal(valid(broken), false);
 });

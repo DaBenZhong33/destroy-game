@@ -32,5 +32,10 @@ export function actions(canvas: HTMLCanvasElement) {
   });
   window.addEventListener('keyup', e => { if (e.code === 'KeyF') stop(); });
   window.addEventListener('blur', cancel);
+  canvas.addEventListener('pointercancel', cancel);
+  document.addEventListener('pointerlockchange', () => {
+    if (!document.pointerLockElement) cancel();
+  });
+  document.addEventListener('visibilitychange', cancel);
   return {state, cancel, select};
 }

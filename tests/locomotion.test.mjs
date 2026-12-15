@@ -16,6 +16,17 @@ const move = locomotion(city, [], parts);
 const close = (value, expected) => assert.ok(Math.abs(value - expected) < 1e-6, value + ' 应为 ' + expected);
 const playerAt = (x, z = 6, y = .15) => ({ ...spawn(), yaw: 0, x, z, y });
 
+test('拆掉脚下支撑后不接受上一物理步的站立位置，落稳后恢复', () => {
+  const missing = new Set();
+  const simulate = locomotion(city, [], parts, missing);
+  const p = playerAt(-13.05, 18.45, 3.95);
+  assert.ok(simulate.safe(p));
+  missing.add('120/slab/2a');
+  assert.equal(simulate.safe(p), false);
+  for (let i = 0; i < 90; i++) simulate(p, 0, 0, 0, false, dt);
+  assert.ok(p.grounded && p.y < 3 && simulate.safe(p));
+});
+
 function advance(p, dx, dz, count) {
   for (let i = 0; i < count; i++) move(p, dx, -dz, stride, false, dt);
 }

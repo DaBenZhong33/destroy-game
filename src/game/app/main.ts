@@ -33,7 +33,7 @@ async function start() {
   const renderer = await initialize(canvas, options.has('webgl'), !low);
   const scene = new Scene();
   const camera = new PerspectiveCamera(66, 1, .04, 300);
-  daylight(scene, renderer);
+  const sun = daylight(scene, renderer);
   if (low) renderer.shadowMap.enabled = false;
   const city = district(source);
   buildFacades(scene, city.buildings);
@@ -72,7 +72,7 @@ async function start() {
     view.sync(new Set([...previous, ...world.marks.keys()]), false);
   }
   const saves = await installSaves({
-    stable: () => world.sign.sleeping && player.grounded,
+    stable: () => world.sign.sleeping && player.grounded && walk.safe(player),
     validPart: id => view.parts.has(id),
     release: () => { action.cancel(); grip.release(); },
     capture: () => {
@@ -104,15 +104,18 @@ async function start() {
     const elapsed = (now - last) / 1000;
     last = now;
     if (pause.open) action.cancel();
-    if (!pause.open || !world.sign.sleeping || !player.grounded) clock(elapsed, dt => {
+    if (!pause.open || !world.sign.sleeping || !player.grounded || !walk.safe(player)) clock(elapsed, dt => {
       if (!pause.open) input(dt, walk);
       else walk(player, 0, 0, 0, false, dt);
       camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
       camera.position.set(player.x, eye + 1.64, player.z);
       camera.getWorldDirection(dir);
-      const held = world.sign.held;
+      const before = world.sign;
       const contacts = grip.step(camera.position, dir, buttons.tool === 2 && buttons.pressed, buttons.tool === 2 && buttons.active);
-      if (held || !world.sign.sleeping) saves.changed();
+      if (before !== world.sign) {
+        sun.shadow.needsUpdate = true;
+        saves.changed();
+      }
       const events: Mark[] = contacts.map(({id, speed}) => {
         const p = view.parts.get(id)!;
         const clamp = (a: number, center: number, size: number) => Math.max(center - size / 2, Math.min(center + size / 2, a));

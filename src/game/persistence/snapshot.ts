@@ -1,3 +1,5 @@
+import { inStreet } from '../gameplay/walk.ts';
+
 export type SaveSnapshot = {
   version: 1;
   scene: 'orchard-1';
@@ -32,5 +34,6 @@ export function validateSnapshot(value: unknown, validPart: (id: string) => bool
       !within(s.qx, -1, 1) || !within(s.qy, -1, 1) || !within(s.qz, -1, 1) || !within(s.qw, -1, 1)) return false;
   if (!s.detached) return Math.abs(s.x + 8.02) < .001 && Math.abs(s.y - 4.5) < .001 && Math.abs(s.z - 6.77) < .001 &&
     s.qx === 0 && s.qy === 0 && s.qz === 0 && s.qw === 1;
-  return Math.abs(Math.hypot(s.qx, s.qy, s.qz, s.qw) - 1) < .001;
+  const inApartment = s.x >= -22.65 && s.x <= -7.65 && s.z >= 7.7 && s.z <= 19.7;
+  return (inStreet(s.x, s.z) || inApartment) && Math.abs(Math.hypot(s.qx, s.qy, s.qz, s.qw) - 1) < .001;
 }
