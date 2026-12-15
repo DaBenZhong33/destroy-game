@@ -131,8 +131,6 @@ function apartment(f: Front) {
   f.panel(left + width * 0.38, 1.24, 0.053, 0.48, 0.79, 15);
   const blade = f.cornerLeft ? 0.37 : w - 0.37;
   for (const y of [3.71, 5.3]) f.box(blade, y, 0.76, 0.071, 0.08, 1.54, iron);
-  f.box(blade, 4.5, 0.93, 0.23, 1.96, 1.12, '#ac241b');
-  for (const d of [-1, 1]) f.panel(blade + d * 0.119, 4.5, 0.93, 1.08, 1.92, 13, d);
 }
 
 function waterTower(batch: Blocks, x: number, y: number, z: number) {

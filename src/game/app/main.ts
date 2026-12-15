@@ -15,6 +15,7 @@ import { buildShell } from '../world/shell';
 import { buildRooms } from '../rendering/rooms';
 import { buildEnvelope } from '../rendering/shell';
 import { locomotion } from '../gameplay/locomotion';
+import { setupGrip } from '../gameplay/grab';
 import { fixedClock } from './clock';
 import { blueprint, WorldState } from '../world/state';
 import { controls } from '../ui/controls';
@@ -39,6 +40,7 @@ async function start() {
   buildEnvelope(scene, shell);
   const { parts } = world.blueprint;
   const walk = locomotion(city, objects, parts, world.missing);
+  const grip = await setupGrip(scene, world);
   const view = projection(scene, world);
   const tools = createTools(renderer, canvas);
   const action = actions(canvas);
@@ -47,7 +49,7 @@ async function start() {
   const pause = document.querySelector('dialog')!;
   let lastStrike = -Infinity;
   const { player } = world;
-  const input = controls(canvas, player, () => world.home());
+  const input = controls(canvas, player, () => { grip.release(); world.home(); });
   const clock = fixedClock();
   if (options.has('check')) Object.assign(window, { preview: world });
 
@@ -71,6 +73,7 @@ async function start() {
       camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
       camera.position.set(player.x, eye + 1.64, player.z);
       camera.getWorldDirection(dir);
+      grip.step(camera.position, dir, buttons.tool === 2 && buttons.pressed, buttons.tool === 2 && buttons.active);
       if (buttons.tool !== 2 && (buttons.pressed ||
           (buttons.tool === 1 && buttons.active && world.tick - lastStrike >= 10))) {
         lastStrike = world.tick;
@@ -79,6 +82,7 @@ async function start() {
         const changed = damage(parts, world.marks, world.missing, events);
         if (changed.length) {
           world.change('building:120');
+          for (const id of changed) if (world.missing.has(id)) grip.remove(id);
           view.sync(changed);
         }
       }
@@ -92,7 +96,8 @@ async function start() {
     camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
     renderer.render(scene, camera);
     const hit = cast(parts, world.missing, camera.position, camera.getWorldDirection(dir), buttons.tool === 0 ? 3 : 8);
-    tools.draw(buttons.tool, buttons.active, buttons.tool !== 2 && !!hit, false);
+    const target = buttons.tool === 2 ? grip.canGrab(camera.position, dir) : !!hit;
+    tools.draw(buttons.tool, buttons.active, target, world.sign.held);
     requestAnimationFrame(frame);
   }
   frame(last);

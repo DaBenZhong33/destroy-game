@@ -1,6 +1,7 @@
 import type { City, Obstacle } from '../city/types.ts';
 import { spawn } from '../gameplay/walk.ts';
 import type { Mark } from '../destruction/damage.ts';
+import type { SignPose } from '../physics/sign.ts';
 import type { ApartmentPart } from './apartment.ts';
 
 export type EntityId = `${'building' | 'sidewalk' | 'curb' | 'street'}:${string}`;
@@ -31,6 +32,7 @@ export function blueprint(city: City, objects: Obstacle[], parts: ApartmentPart[
 }
 
 export class WorldState {
+  sign!: SignPose;
   readonly marks = new Map<string, Mark>();
   readonly missing = new Set<string>();
   meshMs = 0;

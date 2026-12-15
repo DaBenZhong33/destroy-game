@@ -1,0 +1,174 @@
+import R from '@dimforge/rapier3d-compat';
+import { Earcut } from 'three/src/extras/Earcut.js';
+import orchard from '../city/orchard.json' with { type: 'json' };
+import { district } from '../city/district.ts';
+import type { Obstacle } from '../city/types.ts';
+import { streetLimit, streetHalfWidth } from '../gameplay/walk.ts';
+import type { ApartmentPart } from '../world/apartment.ts';
+
+interface Point { x: number; y: number; z: number }
+export interface SignPose extends Point {
+  detached: boolean;
+  held: boolean;
+  sleeping: boolean;
+  qx: number;
+  qy: number;
+  qz: number;
+  qw: number;
+}
+
+const mounted: SignPose = {
+  x: -8.02, y: 4.5, z: 6.77, qx: 0, qy: 0, qz: 0, qw: 1,
+  detached: false, held: false, sleeping: true,
+};
+const still = { x: 0, y: 0, z: 0 };
+let ready: Promise<void> | undefined;
+
+// 用与画面相同的地块和人行道边界生成静态表面；主楼只使用可移除分件。
+function street(world: R.World, objects: readonly Obstacle[]) {
+  const city = district(orchard);
+  const vertices: number[] = [], triangles: number[] = [];
+  function extrude(rings: number[][][], height: number) {
+    const offset = vertices.length / 3;
+    const flat: number[] = [], holes: number[] = [];
+    for (const ring of rings) {
+      if (flat.length) holes.push(flat.length / 2);
+      const first = vertices.length / 3;
+      for (let i = 0; i < ring.length - 1; i++) {
+        const [x, z] = ring[i];
+        flat.push(x, z);
+        vertices.push(x, height, z, x, 0, z);
+        const a = first + i * 2, b = i === ring.length - 2 ? first : a + 2;
+        triangles.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    }
+    const top = Earcut.triangulate(flat, holes);
+    for (let i = 0; i < top.length; i += 3) {
+      triangles.push(offset + top[i] * 2, offset + top[i + 2] * 2, offset + top[i + 1] * 2);
+    }
+  }
+  for (const s of city.sidewalks) extrude(s.rings, .15);
+  for (const b of city.buildings) {
+    if (b.id !== '120' && b.rings[0].some(([x, z]) => Math.abs(x) < 48 && Math.abs(z) < 48)) {
+      extrude(b.rings, b.height);
+    }
+  }
+  world.createCollider(R.ColliderDesc.trimesh(new Float32Array(vertices), new Uint32Array(triangles)));
+  const edge = streetLimit, half = streetHalfWidth;
+  world.createCollider(R.ColliderDesc.cuboid(edge, .5, edge).setTranslation(0, -.5, 0));
+  function barrier(x0: number, x1: number, z0: number, z1: number) {
+    world.createCollider(R.ColliderDesc.cuboid((x1 - x0) / 2, 40, (z1 - z0) / 2)
+      .setTranslation((x0 + x1) / 2, 40, (z0 + z1) / 2));
+  }
+  barrier(-edge - 1, -edge, -edge, edge);
+  barrier(edge, edge + 1, -edge, edge);
+  barrier(-edge, edge, -edge - 1, -edge);
+  barrier(-edge, edge, edge, edge + 1);
+  barrier(-edge, -half, -edge, -half);
+  barrier(half, edge, -edge, -half);
+  barrier(half, edge, half, edge);
+  const lot = city.buildings.find(b => b.id === '120')!.rings[0];
+  const west = Math.min(...lot.map(p => p[0])), south = Math.max(...lot.map(p => p[1]));
+  barrier(-edge, west, half, edge);
+  barrier(west, -half, south, edge);
+  for (const o of objects) {
+    const h = o.id.startsWith('car:') ? 1.6 : o.id === 'hydrant' ? .9 : o.id === 'mailbox' ? 1.28 : 3;
+    world.createCollider(R.ColliderDesc.cuboid(o.halfX, h / 2, o.halfZ).setTranslation(o.x, h / 2, o.z));
+  }
+}
+
+export async function createSignPhysics(parts: readonly ApartmentPart[], objects: readonly Obstacle[]) {
+  await (ready ??= R.init());
+  const world = new R.World({ x: 0, y: -9.81, z: 0 });
+  world.timestep = 1 / 60;
+  world.numSolverIterations = 10;
+  street(world, objects);
+  const colliders = new Map<string, R.Collider>();
+  const ids = new Map<number, string>();
+  for (const p of parts) {
+    const collider = world.createCollider(R.ColliderDesc.cuboid(p.width / 2, p.height / 2, p.depth / 2)
+      .setTranslation(p.x, p.y, p.z).setFriction(.6));
+    colliders.set(p.id, collider);
+    ids.set(collider.handle, p.id);
+  }
+  let body: R.RigidBody | undefined;
+  let held = false;
+  const events = new R.EventQueue(true);
+
+  function spawn(p: SignPose) {
+    const desc = R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z)
+      .setRotation({ x: p.qx, y: p.qy, z: p.qz, w: p.qw }).setCcdEnabled(true);
+    const sign = world.createRigidBody(desc);
+    world.createCollider(R.ColliderDesc.cuboid(.115, .98, .56).setMass(18).setFriction(.6)
+      .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), sign);
+    return sign;
+  }
+
+  function snapshot(): SignPose {
+    if (!body) return { ...mounted };
+    const p = body.translation(), q = body.rotation();
+    return { detached: true, held, sleeping: !held && body.isSleeping(),
+      x: p.x, y: p.y, z: p.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w };
+  }
+
+  function step(target?: Point): { id: string; speed: number }[] {
+    if (!body || (!held && body.isSleeping())) return [];
+    const sign = body;
+    if (held) {
+      const p = sign.translation();
+      const dx = (target?.x ?? p.x) - p.x, dy = (target?.y ?? p.y) - p.y, dz = (target?.z ?? p.z) - p.z;
+      const rate = Math.min(18, 7 / Math.max(.001, Math.hypot(dx, dy, dz)));
+      sign.setLinvel({ x: dx * rate, y: dy * rate, z: dz * rate }, true);
+    }
+    const v = sign.linvel();
+    world.step(events);
+    // 同一侧招与分件只处理接触开始；读取步前速度，避免使用求解后已被抵消的速度。
+    const hits = new Map<string, number>();
+    const blade = sign.collider(0);
+    events.drainCollisionEvents((a, b, started) => {
+      if (!started || held) return;
+      const other = a === blade.handle ? b : a;
+      const id = ids.get(other);
+      if (!id) return;
+      world.contactPair(blade, world.getCollider(other), (manifold, flipped) => {
+        const n = manifold.normal();
+        const speed = (v.x * n.x + v.y * n.y + v.z * n.z) * (flipped ? -1 : 1);
+        if (speed >= 2) hits.set(id, Math.max(hits.get(id) ?? 0, speed));
+      });
+    });
+    return Array.from(hits, ([id, speed]) => ({ id, speed }));
+  }
+
+  return {
+    snapshot, step,
+    grab() {
+      body ??= spawn(mounted);
+      held = true;
+      body.setGravityScale(0, true);
+      body.setLinvel(still, true);
+      body.setAngvel(still, true);
+      body.lockRotations(true, true);
+    },
+    release(velocity: Point) {
+      if (!body || !held) return;
+      held = false;
+      body.lockRotations(false, true);
+      body.setGravityScale(1, true);
+      body.setLinvel(velocity, true);
+    },
+    remove(id: string) {
+      const collider = colliders.get(id);
+      if (!collider?.isEnabled()) return;
+      collider.setEnabled(false);
+      body?.wakeUp();
+    },
+    restore(pose: SignPose, missing: ReadonlySet<string>) {
+      if (body) world.removeRigidBody(body);
+      for (const [id, collider] of colliders) collider.setEnabled(!missing.has(id));
+      held = false;
+      body = pose.detached ? spawn(pose) : undefined;
+      body?.sleep();
+    },
+    dispose() { events.free(); world.free(); },
+  };
+}

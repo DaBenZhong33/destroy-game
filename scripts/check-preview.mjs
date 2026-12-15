@@ -100,6 +100,16 @@ try {
       await page.waitForFunction(() => window.preview.marks.size > 1);
       await page.keyboard.up('f');
       await canvas.screenshot({path: path.replace('.png', '-open.png')});
+      await page.evaluate(() => Object.assign(window.preview.player,
+        {x: -5.6, y: .15, z: 6.77, yaw: Math.PI / 2, pitch: Math.atan2(2.71, 2.42)}));
+      await page.keyboard.press('3');
+      await page.keyboard.down('f');
+      await page.waitForFunction(() => window.preview.sign.held);
+      await page.evaluate(() => { window.preview.player.yaw = 0; });
+      await page.waitForFunction(() => window.preview.sign.z < 5.25);
+      await canvas.screenshot({path: path.replace('.png', '-grip.png')});
+      await page.keyboard.up('f');
+      await page.waitForFunction(() => !window.preview.sign.held);
       assert.deepEqual(errors, []);
     } finally {
       if (errors.length) console.error(errors);
