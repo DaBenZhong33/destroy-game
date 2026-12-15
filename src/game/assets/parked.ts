@@ -239,7 +239,7 @@ export function buildParked(scene: T.Scene): Obstacle[] {
   }
   scene.add(cab, suv);
   return [
-    { x: cab.position.x, z: cab.position.z, halfX: 2.47, halfZ: .99 },
-    { x: suv.position.x, z: suv.position.z, halfX: .99, halfZ: 2.47 },
+    { id: 'car:taxi', x: cab.position.x, z: cab.position.z, halfX: 2.47, halfZ: .99 },
+    { id: 'car:suv', x: suv.position.x, z: suv.position.z, halfX: .99, halfZ: 2.47 },
   ];
 }

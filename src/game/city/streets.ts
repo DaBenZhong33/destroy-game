@@ -106,7 +106,7 @@ export function buildStreets(scene: THREE.Scene, city: City): Obstacle[] {
     posts.add(x, .47, z, radius * 1.45, .4, radius * 1.45, 0x676d6d);
     posts.add(x, .7, z, radius * 1.6, .06, radius * 1.6, steel);
     posts.add(x, top, z, radius * 1.15, .06, radius * 1.15, 0x5d615e);
-    obstacles.push({ x, z, halfX: radius * 1.95, halfZ: radius * 1.95 });
+    obstacles.push({ id: `pole:${x.toFixed(3)}:${z.toFixed(3)}`, x, z, halfX: radius * 1.95, halfZ: radius * 1.95 });
   }
 
   function streetSigns(x: number, z: number) {
@@ -176,7 +176,7 @@ export function buildStreets(scene: THREE.Scene, city: City): Obstacle[] {
       posts.add(x + dx * .225, .68, z + dz * .225, .107, .052, .107, cap, angle, halfTurn);
       boxes.add(x + dx * .26, .68, z + dz * .26, .064, .064, .047, body, angle);
     }
-    obstacles.push({ x, z, halfX: .23, halfZ: .2 });
+    obstacles.push({ id: 'hydrant', x, z, halfX: .23, halfZ: .2 });
   }
 
   function mailbox(x: number, z: number) {
@@ -190,7 +190,7 @@ export function buildStreets(scene: THREE.Scene, city: City): Obstacle[] {
     boxes.add(x, 1.17, z + .269, .46, .04, .079, 0x426b96);
     boxes.add(x, .888, z + .239, .266, .152, .015, 0xe6dfca);
     boxes.add(x, .907, z + .25, .234, .071, .01, 0x39629b);
-    obstacles.push({ x, z, halfX: .28, halfZ: .26 });
+    obstacles.push({ id: 'mailbox', x, z, halfX: .28, halfZ: .26 });
   }
 
   for (const [x, z] of [[1.9, -1.3], [-2.5, 12], [-23, .7], [28, -1.75], [.9, -32]]) {

@@ -72,7 +72,7 @@ export function buildTrees(scene: T.Scene): Obstacle[] {
 
   for (const [x, z, scale] of sites) {
     const radius = 0.148 * scale;
-    obstacles.push({ x, z, halfX: radius, halfZ: radius });
+    obstacles.push({ id: `tree:${x}:${z}`, x, z, halfX: radius, halfZ: radius });
     for (let k = -1; k < 14; k++) {
       const base = k < 0;
       part.position.set(base ? x : x + (k - 6.5) * 0.09, base ? 0.157 : 0.17, z);

@@ -15,6 +15,7 @@ export interface City {
 }
 
 export interface Obstacle {
+  id: string;
   x: number;
   z: number;
   halfX: number;

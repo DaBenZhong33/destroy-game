@@ -6,7 +6,9 @@ import { buildStreets } from '../city/streets';
 import { buildParked } from '../assets/parked';
 import { buildTrees } from '../assets/trees';
 import { daylight } from '../rendering/daylight';
-import { spawn, walkSpace } from '../gameplay/walk';
+import { walkSpace } from '../gameplay/walk';
+import { fixedClock } from './clock';
+import { blueprint, WorldState } from '../world/state';
 import { controls } from '../ui/controls';
 import { viewport } from '../core/viewport';
 import { initialize } from '../rendering/renderer';
@@ -23,10 +25,12 @@ async function start() {
   const city = district(source);
   buildFacades(scene, city.buildings);
   const objects = [...buildStreets(scene, city), ...buildParked(scene), ...buildTrees(scene)];
-  const walk = walkSpace(city, objects);
-  const player = spawn();
-  const input = controls(canvas, player, () => Object.assign(player, spawn()));
-  if (options.has('check')) Object.assign(window, { preview: { player, objects } });
+  const world = new WorldState(blueprint(city, objects));
+  const walk = walkSpace(world.blueprint.city, world.blueprint.objects);
+  const { player } = world;
+  const input = controls(canvas, player, () => world.home());
+  const clock = fixedClock();
+  if (options.has('check')) Object.assign(window, { preview: world });
 
   function resize() {
     const {aspect, fov, scale} = viewport(innerWidth, innerHeight, devicePixelRatio);
@@ -40,13 +44,12 @@ async function start() {
   resize();
   let last = performance.now();
   function frame(now: number) {
-    let elapsed = Math.min(.1, (now - last) / 1000);
+    const elapsed = (now - last) / 1000;
     last = now;
-    while (elapsed > 0) {
-      const dt = Math.min(1 / 60, elapsed);
+    if (!document.querySelector('dialog')!.open) clock(elapsed, dt => {
       input(dt, walk);
-      elapsed -= dt;
-    }
+      world.tick++;
+    });
     camera.position.set(player.x, player.y + 1.64, player.z);
     camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
     renderer.render(scene, camera);
