@@ -25,6 +25,7 @@
 - `node scripts/import-city.mjs`：仅更新地理快照时联网执行。数据、坐标与来源见[街区数据](docs/街区数据.md)，常规构建直接读已提交的离线数据。
 - `node scripts/compare-physics.mjs`：在临时离线包对比 cannon-es 和 Rapier 的高速撞击、约束和堆积表现，见[物理选型](docs/物理选型.md)。
 - `node scripts/check-continuation.mjs`：在独立临时用户目录完整重开 Chrome，验证侧招落点、损伤、备份、坏档拒绝、文件往返和十次重建恢复。
+- `node scripts/check-fallback.mjs`：模拟无 WebGPU、无适配器和双后端不可用，检查自动回退、低画质画面与失败提示。
 - `node scripts/bench-preview.mjs`：低画质 720p 探索和连续破坏，各 60 秒、三轮。加 `--smoke` 仅跑 5 秒一轮；`--webgl` 强制兼容后端。预览地址加 `#low` 可关闭抗锯齿和阴影并限制内部像素比。
 - `npm.cmd run test:preview`：构建、单测和 Chrome 离线桌面与竖屏双后端回归。要求硬件 WebGPU，截图在 `checks/preview-*/`。地址加 `#webgl` 可强制兼容后端。
 
