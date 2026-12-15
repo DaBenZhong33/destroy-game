@@ -16,6 +16,7 @@
 
 - `npm.cmd run build:preview`：先严格类型检查，再构建完全内嵌的单文件预览。
 - `npm.cmd run test:unit`：使用 Node.js 测试模拟与数据逻辑。
+- `node scripts/import-city.mjs`：仅更新地理快照时联网执行。数据、坐标与来源见[街区数据](docs/街区数据.md)，常规构建直接读已提交的离线数据。
 - `npm.cmd run test:preview`：构建、单测和 Chrome 离线桌面与竖屏双后端回归。要求硬件 WebGPU，截图在 `checks/preview-*/`。地址加 `#webgl` 可强制兼容后端。
 
 ## 原型离线试玩
