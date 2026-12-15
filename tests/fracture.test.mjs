@@ -1,0 +1,68 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { carve } from '../src/game/destruction/fracture.ts';
+import { cast } from '../src/game/destruction/damage.ts';
+import { locomotion } from '../src/game/gameplay/locomotion.ts';
+
+const wall = Object.freeze({id: '隔墙', material: 'brick', kind: 'wall', color: 0xa07060,
+  x: -2, y: 1.8, z: 3, width: 4, height: 3.6, depth: .2});
+const cut = {x: -2, y: 1.6, z: 2.9, radius: .21};
+const area = boxes => boxes.reduce((sum, b) => sum + b.width * b.height, 0);
+const ray = (boxes, x) => cast(boxes, new Set(), {x, y: 1.6, z: 1}, {x: 0, y: 0, z: 1}, 4);
+
+test('未受损保持原件，切穿只去除受击范围；重放、重复击打和交换顺序不改变几何', () => {
+  assert.equal(carve(wall, [])[0], wall);
+  assert.equal(carve(wall, [{...cut, z: 2}])[0], wall);
+  assert.equal(carve(wall, [{...cut, x: 2}])[0], wall);
+  assert.deepEqual(carve(wall, [{...cut, radius: 4}]), []);
+  const next = {...cut, x: -1.5, radius: .62};
+  const hole = carve(wall, [cut]), open = carve(wall, [cut, next]);
+  assert.ok(area(open) < area(hole) && area(hole) < area([wall]));
+  assert.deepEqual(open, carve(wall, [next, cut, cut]));
+  assert.equal(ray(hole, -2), undefined);
+  assert.ok(ray(hole, -1.5));
+  assert.equal(ray(open, -1.5), undefined);
+  assert.equal(ray(open, -3.2).distance, 1.9);
+  for (const [index, box] of open.entries()) {
+    for (const prop of ['id', 'color', 'material', 'kind', 'z', 'depth']) assert.equal(box[prop], wall[prop]);
+    assert.ok(Math.abs(box.x - wall.x) + box.width / 2 <= wall.width / 2 + 1e-8);
+    assert.ok(Math.abs(box.y - wall.y) + box.height / 2 <= wall.height / 2 + 1e-8);
+    for (const b of open.slice(index + 1)) {
+      assert.ok(Math.abs(box.x - b.x) + 1e-8 >= (box.width + b.width) / 2 ||
+        Math.abs(box.y - b.y) + 1e-8 >= (box.height + b.height) / 2);
+    }
+  }
+});
+
+test('侧墙和楼板沿各自厚度贯通；非整格尺寸不产生零体积盒', () => {
+  const side = {...wall, width: .14, depth: 3.021};
+  const floor = {...wall, kind: 'floor', height: .18, depth: 3.021};
+  for (const resolution of [.1, .05]) {
+    const sideBoxes = carve(side, [cut], resolution);
+    assert.ok(sideBoxes.length > 1 && sideBoxes.every(b => b.width === .14 && b.depth > 0 && b.height > 0));
+    assert.ok(!cast(sideBoxes, new Set(), {...cut, x: -4}, {x: 1, y: 0, z: 0}, 3));
+    const floorBoxes = carve(floor, [{...cut, y: 1.89}], resolution);
+    assert.ok(floorBoxes.length > 1 && floorBoxes.every(b => b.height === .18 && b.depth > 0 && b.width > 0));
+    assert.ok(!cast(floorBoxes, new Set(), {...cut, y: 4}, {x: 0, y: -1, z: 0}, 3));
+    assert.deepEqual(carve({...floor, width: .022}, [{...cut, y: 1.8, radius: 3}], resolution), []);
+  }
+});
+
+test('跨缝小孔可透射、不可通行，扩大后能双向步行', () => {
+  const walls = [-3, -1].map(x => ({...wall, id: String(x), x, width: 2}));
+  const small = walls.flatMap(p => carve(p, [cut]));
+  const door = walls.flatMap(p => carve(p, [cut, {...cut, y: 1, radius: 1.25}]));
+  assert.equal(ray(small, -2), undefined);
+  assert.ok(Math.abs(area(door) - area(carve(wall, [cut, {...cut, y: 1, radius: 1.25}]))) < 1e-8);
+  const walk = boxes => {
+    const move = locomotion({buildings: [], sidewalks: []}, [], boxes);
+    const player = {x: -2, y: 0, z: 2, yaw: 0, pitch: 0, vy: 0, grounded: true};
+    for (let i = 0; i < 40; i++) move(player, 0, -1, .05, false, 1 / 60);
+    const far = player.z;
+    for (let i = 0; i < 40; i++) move(player, 0, 1, .05, false, 1 / 60);
+    return [far, player.z];
+  };
+  assert.ok(walk(small)[0] < 2.7);
+  const [far, back] = walk(door);
+  assert.ok(far > 3.9 && back < 2.1);
+});
