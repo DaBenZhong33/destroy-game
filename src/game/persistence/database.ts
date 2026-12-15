@@ -5,7 +5,7 @@ export type Changes = Partial<Record<Slot, SaveSnapshot | null>>;
 
 export function openDatabase() {
   return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('nyc-orchard', 1);
+    const request = indexedDB.open('nyc-orchard-v2', 1);
     let blocked = false;
     request.onupgradeneeded = () => request.result.createObjectStore('saves');
     request.onblocked = () => {

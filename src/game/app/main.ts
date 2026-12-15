@@ -2,7 +2,9 @@ import { PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
 import { createTools } from '../rendering/tools';
 import { projection } from '../rendering/changes';
 import { actions } from '../ui/actions';
-import { cast, strike, damage, type Mark } from '../destruction/damage';
+import { cast, type Mark } from '../destruction/damage';
+import { partition } from '../destruction/structure';
+import { collapse } from '../destruction/collapse';
 import source from '../city/orchard.json';
 import { district } from '../city/district';
 import { buildFacades } from '../city/facades';
@@ -36,16 +38,22 @@ async function start() {
   const sun = daylight(scene, renderer);
   if (low) renderer.shadowMap.enabled = false;
   const city = district(source);
-  buildFacades(scene, city.buildings);
+  const facade = buildFacades(scene, city.buildings);
   const objects = [...buildStreets(scene, city), ...buildParked(scene), ...buildTrees(scene)];
   const rooms = buildApartment(), shell = buildShell();
-  const world = new WorldState(blueprint(city, objects, [...rooms, ...shell]));
+  const world = new WorldState(blueprint(city, objects, [...partition([...rooms, ...shell]),
+    {id:'120/tower',kind:'fixture',material:'metal',x:-11.05,y:10.33,z:11.2,
+      width:2.76,height:5.16,depth:2.76,color:0x956646}]));
   buildRooms(scene, rooms);
   buildEnvelope(scene, shell);
   const { parts } = world.blueprint;
   const walk = locomotion(city, objects, parts, world.missing);
-  const grip = await setupGrip(scene, world);
-  const view = projection(scene, world);
+  const view = projection(scene, world, facade);
+  const grip = await setupGrip(scene, world, view.effects.impact);
+  const building = collapse(world,view,grip);
+  const {rubble} = grip;
+  const stable = () => world.sign.sleeping && rubble.stable() && player.grounded && walk.safe(player)
+    && (!world.supports.failed.size || world.supports.failed.size === world.blueprint.sections.length);
   const tools = createTools(renderer, canvas);
   const action = actions(canvas);
   const buttons = action.state;
@@ -58,26 +66,27 @@ async function start() {
   function apply(snapshot: SaveSnapshot | null) {
     action.select(0);
     lastStrike = -Infinity;
-    const previous = [...world.marks.keys()];
-    world.reset();
+    building.restore(snapshot);
+    walk.refresh(world.surfaces);
+    walk.rubble(world.debris);
     if (snapshot) {
-      damage(parts, world.marks, world.missing, snapshot.damage);
       if (walk.safe(snapshot.player)) {
         const {x, y, z, pitch, yaw} = snapshot.player;
         Object.assign(player, {x, y, z, pitch, yaw});
       }
     }
-    grip.restore(snapshot?.sign);
-    view.effects.reset();
-    view.sync(new Set([...previous, ...world.marks.keys()]), false);
+    view.sync();
+    sun.shadow.needsUpdate = true;
   }
   const saves = await installSaves({
-    stable: () => world.sign.sleeping && player.grounded && walk.safe(player),
+    stable,
     validPart: id => view.parts.has(id),
     release: () => { action.cancel(); grip.release(); },
     capture: () => {
       const {x, y, z, yaw, pitch} = player;
-      return {version: 1, scene: 'orchard-1', player: {x, y, z, yaw, pitch},
+      return {version: 2, scene: 'orchard-1', player: {x, y, z, yaw, pitch},
+        cuts: [...world.cuts].flatMap(([id,list])=>list.map(c=>({id,...c}))),
+        stress:[...world.supports.stress],failed:[...world.supports.failed],rubble:rubble.save(),
         damage: [...world.marks.values()], sign: {...world.sign}};
     },
     apply,
@@ -86,7 +95,9 @@ async function start() {
     if (e.code === 'KeyR' && !e.repeat && !pause.open) void saves.rebuild();
   });
   if (options.has('check')) Object.assign(window, { preview: Object.assign(world, {
-    rebuild: saves.rebuild, stats: () => ({bodies: Number(world.sign.detached), meshMs: world.meshMs}),
+    rebuild: saves.rebuild, stats: () => ({bodies: Number(world.sign.detached)+world.debris.size,
+      meshMs: world.meshMs, ...rubble.stats, stable:stable(), held:rubble.held,
+      active:[...world.debris].filter(d=>!d.body.isFixed() && !d.body.isSleeping()).length}),
   }) });
 
   function resize() {
@@ -104,14 +115,15 @@ async function start() {
     const elapsed = (now - last) / 1000;
     last = now;
     if (pause.open) action.cancel();
-    if (!pause.open || !world.sign.sleeping || !player.grounded || !walk.safe(player)) clock(elapsed, dt => {
+    let redraw = false;
+    if (!pause.open || !stable()) clock(elapsed, dt => {
       if (!pause.open) input(dt, walk);
       else walk(player, 0, 0, 0, false, dt);
       camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
       camera.position.set(player.x, eye + 1.64, player.z);
       camera.getWorldDirection(dir);
       const before = world.sign;
-      const contacts = grip.step(camera.position, dir, buttons.tool === 2 && buttons.pressed, buttons.tool === 2 && buttons.active);
+      const {hits:contacts,moving} = grip.step(camera.position, dir, buttons.tool === 2 && buttons.pressed, buttons.tool === 2 && buttons.active);
       if (before !== world.sign) {
         sun.shadow.needsUpdate = true;
         saves.changed();
@@ -122,34 +134,41 @@ async function start() {
         return {id, amount: speed * .65, point: [clamp(world.sign.x, p.x, p.width),
           clamp(world.sign.y, p.y, p.height), clamp(world.sign.z, p.z, p.depth)]};
       });
+      for (const event of events) building.apply(event);
       if (buttons.tool !== 2 && (buttons.pressed ||
           (buttons.tool === 1 && buttons.active && world.tick - lastStrike >= 10))) {
         lastStrike = world.tick;
         tools.swing();
-        events.push(...strike(parts, world.missing, camera.position, dir, buttons.tool === 1));
+        building.strike(camera.position,dir,buttons.tool === 1);
       }
-      if (events.length) {
-        const changed = damage(parts, world.marks, world.missing, events);
-        if (changed.length) {
-          saves.changed();
-          world.change('building:120');
-          for (const id of changed) if (world.missing.has(id)) grip.remove(id);
-          view.sync(changed);
-        }
+      const changed = building.step(dt);
+      if (changed) walk.refresh(world.surfaces);
+      if (changed || moving) {
+        walk.rubble(world.debris);
+        saves.changed();
+        world.change('building:120');
+        redraw = true;
       }
       buttons.pressed = false;
       view.effects.tick(dt);
       world.tick++;
     });
+    if (redraw) {
+      view.sync();
+      sun.shadow.needsUpdate = true;
+    }
     saves.update();
     eye = player.grounded && Math.abs(eye - player.y) < .45
       ? eye + (player.y - eye) * (1 - Math.exp(-elapsed * 20)) : player.y;
     camera.position.set(player.x, eye + 1.64, player.z);
     camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+    camera.getWorldDirection(dir);
+    camera.rotation.x += view.effects.shake();
     renderer.render(scene, camera);
-    const hit = cast(parts, world.missing, camera.position, camera.getWorldDirection(dir), buttons.tool === 0 ? 3 : 8);
-    const target = buttons.tool === 2 ? grip.canGrab(camera.position, dir) : !!hit;
-    tools.draw(buttons.tool, buttons.active, target, world.sign.held);
+    const reach = buttons.tool === 0 ? 3 : 8;
+    const target = buttons.tool === 2 ? grip.canGrab(camera.position,dir)
+      : !!cast(world.surfaces,world.missing,camera.position,dir,reach) || !!rubble.hit(camera.position,dir,reach);
+    tools.draw(buttons.tool, buttons.active, target, world.sign.held || rubble.held);
     requestAnimationFrame(frame);
   }
   frame(last);

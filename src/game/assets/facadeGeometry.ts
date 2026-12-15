@@ -1,15 +1,50 @@
 import * as T from 'three/webgpu';
 import { brickTexture, frontageTexture, tileBounds } from './facadeTextures';
 
+type Point = { x: number; y: number; z: number };
+type Mount = { point: Point; previous: T.Matrix4; write: ((offset: T.Matrix4) => void)[] };
+const identity = new T.Matrix4(), hidden = new T.Matrix4().makeScale(0, 0, 0);
+
+// 同一挂点的实例和贴片共用一次归属查询。始终从初始位置变换，重建和多次读档不会积累误差。
+export class Attachments {
+  private mounts: Mount[] = [];
+  private active?: Mount;
+
+  at(x: number, y: number, z: number): Mount {
+    if (this.active) return this.active;
+    const mount = {point: {x, y, z}, previous: new T.Matrix4(), write: []};
+    this.mounts.push(mount);
+    return mount;
+  }
+  group(x: number, y: number, z: number, build: () => void) {
+    const previous = this.active;
+    this.active = this.at(x, y, z);
+    build();
+    this.active = previous;
+  }
+  sync(owner: (point: Point) => T.Matrix4 | null | undefined) {
+    for (const mount of this.mounts) {
+      const pose = owner(mount.point);
+      const offset = pose === null ? hidden : pose ?? identity;
+      if (mount.previous.equals(offset)) continue;
+      mount.previous.copy(offset);
+      for (const write of mount.write) write(offset);
+    }
+  }
+}
+
 class Surfaces {
   readonly xyz: number[] = [];
   readonly uv: number[] = [];
   readonly rgb: number[] = [];
   readonly indices: number[] = [];
+  private mounts: Mount[] = [];
+  constructor(private motion?: Attachments) {}
 
   quad(a: number, b: number, x: number, z: number, y: number, h: number,
        tint: T.Color, tile?: number) {
     const index = this.xyz.length / 3;
+    if (this.motion) this.mounts.push(this.motion.at((a + x) / 2, y + h / 2, (b + z) / 2));
     this.xyz.push(a, y, b, x, y, z, x, y + h, z, a, y + h, b);
     this.indices.push(index, index + 1, index + 2, index, index + 2, index + 3);
     for (let i = 0; i < 4; i++) this.rgb.push(tint.r, tint.g, tint.b);
@@ -39,6 +74,7 @@ class Surfaces {
   }
 
   add(scene: T.Scene, map: T.Texture, name: string, cast: boolean) {
+    if (!this.indices.length) return;
     const geometry = new T.BufferGeometry();
     geometry.setAttribute('position', new T.Float32BufferAttribute(this.xyz, 3));
     geometry.setAttribute('uv', new T.Float32BufferAttribute(this.uv, 2));
@@ -49,6 +85,23 @@ class Surfaces {
     mesh.name = name;
     mesh.receiveShadow = true;
     mesh.castShadow = cast;
+    if (this.motion) {
+      mesh.frustumCulled = false;
+      const {position, normal} = geometry.attributes;
+      const v = new T.Vector3();
+      this.mounts.forEach((mount, i) => {
+        const n = new T.Vector3().fromBufferAttribute(normal, i * 4);
+        mount.write.push(offset => {
+          v.copy(n).transformDirection(offset);
+          for (let j = 4 * i; j < 4 * i + 4; j++) normal.setXYZ(j, v.x, v.y, v.z);
+          for (let j = 4 * i; j < 4 * i + 4; j++) {
+            v.fromArray(this.xyz, 3 * j).applyMatrix4(offset);
+            position.setXYZ(j, v.x, v.y, v.z);
+          }
+          position.needsUpdate = normal.needsUpdate = true;
+        });
+      });
+    }
     scene.add(mesh);
   }
 }
@@ -57,6 +110,8 @@ class Details {
   private matrices: T.Matrix4[] = [];
   private colors: T.Color[] = [];
   private helper = new T.Object3D();
+  private mounts: Mount[] = [];
+  constructor(private motion?: Attachments) {}
 
   add(x: number, y: number, z: number, w: number, h: number, d: number,
       color: T.ColorRepresentation, yaw = 0, roll = 0, pitch = 0) {
@@ -66,6 +121,7 @@ class Details {
     this.helper.updateMatrix();
     this.matrices.push(this.helper.matrix.clone());
     this.colors.push(new T.Color(color));
+    if (this.motion) this.mounts.push(this.motion.at(x, y, z));
   }
 
   finish(scene: T.Scene, geometry: T.BufferGeometry, name: string) {
@@ -73,9 +129,15 @@ class Details {
     const mesh = new T.InstancedMesh(geometry, new T.MeshLambertMaterial(), this.matrices.length);
     mesh.name = name;
     mesh.receiveShadow = mesh.castShadow = true;
+    mesh.frustumCulled = !this.motion;
+    const transformed = new T.Matrix4();
     this.matrices.forEach((matrix, i) => {
       mesh.setMatrixAt(i, matrix);
       mesh.setColorAt(i, this.colors[i]);
+      this.mounts[i]?.write.push(offset => {
+        mesh.setMatrixAt(i, transformed.multiplyMatrices(offset, matrix));
+        mesh.instanceMatrix.needsUpdate = true;
+      });
     });
     scene.add(mesh);
   }
@@ -83,17 +145,25 @@ class Details {
 
 export class Blocks {
   walls = new Surfaces();
-  glass = new Surfaces();
-  trim = new Details();
-  tanks = new Details();
-  caps = new Details();
+  glass: Surfaces;
+  trim: Details;
+  tanks: Details;
+  caps: Details;
 
-  finish(scene: T.Scene) {
-    this.walls.add(scene, brickTexture(), '建筑轮廓与屋面', true);
-    this.glass.add(scene, frontageTexture(), '门窗与店招', false);
+  constructor(readonly motion?: Attachments) {
+    this.glass = new Surfaces(motion);
+    this.trim = new Details(motion);
+    this.tanks = new Details(motion);
+    this.caps = new Details(motion);
+  }
+
+  finish(scene: T.Scene, atlas = frontageTexture()) {
+    if (!this.motion) this.walls.add(scene, brickTexture(), '建筑轮廓与屋面', true);
+    this.glass.add(scene, atlas, '门窗与店招', false);
     this.trim.finish(scene, new T.BoxGeometry(), '立面构件');
     this.tanks.finish(scene, new T.CylinderGeometry(1, 1, 1, 24), '水塔与束带');
     this.caps.finish(scene, new T.ConeGeometry(1, 1, 24), '水塔顶盖');
+    return atlas;
   }
 }
 
@@ -127,6 +197,20 @@ export class Front {
     const dx = (side ? side * this.tz : this.tx) * w / 2;
     const dz = (side ? -side * this.tx : this.tz) * w / 2;
     this.batch.glass.quad(x - dx, z - dz, x + dx, z + dz, y - h / 2, h, white, tile);
+  }
+
+  mount(u: number, y: number, build: () => void) {
+    if (this.batch.motion) this.batch.motion.group(this.x + u * this.tx, y, this.z + u * this.tz, build);
+    else build();
+  }
+
+  strip(u: number, y: number, v: number, w: number, h: number, d: number, color: T.ColorRepresentation) {
+    const count = this.batch.motion ? Math.ceil(Math.max(w, h) / 1.9) : 1;
+    for (let i = 0; i < count; i++) {
+      const offset = (i + .5) / count - .5;
+      if (w > h) this.box(u + w * offset, y, v, w / count, h, d, color);
+      else this.box(u, y + h * offset, v, w, h / count, d, color);
+    }
   }
 
   box(u: number, y: number, v: number, w: number, h: number, d: number,

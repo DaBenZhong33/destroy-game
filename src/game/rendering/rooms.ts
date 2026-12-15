@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu';
 import type { ApartmentPart } from '../world/apartment';
+import { structural } from '../destruction/structure';
 
 type Paint = (ctx: CanvasRenderingContext2D) => void;
 type Batch = { geometry: T.BufferGeometry; material: T.Material; ids: string[]; matrices: T.Matrix4[]; colors: number[] };
@@ -126,31 +127,16 @@ function doorSign(p: ApartmentPart) {
   return 'BATH';
 }
 
-// 楼板的上表面按米对齐纹理，底面只用暖灰色，不把楼上的木纹映到天花板。
-function slabGeometry(part: ApartmentPart) {
-  const geometry = new T.BoxGeometry();
-  const { position, normal, uv } = geometry.attributes;
-  const colors = [];
-  for (let i = 0; i < position.count; i++) {
-    if (normal.getY(i) > 0.9) {
-      uv.setXY(i, (part.x + position.getX(i) * part.width) / 2.4, (part.z + position.getZ(i) * part.depth) / 2.4);
-      colors.push(1, 1, 1);
-    } else {
-      uv.setXY(i, 0.23, 0.26);
-      const tint = new T.Color(part.color);
-      colors.push(0.94 / tint.r, 0.96 / tint.g, 0.99 / tint.b);
-    }
-  }
-  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-  return geometry;
+let grain: T.Texture | undefined;
+export function roomSurfaces() {
+  return {wood: grain ??= painted(boards), tile: painted(tile), wall: painted(paintWall)};
 }
 
 export function buildRooms(scene: T.Scene, parts: readonly ApartmentPart[]): void {
   const box = new T.BoxGeometry(), plane = new T.PlaneGeometry();
   const batches = new Map<string, Batch>();
-  const grain = painted(boards), grout = painted(tile);
   const maps: Record<string, T.Texture> = {
-    wall: painted(paintWall), washer: painted(washer), wood: grain, cooler: painted(cooler),
+    washer: painted(washer), wood: grain ??= painted(boards), cooler: painted(cooler),
   };
   function add(p: ApartmentPart, key: string, geometry: T.BufferGeometry, color: number,
                x: number, y: number, z: number, w: number, h: number, d: number, yaw = 0) {
@@ -170,13 +156,12 @@ export function buildRooms(scene: T.Scene, parts: readonly ApartmentPart[]): voi
   }
   for (const p of parts) {
     const { id, x, y, z, width: w, height: h, depth: d } = p;
-    const lamp = id.endsWith('/ceiling');
-    const floor = p.kind === 'floor' && !id.endsWith('/roof');
-    const style = floor ? id : lamp ? 'lamp' : p.kind === 'wall' && h > 3 ? 'wall' : p.material === 'wood' ? 'wood' : 'plain';
-    if (floor) maps[style] = /slab\/2[ab]$/.test(id) ? grain : grout;
-    add(p, style, floor ? slabGeometry(p) : box, p.color, x, y, z, w, h, d);
+    if (!structural(p)) {
+      const style = id.endsWith('/ceiling') ? 'lamp' : p.material === 'wood' ? 'wood' : 'plain';
+      add(p, style, box, p.color, x, y, z, w, h, d);
+    }
     if (id.endsWith('/slab/2a') || id.endsWith('/slab/2b') || id.endsWith('/slab/roof')) {
-      const positions = floor ? [x] : [-11.22, -19.85];
+      const positions = id.endsWith('/roof') ? [-11.22, -19.85] : [x];
       for (const u of positions) for (const offset of [-3.2, 2.06]) {
         add(p, 'plain', box, 0x96968c, u, y - h / 2 - 0.027, z + offset, 1.54, 0.054, 0.365);
         add(p, 'lamp', box, 0xfff5dc, u, y - h / 2 - 0.062, z + offset, 1.48, 0.016, 0.311);

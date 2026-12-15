@@ -83,14 +83,21 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
   world.timestep = 1 / 60;
   world.numSolverIterations = 10;
   street(world, objects);
-  const colliders = new Map<string, R.Collider>();
+  const colliders = new Map<string, R.Collider[]>();
   const ids = new Map<number, string>();
-  for (const p of parts) {
-    const collider = world.createCollider(R.ColliderDesc.cuboid(p.width / 2, p.height / 2, p.depth / 2)
-      .setTranslation(p.x, p.y, p.z).setFriction(.6));
-    colliders.set(p.id, collider);
-    ids.set(collider.handle, p.id);
+  function replace(id: string, boxes: readonly ApartmentPart[]) {
+    for (const collider of colliders.get(id) ?? []) {
+      ids.delete(collider.handle);
+      world.removeCollider(collider, true);
+    }
+    colliders.set(id, boxes.map(p => {
+      const collider = world.createCollider(R.ColliderDesc.cuboid(p.width / 2, p.height / 2, p.depth / 2)
+        .setTranslation(p.x, p.y, p.z).setFriction(.6));
+      ids.set(collider.handle, id);
+      return collider;
+    }));
   }
+  for (const p of parts) replace(p.id, [p]);
   let body: R.RigidBody | undefined;
   let held = false;
   let anchor: SignPose | undefined, quiet = 0;
@@ -113,22 +120,22 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
       x: p.x, y: p.y, z: p.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w };
   }
 
-  function step(target?: Point): { id: string; speed: number }[] {
-    if (!body || (!held && body.isSleeping())) return [];
+  function step(target?: Point, moving = false, onContact?: (a: number, b: number) => void): { id: string; speed: number }[] {
+    if (!moving && (!body || (!held && body.isSleeping()))) return [];
     const sign = body;
-    if (held) {
+    if (held && sign) {
       const p = sign.translation();
       const dx = (target?.x ?? p.x) - p.x, dy = (target?.y ?? p.y) - p.y, dz = (target?.z ?? p.z) - p.z;
       const rate = Math.min(18, 7 / Math.max(.001, Math.hypot(dx, dy, dz)));
       sign.setLinvel({ x: dx * rate, y: dy * rate, z: dz * rate }, true);
     }
-    const v = sign.linvel();
+    const v = sign?.linvel() ?? still;
     world.step(events);
     // 同一侧招与分件只处理接触开始；读取步前速度，避免使用求解后已被抵消的速度。
     const hits = new Map<string, number>();
-    const blade = sign.collider(0);
+    const blade = sign?.collider(0);
     // 薄板斜搭在路缘三角面时可能持续微振。连续半秒位置和方向都稳定才允许休眠。
-    if (!held) {
+    if (sign && !held) {
       const p = snapshot();
       if (!anchor || Math.hypot(p.x - anchor.x, p.y - anchor.y, p.z - anchor.z) > .018 ||
           Math.abs(p.qx * anchor.qx + p.qy * anchor.qy + p.qz * anchor.qz + p.qw * anchor.qw) < .9998) {
@@ -137,7 +144,9 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
       } else if (++quiet >= 30) sign.sleep();
     }
     events.drainCollisionEvents((a, b, started) => {
-      if (!started || held) return;
+      if (!started) return;
+      onContact?.(a, b);
+      if (!blade || held || (a !== blade.handle && b !== blade.handle)) return;
       const other = a === blade.handle ? b : a;
       const id = ids.get(other);
       if (!id) return;
@@ -151,7 +160,7 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
   }
 
   return {
-    snapshot, step,
+    snapshot, step, world, replace,
     grab() {
       anchor = undefined;
       body ??= spawn(mounted);
@@ -170,15 +179,13 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
     },
     remove(id: string) {
       anchor = undefined;
-      const collider = colliders.get(id);
-      if (!collider?.isEnabled()) return;
-      collider.setEnabled(false);
+      replace(id, []);
       body?.wakeUp();
     },
     restore(pose: SignPose, missing: ReadonlySet<string>) {
       anchor = undefined;
       if (body) world.removeRigidBody(body);
-      for (const [id, collider] of colliders) collider.setEnabled(!missing.has(id));
+      for (const p of parts) replace(p.id, missing.has(p.id) ? [] : [p]);
       held = false;
       body = pose.detached ? spawn(pose) : undefined;
       body?.sleep();

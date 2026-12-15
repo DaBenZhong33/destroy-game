@@ -77,7 +77,8 @@ export async function installSaves(hooks: SaveHooks) {
   function buttons() {
     ui.restore.disabled = busy || !slots.manual;
     ui.undo.disabled = busy || !slots.before;
-    ui.backup.disabled = ui.download.disabled = ui.upload.disabled = ui.reset.disabled = busy;
+    ui.backup.disabled = ui.download.disabled = ui.upload.disabled = busy;
+    ui.reset.disabled = busy && !waiting;
     ui.cancel.hidden = !waiting;
   }
   buttons();
@@ -97,7 +98,7 @@ export async function installSaves(hooks: SaveHooks) {
     ui.notify(transient);
   }
   if (slots.auto) {
-    hooks.apply(slots.auto);
+    hooks.apply(structuredClone(slots.auto));
     ui.notify('已恢复上次进度');
   }
   busy = false;
@@ -110,7 +111,7 @@ export async function installSaves(hooks: SaveHooks) {
   function capture() {
     const snapshot = hooks.capture();
     if (!valid(snapshot)) throw new Error('场景状态未通过校验');
-    return snapshot;
+    return structuredClone(snapshot);
   }
   function update() {
     if (waiting && hooks.stable()) waiting(true);
@@ -133,7 +134,7 @@ export async function installSaves(hooks: SaveHooks) {
     try {
       hooks.release();
       if (pending) await pending;
-      if (action !== 'restore' && !hooks.stable()) {
+      if ((action === 'backup' || action === 'export') && !hooks.stable()) {
         if (!ui.dialog.open) {
           document.exitPointerLock?.();
           ui.dialog.showModal();
@@ -154,19 +155,21 @@ export async function installSaves(hooks: SaveHooks) {
         ui.notify('已导出进度文件');
         return;
       }
-      const current = action === 'restore' ? snapshot : capture();
-      if (!current || !valid(current)) {
-        ui.notify('存档无效，当前进度未变。');
-        return;
-      }
-      if (action === 'backup') {
-        await commit({ auto: current, manual: current });
-      } else if (action === 'rebuild') {
-        await commit({ before: current, auto: null });
+      if (action === 'rebuild') {
+        // 坍塌中不能抓取半帧存档。优先保留上次落盘的稳定进度，没有则不动旧备份。
+        const before = hooks.stable() ? capture() : slots.auto;
+        await commit(before ? { before, auto: null } : { auto: null });
         hooks.apply(null);
+      } else if (action === 'backup') {
+        const current = capture();
+        await commit({ auto: current, manual: current });
       } else {
-        await commit({ auto: current });
-        hooks.apply(current);
+        if (!snapshot || !valid(snapshot)) {
+          ui.notify('存档无效，当前进度未变。');
+          return;
+        }
+        await commit({ auto: snapshot });
+        hooks.apply(structuredClone(snapshot));
       }
       dirty = false;
       const result = { backup: '已备份当前进度', rebuild: '街区已重建', restore: '已恢复进度' }[action];
@@ -179,7 +182,13 @@ export async function installSaves(hooks: SaveHooks) {
     }
   }
 
-  const rebuild = () => command('rebuild');
+  async function rebuild() {
+    if (waiting) {
+      waiting(false);
+      await Promise.resolve();
+    }
+    await command('rebuild');
+  }
   ui.backup.onclick = () => command('backup');
   ui.restore.onclick = () => command('restore', slots.manual ?? undefined);
   ui.download.onclick = () => command('export');

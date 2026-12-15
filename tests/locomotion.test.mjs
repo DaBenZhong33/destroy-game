@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { Matrix4 } from 'three/webgpu';
 import source from '../src/game/city/orchard.json' with { type: 'json' };
 import { district } from '../src/game/city/district.ts';
 import { spawn } from '../src/game/gameplay/walk.ts';
@@ -15,6 +16,64 @@ const stride = 3 * dt;
 const move = locomotion(city, [], parts);
 const close = (value, expected) => assert.ok(Math.abs(value - expected) < 1e-6, value + ' 应为 ' + expected);
 const playerAt = (x, z = 6, y = .15) => ({ ...spawn(), yaw: 0, x, z, y });
+const block = {id: '测试', x: 0, y: 0, z: 0, width: 4, height: 2, depth: .2};
+const street = () => locomotion({buildings: [], sidewalks: []}, [], []);
+
+test('刷新静态墙并替换成斜靠的残块，空角可走，搬开后原处不再阻挡', () => {
+  const walk = street(), p = playerAt(0, -1.5, 0);
+  walk.refresh([{...block, y: 1}]);
+  assert.equal(walk.safe(playerAt(-1, 0, 0)), false);
+  walk.refresh([]);
+  assert.ok(walk.safe(playerAt(-1, 0, 0)));
+  const matrix = new Matrix4().makeRotationY(Math.PI / 4).setPosition(0, 1, 0);
+  walk.rubble([{boxes: [block], matrix}]);
+  assert.ok(walk.safe(playerAt(1, 1, 0)));
+  assert.equal(walk.safe(playerAt(1, -1, 0)), false);
+  for (let i = 0; i < 60; i++) walk(p, 0, -1, stride, false, dt);
+  assert.ok(p.z < -.7 && p.z > -.8);
+  matrix.setPosition(4, 1, 0);
+  walk.rubble([{boxes: [block], matrix}]);
+  for (let i = 0; i < 40; i++) walk(p, 0, -1, stride, false, dt);
+  assert.ok(p.z > 1 && walk.safe(p));
+  walk.rubble([]);
+  assert.ok(walk.safe(playerAt(4, 0, 0)));
+});
+
+test('能沿倾斜的楼板行走，站立高度取脚印所在断面；搬走后落地', () => {
+  const walk = street(), p = playerAt(-2.5, 0, 0);
+  const matrix = new Matrix4().makeRotationZ(.2).setPosition(0, .45, 0);
+  walk.rubble([{boxes: [{...block, height: .1, depth: 2}], matrix}]);
+  for (let i = 0; i < 50; i++) walk(p, 1, 0, stride, false, dt);
+  close(p.x, 0);
+  close(p.y, .45 + .30 * Math.tan(.2) + .05 / Math.cos(.2));
+  assert.ok(walk.safe(p));
+  for (let i = 0; i < 30; i++) walk(p, 1, 0, stride, false, dt);
+  assert.ok(p.y > .8 && walk.safe(p));
+  walk.rubble([]);
+  assert.equal(walk.safe(p), false);
+  for (let i = 0; i < 60; i++) walk(p, 0, 0, 0, false, dt);
+  close(p.y, 0);
+  assert.ok(walk.safe(p));
+});
+
+test('落物侵入站立空间时从侧面脱困，大板覆盖时站回板面', () => {
+  const walk = street();
+  for (const depth of [.2, 5]) {
+    const p = playerAt(0, 0, 0);
+    walk.rubble([{boxes: [{...block, height: .2, depth}], matrix: new Matrix4().makeTranslation(0, .6, 0)}]);
+    assert.equal(walk.safe(p), false);
+    walk(p, 0, 0, 0, false, dt);
+    assert.ok(walk.safe(p));
+    if (depth < 1) assert.ok(Math.abs(p.z) >= .4);
+    else close(p.y, .7);
+  }
+  const p = playerAt(0, 0, 0);
+  walk.rubble([.6, 2].map(y => ({boxes: [{...block, height: .2, depth: 5}],
+    matrix: new Matrix4().makeTranslation(0, y, 0)})));
+  walk(p, 0, 0, 0, false, dt);
+  close(p.y, 2.1);
+  assert.ok(walk.safe(p));
+});
 
 test('拆掉脚下支撑后不接受上一物理步的站立位置，落稳后恢复', () => {
   const missing = new Set();

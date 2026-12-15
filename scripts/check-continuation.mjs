@@ -26,6 +26,8 @@ async function session(run) {
   try {
     await page.goto(url.href);
     await page.locator('canvas[data-ready=true]').waitFor({ timeout: 60000 });
+    const databases = await page.evaluate(async () => (await indexedDB.databases()).map(db => db.name));
+    assert.ok(databases.includes('nyc-orchard-v2') && !databases.includes('nyc-orchard'), '独立存档库异常');
     console.log('离线启动', ++boots, context.browser()?.version(), await page.locator('canvas').getAttribute('data-backend'));
     await run(page);
     assert.deepEqual(errors, []);
@@ -100,10 +102,12 @@ try {
     for await (const chunk of stream) chunks.push(chunk);
     backup = Buffer.concat(chunks);
     const file = JSON.parse(backup.toString('utf8'));
-    assert.equal(file.version, 1);
+    assert.equal(file.version, 2);
     assert.equal(file.scene, 'orchard-1');
+    assert.equal(file.stress.length, 24);
+    for (const key of ['cuts', 'failed', 'rubble']) assert.ok(Array.isArray(file[key]));
     sameScene({ ...fallen, marks: file.damage.sort((a, b) => a.id.localeCompare(b.id)), sign: file.sign }, fallen);
-    await importFile(page, Buffer.from(JSON.stringify({ ...file, version: 999 })));
+    await importFile(page, Buffer.from(JSON.stringify({ ...file, version: 1 })));
     await message(page, '存档无效，当前进度未变。');
     sameScene(await state(page), fallen);
     await page.click('#rebuild');

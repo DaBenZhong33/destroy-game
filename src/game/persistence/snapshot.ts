@@ -1,14 +1,23 @@
 import { inStreet } from '../gameplay/walk.ts';
+import type { Cut } from '../destruction/fracture.ts';
+
+type Pose = { x: number; y: number; z: number; qx: number; qy: number; qz: number; qw: number };
+
+export type DebrisSave = Pose & {
+  level: number;
+  boxes: {id: string; x: number; y: number; z: number; width: number; height: number; depth: number}[];
+};
 
 export type SaveSnapshot = {
-  version: 1;
+  version: 2;
   scene: 'orchard-1';
   player: { x: number; y: number; z: number; yaw: number; pitch: number };
   damage: { id: string; amount: number; point: [number, number, number] }[];
-  sign: {
-    detached: boolean; held: boolean; sleeping: boolean;
-    x: number; y: number; z: number; qx: number; qy: number; qz: number; qw: number;
-  };
+  cuts: (Cut & {id: string})[];
+  failed: number[];
+  stress: number[];
+  rubble: DebrisSave[];
+  sign: Pose & {detached: boolean; held: boolean; sleeping: boolean};
 };
 
 const record = (v: unknown): v is Record<string, unknown> =>
@@ -16,9 +25,14 @@ const record = (v: unknown): v is Record<string, unknown> =>
 const within = (v: unknown, min: number, max: number): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
 
+function rotation(v: Record<string, unknown>) {
+  return within(v.qx, -1, 1) && within(v.qy, -1, 1) && within(v.qz, -1, 1) && within(v.qw, -1, 1) &&
+    Math.abs(Math.hypot(v.qx, v.qy, v.qz, v.qw) - 1) < .001;
+}
+
 export function validateSnapshot(value: unknown, validPart: (id: string) => boolean): value is SaveSnapshot {
-  if (!record(value) || value.version !== 1 || value.scene !== 'orchard-1') return false;
-  const { player: p, damage, sign: s } = value;
+  if (!record(value) || value.version !== 2 || value.scene !== 'orchard-1') return false;
+  const { player: p, damage, cuts, failed, stress, rubble, sign: s } = value;
   if (!record(p) || !within(p.x, -42, 42) || !within(p.z, -42, 42) || !within(p.y, -.1, 12) ||
       !within(p.pitch, -Math.PI / 2, Math.PI / 2) || !Number.isFinite(p.yaw)) return false;
   if (!Array.isArray(damage) || damage.length > 10000) return false;
@@ -29,11 +43,34 @@ export function validateSnapshot(value: unknown, validPart: (id: string) => bool
         !within(d.point[0], -100, 100) || !within(d.point[1], -5, 100) || !within(d.point[2], -100, 100)) return false;
     seen.add(d.id);
   }
+  if (!Array.isArray(cuts) || cuts.length > 10000) return false;
+  for (const c of cuts) {
+    if (!record(c) || typeof c.id !== 'string' || !validPart(c.id) || !within(c.radius, Number.MIN_VALUE, 8) ||
+        !within(c.x, -45, 45) || !within(c.y, -1, 16) || !within(c.z, -45, 45)) return false;
+  }
+  if (!Array.isArray(failed) || failed.length > 24 || new Set(failed).size !== failed.length ||
+      !Array.isArray(stress) || stress.length !== 24) return false;
+  for (const zone of failed) if (!Number.isInteger(zone) || !within(zone, 0, 23)) return false;
+  for (const load of stress) if (!within(load, 0, 100)) return false;
+  if (!Array.isArray(rubble) || rubble.length > 1024) return false;
+  let count = 0;
+  for (const r of rubble) {
+    if (!record(r) || !Number.isInteger(r.level) || !within(r.level, 0, 4) || !rotation(r) ||
+        !within(r.x, -100, 100) || !within(r.y, -2, 32) || !within(r.z, -100, 100) ||
+        !Array.isArray(r.boxes) || !r.boxes.length) return false;
+    count += r.boxes.length;
+    if (count > 12000) return false;
+    for (const b of r.boxes) {
+      if (!record(b) || typeof b.id !== 'string' || !validPart(b.id) ||
+          !within(b.x, -45, 45) || !within(b.y, -1, 16) || !within(b.z, -45, 45) ||
+          !within(b.width, Number.MIN_VALUE, 20) || !within(b.height, Number.MIN_VALUE, 20) ||
+          !within(b.depth, Number.MIN_VALUE, 20)) return false;
+    }
+  }
   if (!record(s) || typeof s.detached !== 'boolean' || s.held !== false || s.sleeping !== true ||
-      !within(s.x, -45, 45) || !within(s.y, -.1, 12) || !within(s.z, -45, 45) ||
-      !within(s.qx, -1, 1) || !within(s.qy, -1, 1) || !within(s.qz, -1, 1) || !within(s.qw, -1, 1)) return false;
+      !within(s.x, -45, 45) || !within(s.y, -.1, 12) || !within(s.z, -45, 45) || !rotation(s)) return false;
   if (!s.detached) return Math.abs(s.x + 8.02) < .001 && Math.abs(s.y - 4.5) < .001 && Math.abs(s.z - 6.77) < .001 &&
     s.qx === 0 && s.qy === 0 && s.qz === 0 && s.qw === 1;
   const inApartment = s.x >= -22.65 && s.x <= -7.65 && s.z >= 7.7 && s.z <= 19.7;
-  return (inStreet(s.x, s.z) || inApartment) && Math.abs(Math.hypot(s.qx, s.qy, s.qz, s.qw) - 1) < .001;
+  return inStreet(s.x, s.z) || inApartment;
 }

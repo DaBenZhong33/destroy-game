@@ -3,6 +3,9 @@ import { spawn } from '../gameplay/walk.ts';
 import type { Mark } from '../destruction/damage.ts';
 import type { SignPose } from '../physics/sign.ts';
 import type { ApartmentPart } from './apartment.ts';
+import { connections, Supports, type Sections } from '../destruction/structure.ts';
+import type { Cut } from '../destruction/fracture.ts';
+import type { Debris } from '../physics/rubble.ts';
 
 export type EntityId = `${'building' | 'sidewalk' | 'curb' | 'street'}:${string}`;
 export interface WorldBlueprint {
@@ -10,6 +13,7 @@ export interface WorldBlueprint {
   readonly objects: Obstacle[];
   readonly entities: readonly EntityId[];
   readonly parts: readonly ApartmentPart[];
+  readonly sections: Sections;
 }
 
 function freeze<T>(node: T): T {
@@ -28,13 +32,18 @@ export function blueprint(city: City, objects: Obstacle[], parts: ApartmentPart[
   for (const o of objects) entities.push(`street:${o.id}`);
   if (new Set(entities).size !== entities.length) throw new Error('重复场景编号');
   if (new Set(parts.map(p => p.id)).size !== parts.length) throw new Error('重复部件编号');
-  return freeze({ city, objects, parts, entities: entities.sort() });
+  return freeze({ city, objects, parts, sections: connections(parts), entities: entities.sort() });
 }
 
 export class WorldState {
   sign!: SignPose;
   readonly marks = new Map<string, Mark>();
   readonly missing = new Set<string>();
+  readonly cuts = new Map<string, Cut[]>();
+  readonly remnants = new Map<string, ApartmentPart[]>();
+  readonly supports: Supports;
+  readonly debris = new Set<Debris>();
+  surfaces: readonly ApartmentPart[];
   meshMs = 0;
   readonly player = spawn();
   tick = 0;
@@ -44,6 +53,8 @@ export class WorldState {
 
   constructor(initial: WorldBlueprint) {
     this.blueprint = initial;
+    this.supports = new Supports(initial.sections);
+    this.surfaces = initial.parts;
   }
   change(id: EntityId) {
     this.revisions.set(id, (this.revisions.get(id) ?? 0) + 1);
@@ -58,6 +69,10 @@ export class WorldState {
   reset() {
     this.marks.clear();
     this.missing.clear();
+    this.cuts.clear();
+    this.remnants.clear();
+    this.supports.reset();
+    this.surfaces = this.blueprint.parts;
     this.generation++;
     this.tick = 0;
     this.revisions.clear();
