@@ -9,7 +9,8 @@ button svg { width: 19px; height: 19px; }
 #stick { display: none; position: fixed; left: max(26px, env(safe-area-inset-left)); bottom: max(30px, env(safe-area-inset-bottom)); width: 116px; height: 116px; touch-action: none; user-select: none; }
 #stick, #stick span { border-radius: 50%; background: #13252655; border: 2px solid #ffffff8a; }
 #stick span { display: block; width: 43px; height: 43px; background: #ffffff85; }
-@media (any-pointer: coarse) { #stick { display: grid; place-items: center; } }
+#jump { display: none; position: fixed; bottom: max(30px, env(safe-area-inset-bottom)); right: max(26px, env(safe-area-inset-right)); width: 54px; height: 54px; background: #10191d99; border: 2px solid #ffffff85; border-radius: 50%; touch-action: none; }
+@media (any-pointer: coarse) { #stick, #jump { display: grid; place-items: center; } }
 dialog { color: #fff; border: 1px solid #ffffff42; border-radius: 8px; background: #122526f5; padding: 28px; width: min(320px, 90%); }
 dialog::backdrop { background: #111b207a; }
 h1 { font-size: 25px; margin: 0; }

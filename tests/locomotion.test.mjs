@@ -1,0 +1,120 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import source from '../src/game/city/orchard.json' with { type: 'json' };
+import { district } from '../src/game/city/district.ts';
+import { spawn } from '../src/game/gameplay/walk.ts';
+import { locomotion } from '../src/game/gameplay/locomotion.ts';
+import { buildApartment, entrances, stairs } from '../src/game/world/apartment.ts';
+import { buildShell } from '../src/game/world/shell.ts';
+
+const city = district(source);
+const parts = [...buildApartment(), ...buildShell()];
+
+const dt = 1 / 60;
+const stride = 3 * dt;
+const move = locomotion(city, [], parts);
+const close = (value, expected) => assert.ok(Math.abs(value - expected) < 1e-6, value + ' 应为 ' + expected);
+const playerAt = (x, z = 6, y = .15) => ({ ...spawn(), yaw: 0, x, z, y });
+
+function advance(p, dx, dz, count) {
+  for (let i = 0; i < count; i++) move(p, dx, -dz, stride, false, dt);
+}
+
+function walkTo(p, x, z) {
+  const dx = x - p.x, dz = z - p.z;
+  const distance = Math.hypot(dx, dz);
+  const ticks = Math.ceil(distance / stride);
+  for (let i = 0; i < ticks; i++) move(p, dx / distance, -dz / distance, distance / ticks, false, dt);
+  close(p.x, x);
+  close(p.z, z);
+  assert.ok(p.grounded);
+}
+
+test('由门厅逐级上楼，穿过平台进出 2A 和 2B，再下到街面', () => {
+  const p = playerAt(entrances.lobby);
+  const levels = new Set();
+  for (let i = 0; i < 249; i++) {
+    const previous = p.y;
+    advance(p, 0, 1, 1);
+    assert.ok(p.grounded && p.y >= previous - 1e-6 && p.y - previous <= stairs.rise + 1e-6);
+    levels.add(Math.round(p.y * 100));
+  }
+  assert.equal(levels.size, stairs.count + 1);
+  close(p.y, 3.95);
+  close(p.z, 18.45);
+  for (const [x, z] of [[-13.05, 18.45], [-13.05, 17.4], [-13.05, 18.45], [-18.5, 18.45],
+    [-18.5, 10.4], [-18.5, 18.45], [entrances.lobby, 18.45]]) {
+    walkTo(p, x, z);
+    close(p.y, 3.95);
+  }
+  for (let i = 0; i < 249; i++) {
+    const previous = p.y;
+    advance(p, 0, -1, 1);
+    assert.ok(p.grounded && p.y <= previous + 1e-6 && previous - p.y <= stairs.rise + 1e-6);
+  }
+  close(p.z, 6);
+  close(p.y, .15);
+});
+
+test('商店两门可来回进出，门旁外墙、收银台、叠衣台和扶手分别挡路', () => {
+  for (const x of [entrances.deli, entrances.laundry]) {
+    const p = playerAt(x);
+    walkTo(p, x, 10);
+    walkTo(p, x, 6);
+  }
+  const wall = playerAt(-11);
+  advance(wall, 0, 1, 100);
+  assert.ok(wall.z < 7.7 && wall.z > 7);
+  const deli = playerAt(entrances.deli);
+  walkTo(deli, entrances.deli, 9.2);
+  advance(deli, 1, 0, 60);
+  assert.ok(deli.x > -13 && deli.x < -12.5);
+  const laundry = playerAt(entrances.laundry);
+  advance(laundry, 0, 1, 160);
+  assert.ok(laundry.z > 10.8 && laundry.z < 11.3);
+  const stair = playerAt(entrances.lobby);
+  walkTo(stair, entrances.lobby, 14);
+  advance(stair, 1, 0, 40);
+  assert.ok(stair.x > -15.2 && stair.x < -15);
+});
+
+test('跳跃不能在空中重复起跳，遇过梁止升，并落回原楼层', () => {
+  function jump(p) {
+    let peak = p.y;
+    for (let i = 0; i < 60; i++) {
+      move(p, 0, 0, 0, i === 0 || i === 12, dt);
+      peak = Math.max(peak, p.y);
+    }
+    assert.ok(p.grounded);
+    close(p.vy, 0);
+    return peak;
+  }
+  const street = playerAt(0, 0, 0);
+  const peak = jump(street);
+  assert.ok(peak > .7 && peak < .9);
+  close(street.y, 0);
+  const doorway = playerAt(entrances.lobby, 7.8);
+  assert.ok(jump(doorway) <= .70 + 1e-6);
+  close(doorway.y, .15);
+  const landing = playerAt(entrances.lobby, 18.45, 3.95);
+  close(jump(landing), peak + 3.95);
+  close(landing.y, 3.95);
+});
+
+test('路缘随脚步升降，街具、邻楼和街道尽头不可穿越', () => {
+  const curb = playerAt(entrances.lobby, 3, 0);
+  walkTo(curb, curb.x, 6);
+  close(curb.y, .15);
+  walkTo(curb, curb.x, 3);
+  close(curb.y, 0);
+  const blocked = locomotion(city, [{ x: 1, z: 0, halfX: .2, halfZ: .2 }], parts);
+  const street = playerAt(0, 0, 0);
+  for (let i = 0; i < 80; i++) blocked(street, 1, 0, stride, false, dt);
+  assert.ok(street.x > .4 && street.x < .6);
+  const edge = playerAt(41, 0, 0);
+  advance(edge, 1, 0, 60);
+  assert.ok(edge.x > 41.9 && edge.x <= 42);
+  const neighbor = playerAt(12, -4);
+  advance(neighbor, 0, -1, 100);
+  assert.ok(neighbor.z > -8.4 && neighbor.z < -4);
+});

@@ -1,8 +1,10 @@
-import { createIcons, Pause, Play, MapPin } from 'lucide';
+import { createIcons, Pause, Play, MapPin, ArrowUp } from 'lucide';
 import type { Player } from '../gameplay/walk';
 
 export function controls(canvas: HTMLCanvasElement, player: Player, reset: () => void) {
-  createIcons({icons: {Pause, Play, MapPin}});
+  createIcons({icons: {Pause, Play, MapPin, ArrowUp}});
+  let jump = false;
+  document.querySelector('#jump')!.addEventListener('pointerdown', () => { jump = true; });
   const pause = document.querySelector('dialog')!;
   const stick = document.querySelector<HTMLElement>('#stick')!;
   const thumb = stick.firstElementChild as HTMLElement;
@@ -15,6 +17,7 @@ export function controls(canvas: HTMLCanvasElement, player: Player, reset: () =>
     thumb.style.transform = '';
   };
   function clear() {
+    jump = false;
     keys.clear();
     drag = undefined;
     clearStick();
@@ -36,6 +39,7 @@ export function controls(canvas: HTMLCanvasElement, player: Player, reset: () =>
     if (e.code === 'KeyP' || e.code === 'Escape') {
       if (!e.repeat) { e.preventDefault(); toggle(); }
     } else if (!pause.open) {
+      if (e.code === 'Space' && !e.repeat) jump = true;
       keys.add(e.code);
       if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     }
@@ -86,10 +90,11 @@ export function controls(canvas: HTMLCanvasElement, player: Player, reset: () =>
   stick.addEventListener('pointermove', steer);
   stick.addEventListener('lostpointercapture', clearStick);
   const axis = (a: string, b: string) => Number(keys.has(a)) - Number(keys.has(b));
-  return (dt: number, walk: (p: Player, x: number, z: number, distance: number) => void) => {
+  return (dt: number, walk: (p: Player, x: number, z: number, distance: number, jump: boolean, dt: number) => void) => {
     if (pause.open) return;
     turn(axis('ArrowRight', 'ArrowLeft') * dt * 1.9, axis('ArrowDown', 'ArrowUp') * dt * 1.45);
     const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 6 : 3.5;
-    walk(player, sx + axis('KeyD', 'KeyA'), sy + axis('KeyW', 'KeyS'), dt * speed);
+    walk(player, sx + axis('KeyD', 'KeyA'), sy + axis('KeyW', 'KeyS'), dt * speed, jump, dt);
+    jump = false;
   };
 }

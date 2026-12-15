@@ -6,7 +6,7 @@ import { buildStreets } from '../city/streets';
 import { buildParked } from '../assets/parked';
 import { buildTrees } from '../assets/trees';
 import { daylight } from '../rendering/daylight';
-import { walkSpace } from '../gameplay/walk';
+import { locomotion } from '../gameplay/locomotion';
 import { fixedClock } from './clock';
 import { blueprint, WorldState } from '../world/state';
 import { controls } from '../ui/controls';
@@ -26,7 +26,7 @@ async function start() {
   buildFacades(scene, city.buildings);
   const objects = [...buildStreets(scene, city), ...buildParked(scene), ...buildTrees(scene)];
   const world = new WorldState(blueprint(city, objects));
-  const walk = walkSpace(world.blueprint.city, world.blueprint.objects);
+  const walk = locomotion(city, objects, []);
   const { player } = world;
   const input = controls(canvas, player, () => world.home());
   const clock = fixedClock();
@@ -42,7 +42,7 @@ async function start() {
   }
   window.addEventListener('resize', resize);
   resize();
-  let last = performance.now();
+  let last = performance.now(), eye = player.y;
   function frame(now: number) {
     const elapsed = (now - last) / 1000;
     last = now;
@@ -50,7 +50,9 @@ async function start() {
       input(dt, walk);
       world.tick++;
     });
-    camera.position.set(player.x, player.y + 1.64, player.z);
+    eye = player.grounded && Math.abs(eye - player.y) < .45
+      ? eye + (player.y - eye) * (1 - Math.exp(-elapsed * 20)) : player.y;
+    camera.position.set(player.x, eye + 1.64, player.z);
     camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
     renderer.render(scene, camera);
     requestAnimationFrame(frame);

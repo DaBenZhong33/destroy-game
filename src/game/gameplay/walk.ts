@@ -27,8 +27,9 @@ export function prepare({rings}: Footprint) {
   };
 }
 
+export const streetLimit = 42, streetHalfWidth = 8.6;
 export const inStreet = (x: number, z: number) =>
-  Math.max(Math.abs(x), Math.abs(z)) <= 42 && Math.min(Math.abs(x), Math.abs(z)) <= 8.6;
+  Math.max(Math.abs(x), Math.abs(z)) <= streetLimit && Math.min(Math.abs(x), Math.abs(z)) <= streetHalfWidth;
 
 export function walkSpace(city: City, objects: Obstacle[]) {
   const walls = city.buildings.map(prepare);
