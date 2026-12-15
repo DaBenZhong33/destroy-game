@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p src/game/tsconfig.json",
     "build:preview": "npm run typecheck && node scripts/build-preview.mjs",
     "test:unit": "node --test tests/*.test.mjs",
     "test:preview": "npm run build:preview && npm run test:unit && node scripts/check-preview.mjs",
