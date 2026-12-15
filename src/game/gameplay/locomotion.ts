@@ -38,7 +38,13 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
     return { floor, ceiling };
   }
 
-  return (player: Player, right: number, forward: number, distance: number, jump: boolean, dt: number) => {
+  function safe({x, y, z}: Pick<Player, 'x' | 'y' | 'z'>) {
+    if ((!inStreet(x, z) && !interior?.(x, z, 0)) || neighbors.some(hit => hit(x, z, .38))) return false;
+    if (objects.some(o => Math.abs(o.x - x) < o.halfX + .27 && Math.abs(o.z - z) < o.halfZ + .27)) return false;
+    const space = clearance(x, z, y, 0);
+    return Math.abs(space.floor - y) < .01 && space.ceiling >= y + height - epsilon;
+  }
+  function movePlayer(player: Player, right: number, forward: number, distance: number, jump: boolean, dt: number) {
     if (jump && player.grounded) {
       player.vy = 5.05;
       player.grounded = false;
@@ -80,5 +86,6 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
       player.y = space.floor;
       player.vy = 0;
     }
-  };
+  }
+  return Object.assign(movePlayer, {safe});
 }

@@ -14,12 +14,17 @@
 
 独立入口为 [纽约街角-预览.html](纽约街角-预览.html)，直接用 Chrome 或 Edge 打开。可沿 Orchard Street 和 Rivington Street 各向步行约 42 米。WASD 移动、Shift 跑步、空格跳跃、方向键或拖动转向，单击锁定鼠标；P 或右上角按钮暂停并可返回街口。触屏用左下摇杆和画面拖动。熟食店和洗衣房分别从临街入口进入；从 120 号门厅直上二楼，平台两侧为 2A 和 2B。见[公寓布局](docs/公寓布局.md)，原型操作另见下文。
 
+用 1、2、3 或工具栏选择拆解锤、共振器、夹爪，左键、F 或触屏手掌键使用。锤击两次可打掉熟食店的一块玻璃。站在侧招面向 Orchard Street 的一侧仰视，夹爪短按让侧招原位掉落，长按搬动，松开后还可再抓。暂停菜单支持本地手动备份、文件导入导出和恢复重建前进度。R 重建，返回街口不重建。
+
+发生损伤或搬动侧招、物体停稳后自动存入 IndexedDB。跨浏览器、换路径或关闭隐私窗口前请先导出文件。当前仅支持主楼分件级损伤与侧招碰撞；街道、汽车和外部装饰暂不可拆，尚无局部体素或整楼坍塌。
+
 开发环境使用 Node.js 24、`npm.cmd ci`。以下命令不改原型：
 
 - `npm.cmd run build:preview`：先严格类型检查，再构建完全内嵌的单文件预览。
 - `npm.cmd run test:unit`：使用 Node.js 测试模拟与数据逻辑。
 - `node scripts/import-city.mjs`：仅更新地理快照时联网执行。数据、坐标与来源见[街区数据](docs/街区数据.md)，常规构建直接读已提交的离线数据。
 - `node scripts/compare-physics.mjs`：在临时离线包对比 cannon-es 和 Rapier 的高速撞击、约束和堆积表现，见[物理选型](docs/物理选型.md)。
+- `node scripts/check-continuation.mjs`：在独立临时用户目录完整重开 Chrome，验证侧招落点、损伤、备份、坏档拒绝、文件往返和十次重建恢复。
 - `npm.cmd run test:preview`：构建、单测和 Chrome 离线桌面与竖屏双后端回归。要求硬件 WebGPU，截图在 `checks/preview-*/`。地址加 `#webgl` 可强制兼容后端。
 
 ## 原型离线试玩

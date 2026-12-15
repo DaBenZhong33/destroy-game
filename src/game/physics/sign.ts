@@ -93,11 +93,13 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
   }
   let body: R.RigidBody | undefined;
   let held = false;
+  let anchor: SignPose | undefined, quiet = 0;
   const events = new R.EventQueue(true);
 
   function spawn(p: SignPose) {
     const desc = R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z)
-      .setRotation({ x: p.qx, y: p.qy, z: p.qz, w: p.qw }).setCcdEnabled(true);
+      .setRotation({ x: p.qx, y: p.qy, z: p.qz, w: p.qw }).setCcdEnabled(true)
+      .setLinearDamping(.14).setAngularDamping(.8);
     const sign = world.createRigidBody(desc);
     world.createCollider(R.ColliderDesc.cuboid(.115, .98, .56).setMass(18).setFriction(.6)
       .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), sign);
@@ -125,6 +127,15 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
     // 同一侧招与分件只处理接触开始；读取步前速度，避免使用求解后已被抵消的速度。
     const hits = new Map<string, number>();
     const blade = sign.collider(0);
+    // 薄板斜搭在路缘三角面时可能持续微振。连续半秒位置和方向都稳定才允许休眠。
+    if (!held) {
+      const p = snapshot();
+      if (!anchor || Math.hypot(p.x - anchor.x, p.y - anchor.y, p.z - anchor.z) > .018 ||
+          Math.abs(p.qx * anchor.qx + p.qy * anchor.qy + p.qz * anchor.qz + p.qw * anchor.qw) < .9998) {
+        anchor = p;
+        quiet = 0;
+      } else if (++quiet >= 30) sign.sleep();
+    }
     events.drainCollisionEvents((a, b, started) => {
       if (!started || held) return;
       const other = a === blade.handle ? b : a;
@@ -142,6 +153,7 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
   return {
     snapshot, step,
     grab() {
+      anchor = undefined;
       body ??= spawn(mounted);
       held = true;
       body.setGravityScale(0, true);
@@ -157,12 +169,14 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
       body.setLinvel(velocity, true);
     },
     remove(id: string) {
+      anchor = undefined;
       const collider = colliders.get(id);
       if (!collider?.isEnabled()) return;
       collider.setEnabled(false);
       body?.wakeUp();
     },
     restore(pose: SignPose, missing: ReadonlySet<string>) {
+      anchor = undefined;
       if (body) world.removeRigidBody(body);
       for (const [id, collider] of colliders) collider.setEnabled(!missing.has(id));
       held = false;

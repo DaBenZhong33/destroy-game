@@ -1,0 +1,40 @@
+dialog:has(#save-menu) {
+  width: min(364px, 94%);
+  max-height: 94dvh;
+  overflow-y: auto;
+  padding: 23px;
+}
+#save-menu {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid #ffffff2b;
+}
+#save-menu button { height: 44px; margin: 0; padding: 0 4px; gap: 6px; font-size: 14px; }
+#save-menu button:disabled { opacity: .47; cursor: default; filter: none; }
+#save-menu button[hidden] { display: none; }
+#save-menu svg { flex-shrink: 0; width: 17px; height: 17px; }
+#save-cancel, #save-message { grid-column: 1 / -1; }
+#rebuild, #save-cancel { color: #ffcf94; }
+#save-message { color: #c1dad4; font-size: 13px; text-align: center; padding-top: 5px; }
+#save-toast {
+  position: fixed;
+  top: max(17px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 136px);
+  padding: 7px 12px;
+  background: #0b1f20d6;
+  color: #f9fdfd;
+  border-radius: 5px;
+  text-align: center;
+  font-size: 13px;
+  pointer-events: none;
+}
+body:has(dialog[open]) #save-toast { display: none; }
+@media (max-width: 355px) {
+  dialog:has(#save-menu) { padding: 15px; }
+  #save-menu button { font-size: 13px; gap: 4px; }
+}

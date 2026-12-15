@@ -21,6 +21,7 @@ import { blueprint, WorldState } from '../world/state';
 import { controls } from '../ui/controls';
 import { viewport } from '../core/viewport';
 import { initialize } from '../rendering/renderer';
+import { installSaves, type SaveSnapshot } from '../persistence/saves';
 
 const status = document.querySelector('output')!;
 const canvas = document.querySelector('canvas')!;
@@ -51,19 +52,37 @@ async function start() {
   const { player } = world;
   const input = controls(canvas, player, () => { grip.release(); world.home(); });
   const clock = fixedClock();
-  function rebuild() {
+  function apply(snapshot: SaveSnapshot | null) {
     action.select(0);
     lastStrike = -Infinity;
     const previous = [...world.marks.keys()];
     world.reset();
-    grip.restore();
+    if (snapshot) {
+      damage(parts, world.marks, world.missing, snapshot.damage);
+      if (walk.safe(snapshot.player)) {
+        const {x, y, z, pitch, yaw} = snapshot.player;
+        Object.assign(player, {x, y, z, pitch, yaw});
+      }
+    }
+    grip.restore(snapshot?.sign);
     view.effects.reset();
-    view.sync(previous, false);
+    view.sync(new Set([...previous, ...world.marks.keys()]), false);
   }
-  window.addEventListener('keydown', e => {
-    if (e.code === 'KeyR' && !e.repeat && !pause.open) rebuild();
+  const saves = await installSaves({
+    stable: () => world.sign.sleeping && player.grounded,
+    validPart: id => view.parts.has(id),
+    release: () => { action.cancel(); grip.release(); },
+    capture: () => {
+      const {x, y, z, yaw, pitch} = player;
+      return {version: 1, scene: 'orchard-1', player: {x, y, z, yaw, pitch},
+        damage: [...world.marks.values()], sign: {...world.sign}};
+    },
+    apply,
   });
-  if (options.has('check')) Object.assign(window, { preview: Object.assign(world, {rebuild}) });
+  window.addEventListener('keydown', e => {
+    if (e.code === 'KeyR' && !e.repeat && !pause.open) void saves.rebuild();
+  });
+  if (options.has('check')) Object.assign(window, { preview: Object.assign(world, {rebuild: saves.rebuild}) });
 
   function resize() {
     const {aspect, fov, scale} = viewport(innerWidth, innerHeight, devicePixelRatio);
@@ -80,12 +99,15 @@ async function start() {
     const elapsed = (now - last) / 1000;
     last = now;
     if (pause.open) action.cancel();
-    else clock(elapsed, dt => {
-      input(dt, walk);
+    if (!pause.open || !world.sign.sleeping || !player.grounded) clock(elapsed, dt => {
+      if (!pause.open) input(dt, walk);
+      else walk(player, 0, 0, 0, false, dt);
       camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
       camera.position.set(player.x, eye + 1.64, player.z);
       camera.getWorldDirection(dir);
+      const held = world.sign.held;
       const contacts = grip.step(camera.position, dir, buttons.tool === 2 && buttons.pressed, buttons.tool === 2 && buttons.active);
+      if (held || !world.sign.sleeping) saves.changed();
       const events: Mark[] = contacts.map(({id, speed}) => {
         const p = view.parts.get(id)!;
         const clamp = (a: number, center: number, size: number) => Math.max(center - size / 2, Math.min(center + size / 2, a));
@@ -101,6 +123,7 @@ async function start() {
       if (events.length) {
         const changed = damage(parts, world.marks, world.missing, events);
         if (changed.length) {
+          saves.changed();
           world.change('building:120');
           for (const id of changed) if (world.missing.has(id)) grip.remove(id);
           view.sync(changed);
@@ -110,6 +133,7 @@ async function start() {
       view.effects.tick(dt);
       world.tick++;
     });
+    saves.update();
     eye = player.grounded && Math.abs(eye - player.y) < .45
       ? eye + (player.y - eye) * (1 - Math.exp(-elapsed * 20)) : player.y;
     camera.position.set(player.x, eye + 1.64, player.z);
