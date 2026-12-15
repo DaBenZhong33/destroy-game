@@ -12,7 +12,9 @@
 
 ## 新一代预览
 
-独立入口为 [纽约街角-预览.html](纽约街角-预览.html)，直接用 Chrome 或 Edge 打开。P1.01 仅验证启动和天空。开发环境使用 Node.js 24、`npm.cmd ci`。以下命令不改原型：
+独立入口为 [纽约街角-预览.html](纽约街角-预览.html)，直接用 Chrome 或 Edge 打开。可沿 Orchard Street 和 Rivington Street 各向步行约 42 米。WASD 移动、Shift 跑步、方向键或拖动转向，单击锁定鼠标；P 或右上角按钮暂停并可返回街口。触屏用左下摇杆和画面拖动。此时主楼仅开放外观，原型操作另见下文。
+
+开发环境使用 Node.js 24、`npm.cmd ci`。以下命令不改原型：
 
 - `npm.cmd run build:preview`：先严格类型检查，再构建完全内嵌的单文件预览。
 - `npm.cmd run test:unit`：使用 Node.js 测试模拟与数据逻辑。

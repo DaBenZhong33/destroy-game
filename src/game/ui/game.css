@@ -2,3 +2,18 @@
 body { margin: 0; overflow: hidden; background: #172326; color: white; font: 15px/1.5 "Microsoft YaHei", sans-serif; }
 canvas { display: block; width: 100%; height: 100dvh; touch-action: none; }
 #status { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; }
+button { border: none; color: inherit; cursor: pointer; font: inherit; display: flex; align-items: center; justify-content: center; gap: 10px; }
+button svg { width: 19px; height: 19px; }
+#pause { position: fixed; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); width: 42px; height: 42px; background: #10191dc9; border-radius: 50%; }
+#pause:hover { background: #183238; }
+#stick { display: none; position: fixed; left: max(26px, env(safe-area-inset-left)); bottom: max(30px, env(safe-area-inset-bottom)); width: 116px; height: 116px; touch-action: none; user-select: none; }
+#stick, #stick span { border-radius: 50%; background: #13252655; border: 2px solid #ffffff8a; }
+#stick span { display: block; width: 43px; height: 43px; background: #ffffff85; }
+@media (any-pointer: coarse) { #stick { display: grid; place-items: center; } }
+dialog { color: #fff; border: 1px solid #ffffff42; border-radius: 8px; background: #122526f5; padding: 28px; width: min(320px, 90%); }
+dialog::backdrop { background: #111b207a; }
+h1 { font-size: 25px; margin: 0; }
+p { color: #b6ccc8; margin: 2px 0 20px; }
+dialog button { background: #314546; height: 46px; width: 100%; margin-top: 10px; border-radius: 4px; }
+#resume { background: #ffd06a; color: #24211d; font-weight: 600; }
+dialog button:hover { filter: brightness(1.12); }

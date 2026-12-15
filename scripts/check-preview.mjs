@@ -14,6 +14,29 @@ assert.ok((await readFile('纽约街角.html', 'utf8')).includes(legacy.outputFi
 await mkdir('checks', {recursive: true});
 const dir = await mkdtemp('checks/preview-');
 const url = pathToFileURL('纽约街角-预览.html');
+async function walk(page, touch) {
+  const initial = await page.evaluate(() => window.preview.player);
+  if (touch) {
+    const session = await page.context().newCDPSession(page);
+    const { x, y, width } = await page.locator('#stick').boundingBox();
+    const tap = (type, touchPoints) => session.send('Input.dispatchTouchEvent', {type, touchPoints});
+    const stick = {x: x + width / 2, y: y + 15, id: 0};
+    await tap('touchStart', [stick, {x: 320, y: 380, id: 1}]);
+    await tap('touchMove', [stick, {x: 238, y: 384, id: 1}]);
+    await page.waitForFunction(x => Math.abs(window.preview.player.x - x) > .45, initial.x);
+    await tap('touchEnd', []);
+  } else {
+    await page.keyboard.down('KeyW');
+    await page.keyboard.down('ArrowLeft');
+    await page.waitForFunction(x => Math.abs(window.preview.player.x - x) > .4, initial.x);
+    await page.keyboard.up('KeyW');
+    await page.keyboard.up('ArrowLeft');
+  }
+  const moved = await page.evaluate(() => window.preview.player);
+  assert.ok(Math.abs(moved.yaw - initial.yaw) > .1);
+  assert.ok(Math.hypot(moved.x - initial.x, moved.z - initial.z) > .4);
+  return initial;
+}
 const browser = await chromium.launch({channel: process.env.BROWSER_CHANNEL || 'chrome'});
 try {
   console.log('浏览器', browser.version(), '截图', dir);
@@ -36,7 +59,18 @@ try {
       const path = `${dir}/${backend}-${width}.png`;
       const image = PNG.sync.read(await canvas.screenshot({path}));
       assert.equal(image.width * image.height, width * height);
-      assert.ok(new Set(image.data).size > 50, '画布为空或色彩异常');
+      assert.ok(new Set(image.data).size > 180, '画布为空或色彩异常');
+      const initial = await walk(page, width < height);
+      const moved = PNG.sync.read(await canvas.screenshot({path: path.replace('.png', '-walk.png')}));
+      let changed = 0;
+      for (let i = 0; i < image.data.length; i += 4) {
+        if (Math.abs(moved.data[i] - image.data[i]) > 18) changed++;
+      }
+      console.log('移动后变化像素', changed);
+      assert.ok(changed > width * height * .15);
+      await page.locator('#pause').click();
+      await page.locator('#home').click();
+      assert.deepEqual(await page.evaluate(() => window.preview.player), initial);
       assert.deepEqual(errors, []);
     } finally {
       if (errors.length) console.error(errors);

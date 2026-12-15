@@ -8,6 +8,14 @@
 </head>
 <body>
   <canvas aria-label="纽约街角"></canvas>
+  <button id="pause" title="暂停" aria-label="暂停"><i data-lucide="pause"></i></button>
+  <div id="stick" aria-label="移动"><span></span></div>
+  <dialog aria-labelledby="area">
+    <h1 id="area">下东区</h1>
+    <p>Orchard St &amp; Rivington St</p>
+    <button id="resume"><i data-lucide="play"></i>继续游戏</button>
+    <button id="home"><i data-lucide="map-pin"></i>返回街口</button>
+  </dialog>
   <output id="status" role="status">正在加载街区…</output>
   <script>/*GAME*/</script>
 </body>
