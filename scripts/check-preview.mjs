@@ -110,6 +110,14 @@ try {
       await canvas.screenshot({path: path.replace('.png', '-grip.png')});
       await page.keyboard.up('f');
       await page.waitForFunction(() => !window.preview.sign.held);
+      await page.evaluate(() => window.preview.rebuild());
+      await page.evaluate(() => Object.assign(window.preview.player,
+        {x: -5.6, y: .15, z: 6.77, yaw: Math.PI / 2, pitch: Math.atan2(2.71, 2.42)}));
+      await page.keyboard.press('3');
+      await page.keyboard.press('f');
+      await page.waitForFunction(() => window.preview.missing.has('shell/canopy'));
+      await page.evaluate(() => window.preview.rebuild());
+      assert.ok(await page.evaluate(() => !window.preview.sign.detached && !window.preview.missing.size));
       assert.deepEqual(errors, []);
     } finally {
       if (errors.length) console.error(errors);

@@ -2,7 +2,7 @@ import { PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
 import { createTools } from '../rendering/tools';
 import { projection } from '../rendering/changes';
 import { actions } from '../ui/actions';
-import { cast, strike, damage } from '../destruction/damage';
+import { cast, strike, damage, type Mark } from '../destruction/damage';
 import source from '../city/orchard.json';
 import { district } from '../city/district';
 import { buildFacades } from '../city/facades';
@@ -51,7 +51,19 @@ async function start() {
   const { player } = world;
   const input = controls(canvas, player, () => { grip.release(); world.home(); });
   const clock = fixedClock();
-  if (options.has('check')) Object.assign(window, { preview: world });
+  function rebuild() {
+    action.select(0);
+    lastStrike = -Infinity;
+    const previous = [...world.marks.keys()];
+    world.reset();
+    grip.restore();
+    view.effects.reset();
+    view.sync(previous, false);
+  }
+  window.addEventListener('keydown', e => {
+    if (e.code === 'KeyR' && !e.repeat && !pause.open) rebuild();
+  });
+  if (options.has('check')) Object.assign(window, { preview: Object.assign(world, {rebuild}) });
 
   function resize() {
     const {aspect, fov, scale} = viewport(innerWidth, innerHeight, devicePixelRatio);
@@ -73,12 +85,20 @@ async function start() {
       camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
       camera.position.set(player.x, eye + 1.64, player.z);
       camera.getWorldDirection(dir);
-      grip.step(camera.position, dir, buttons.tool === 2 && buttons.pressed, buttons.tool === 2 && buttons.active);
+      const contacts = grip.step(camera.position, dir, buttons.tool === 2 && buttons.pressed, buttons.tool === 2 && buttons.active);
+      const events: Mark[] = contacts.map(({id, speed}) => {
+        const p = view.parts.get(id)!;
+        const clamp = (a: number, center: number, size: number) => Math.max(center - size / 2, Math.min(center + size / 2, a));
+        return {id, amount: speed * .65, point: [clamp(world.sign.x, p.x, p.width),
+          clamp(world.sign.y, p.y, p.height), clamp(world.sign.z, p.z, p.depth)]};
+      });
       if (buttons.tool !== 2 && (buttons.pressed ||
           (buttons.tool === 1 && buttons.active && world.tick - lastStrike >= 10))) {
         lastStrike = world.tick;
         tools.swing();
-        const events = strike(parts, world.missing, camera.position, dir, buttons.tool === 1);
+        events.push(...strike(parts, world.missing, camera.position, dir, buttons.tool === 1));
+      }
+      if (events.length) {
         const changed = damage(parts, world.marks, world.missing, events);
         if (changed.length) {
           world.change('building:120');
