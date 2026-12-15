@@ -7,8 +7,8 @@ interface ActualBackend {
   gl?: WebGL2RenderingContext;
 }
 
-export async function initialize(canvas: HTMLCanvasElement, forceWebGL: boolean) {
-  const renderer = new WebGPURenderer({ canvas, antialias: true, forceWebGL, powerPreference: 'high-performance' });
+export async function initialize(canvas: HTMLCanvasElement, forceWebGL: boolean, antialias: boolean) {
+  const renderer = new WebGPURenderer({ canvas, antialias, forceWebGL, powerPreference: 'high-performance' });
   await renderer.init();
   // r180 的公共类型只声明了抽象后端，必须在异步回退完成后再检查具体设备。
   const backend: ActualBackend = renderer.backend as ActualBackend;

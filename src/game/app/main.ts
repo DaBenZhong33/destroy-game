@@ -28,10 +28,13 @@ const canvas = document.querySelector('canvas')!;
 
 async function start() {
   const options = new URLSearchParams(location.hash.slice(1));
-  const renderer = await initialize(canvas, options.has('webgl'));
+  const low = options.has('low');
+  canvas.dataset.quality = low ? 'low' : 'normal';
+  const renderer = await initialize(canvas, options.has('webgl'), !low);
   const scene = new Scene();
   const camera = new PerspectiveCamera(66, 1, .04, 300);
   daylight(scene, renderer);
+  if (low) renderer.shadowMap.enabled = false;
   const city = district(source);
   buildFacades(scene, city.buildings);
   const objects = [...buildStreets(scene, city), ...buildParked(scene), ...buildTrees(scene)];
@@ -82,14 +85,16 @@ async function start() {
   window.addEventListener('keydown', e => {
     if (e.code === 'KeyR' && !e.repeat && !pause.open) void saves.rebuild();
   });
-  if (options.has('check')) Object.assign(window, { preview: Object.assign(world, {rebuild: saves.rebuild}) });
+  if (options.has('check')) Object.assign(window, { preview: Object.assign(world, {
+    rebuild: saves.rebuild, stats: () => ({bodies: Number(world.sign.detached), meshMs: world.meshMs}),
+  }) });
 
   function resize() {
     const {aspect, fov, scale} = viewport(innerWidth, innerHeight, devicePixelRatio);
     camera.aspect = aspect;
     camera.fov = fov;
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(scale);
+    renderer.setPixelRatio(low ? Math.min(1, scale) : scale);
     renderer.setSize(innerWidth, innerHeight, false);
   }
   window.addEventListener('resize', resize);
