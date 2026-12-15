@@ -1,6 +1,6 @@
 # 纽约街角：破坏沙盒
 
-主线是 `src/` 下的 Three.js 游戏。现有试玩使用 WebGL 2；后续评估以 WebGPU 为首选、WebGL 2 为兼容后端。UE5 工程已停止开发，仅保留作历史参考。
+新一代主线是 `src/game/` 下的 TypeScript 与 Three.js 游戏，WebGPU 优先、WebGL 2 兼容。原型保留作对照，UE5 工程已停止开发。实施顺序见[新一代开发计划](docs/新一代开发计划.md)。
 
 **首版目标**：精细制作一栋两层公寓和紧邻街面，室内完整可进入，楼体可坍塌。整个可玩环境（含道路、车辆和设施）支持细粒度破坏，可保存后重新进入继续破坏。下方操作与限制描述的是当前原型，并非首版已交付功能。
 
@@ -10,7 +10,15 @@
 
 `main` 保留已验收版本，`p0-web-baseline` 是首个网页基线。离线 HTML 随源码跟踪，变更时由构建脚本生成。后续工作按 [Git 提交与交接约定](AGENTS.md) 分支开发、分步提交。使用 `git log -5 --oneline --decorate` 查看最近检查点，`git diff --stat p0-web-baseline HEAD` 对比已提交的变化。本地提交和标签不会自动备份到远端。
 
-## 离线试玩
+## 新一代预览
+
+独立入口为 [纽约街角-预览.html](纽约街角-预览.html)，直接用 Chrome 或 Edge 打开。P1.01 仅验证启动和天空。开发环境使用 Node.js 24、`npm.cmd ci`。以下命令不改原型：
+
+- `npm.cmd run build:preview`：先严格类型检查，再构建完全内嵌的单文件预览。
+- `npm.cmd run test:unit`：使用 Node.js 测试模拟与数据逻辑。
+- `npm.cmd run test:preview`：构建、单测和 Chrome 离线桌面与竖屏双后端回归。要求硬件 WebGPU，截图在 `checks/preview-*/`。地址加 `#webgl` 可强制兼容后端。
+
+## 原型离线试玩
 
 在 Windows 上用 Chrome 或 Edge 打开 [纽约街角.html](纽约街角.html) 即可离线游玩。游戏包内已包含脚本、模型、纹理和音效，无需启动服务器。浏览器需要启用 WebGL 2。
 
