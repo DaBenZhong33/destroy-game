@@ -10,6 +10,26 @@ const cut = {x: -2, y: 1.6, z: 2.9, radius: .21};
 const area = boxes => boxes.reduce((sum, b) => sum + b.width * b.height, 0);
 const ray = (boxes, x) => cast(boxes, new Set(), {x, y: 1.6, z: 1}, {x: 0, y: 0, z: 1}, 4);
 
+test('墙和楼道只在本次新挖掉的格子产生散块，重复切割不重复发射', () => {
+  for (const p of [wall, {...wall,kind:'step',height:1.4,depth:.32}]) {
+    const points = [];
+    const collect = (...xyz) => points.push(xyz);
+    carve(p,[cut],.1,collect);
+    const first = points.length;
+    assert.ok(first>0);
+    carve(p,[cut,{...cut}],.1,collect);
+    assert.equal(points.length,first);
+    const enlarged = carve(p,[cut,{...cut,radius:.52}],.1,collect);
+    assert.ok(points.length>first);
+    assert.equal(new Set(points.map(v=>v.join(','))).size,points.length);
+    assert.ok(Math.abs(area([p])-area(enlarged)-points.length*.01)<1e-6);
+    for (const [x,y,z] of points) {
+      assert.equal(z,p.z);
+      assert.ok(!cast(enlarged,new Set(),{x,y,z:0},{x:0,y:0,z:1},5));
+    }
+  }
+});
+
 test('未受损保持原件，切穿只去除受击范围；重放、重复击打和交换顺序不改变几何', () => {
   assert.equal(carve(wall, [])[0], wall);
   assert.equal(carve(wall, [{...cut, z: 2}])[0], wall);

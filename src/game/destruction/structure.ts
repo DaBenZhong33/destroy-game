@@ -5,7 +5,7 @@ const columns = [-22.65, -19.18, -15.75, -11.6, -7.65];
 const rows = [7.7, 11.55, 15.7, 19.7];
 const index = (edges: number[], v: number) => edges.slice(1, -1).filter(n => v >= n).length;
 export const cell = (p: Point) => index(columns, p.x) + 4 * index(rows, p.z) + (p.y >= 3.95 ? 12 : 0);
-export const structural = (p: Part) => p.kind === 'wall' || p.kind === 'floor';
+export const structural = (p: Part) => p.kind === 'wall' || p.kind === 'floor' || p.kind === 'step';
 export const baseId = (id: string) => id.split('@')[0];
 export const foundation = (p: Part) => baseId(p.id) === '120/slab/ground' || p.id.startsWith('shell/threshold');
 
@@ -13,7 +13,7 @@ export function partition(parts: Part[]): Part[] {
   // 只沿跨度分区，保持薄板厚度、门洞和台阶原样。纹理始终按分区前坐标采样。
   const axes = [['x', 'width', columns], ['y', 'height', [3.95]], ['z', 'depth', rows]] as const;
   return parts.flatMap(p => {
-    if (!structural(p)) return [p];
+    if (!structural(p) || p.kind === 'step') return [p];
     let tiles = [p];
     for (const [axis, size, planes] of axes) for (const plane of planes) {
       tiles = tiles.flatMap(t => {

@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu';
-import { hardness, type Point } from '../destruction/damage';
+import type { Point } from '../destruction/damage';
 import {baseId, structural} from '../destruction/structure';
 import type { WorldState } from '../world/state';
 import type { ApartmentPart as Part } from '../world/apartment';
@@ -89,10 +89,5 @@ export function projection(scene: T.Scene, world: WorldState, facade: ReturnType
     facade.sync(owner);
     world.meshMs = performance.now() - start;
   }
-  function mark(id: string) {
-    const p = parts.get(id)!, hit = world.marks.get(id);
-    if (hit && !world.missing.has(id)) effects.mark(p,hit.point,hit.amount/hardness[p.material]);
-    else effects.clear(id);
-  }
-  return {sync, mark, effects, parts};
+  return {sync, effects, parts};
 }

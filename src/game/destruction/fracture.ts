@@ -9,11 +9,12 @@ function edge(angle: number, phase: number) {
     + .07 * Math.sin(16 * angle + phase);
 }
 
-export function carve(part: ApartmentPart, cuts: readonly Cut[], resolution = .1): ApartmentPart[] {
+export function carve(part: ApartmentPart, cuts: readonly Cut[], resolution = .1,
+                      removed?: (x:number,y:number,z:number) => void): ApartmentPart[] {
   if (!cuts.length) return [part];
   if (!Number.isFinite(resolution) || resolution <= 0) throw new RangeError('切割精度必须为正数');
   // 薄板的体素只沿表面展开，厚度方向整列贯通。均分余量，避免边界生成极薄碰撞盒。
-  const n = part.kind === 'floor' || part.height < Math.min(part.width, part.depth)
+  const n = part.kind === 'step' ? 'z' : part.kind === 'floor' || part.height < Math.min(part.width, part.depth)
     ? 'y' : part.width < part.depth ? 'x' : 'z';
   const u = n === 'x' ? 'z' : 'x', v = n === 'y' ? 'z' : 'y';
   const width = part[size[u]], height = part[size[v]];
@@ -37,6 +38,9 @@ export function carve(part: ApartmentPart, cuts: readonly Cut[], resolution = .1
         const dx = x - c[u], dy = y - c[v], d2 = dx * dx + dy * dy;
         if (d2 > r2 * 1.3 || (d2 > r2 * .7 && d2 > r2 * edge(Math.atan2(dy, dx), c[u] + c[v]))) continue;
         grid ??= new Uint8Array(cols * rows);
+        if (removed && c === cuts[cuts.length-1] && !grid[j*cols+i]) {
+          removed(n === 'x' ? part.x : x, n === 'y' ? part.y : y, n === 'z' ? part.z : n === 'y' ? y : x);
+        }
         grid[j * cols + i] = 1;
       }
     }

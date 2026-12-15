@@ -1,4 +1,4 @@
-import type {Vector3} from 'three/webgpu';
+import {Vector3} from 'three/webgpu';
 import type {WorldState} from '../world/state.ts';
 import type {projection} from '../rendering/changes.ts';
 import type {setupGrip} from '../gameplay/grab.ts';
@@ -22,7 +22,6 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
   function remove(p: Part) {
     missing.add(p.id);
     grip.remove(p.id);
-    effects.clear(p.id);
     dirty = true;
   }
   function restore(save: SaveSnapshot | null) {
@@ -49,38 +48,40 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     grip.restore(save?.sign);
     for (const [id,boxes] of remnants) if (!missing.has(id)) grip.replace(id,boxes);
     if (save) rubble.reset(save.rubble);
-    for (const id of marks.keys()) view.mark(id);
     refresh();
   }
-  function carvePanel(p: Part, cut: Cut) {
+  function carvePanel(p: Part, cut: Cut, dir:Vector3) {
     const list = cuts.get(p.id) ?? [];
     const before = remnants.get(p.id) ?? [p];
-    const boxes = carve(p,[...list,cut]);
+    const boxes = carve(p,[...list,cut],.1,(x,y,z)=>effects.blocks.emit(p,cut,dir,x,y,z));
     const loss = volume(before) - volume(boxes);
     if (loss < .00001) return;
     cuts.set(p.id,[...list,cut]);
     remnants.set(p.id,boxes);
     marks.delete(p.id);
-    effects.clear(p.id);
     if (!boxes.length) remove(p);
     else grip.replace(p.id,boxes);
-    if (!foundation(p)) supports.weaken(cell(p),loss/Math.min(p.width,p.height,p.depth)*.147);
+    if (!foundation(p) && p.kind!=='step') supports.weaken(cell(p),loss/Math.min(p.width,p.height,p.depth)*.147);
+    if (p.kind==='step') {
+      for (const rail of parts) {
+        if (rail.kind!=='rail' || missing.has(rail.id) || !rail.id.startsWith(p.id+'/')) continue;
+        if (boxes.some(b=>Math.abs(b.x-rail.x)<=b.width/2 && b.y+b.height/2>=p.y+p.height/2-.01)) continue;
+        remove(rail);
+        marks.set(rail.id,{id:rail.id,amount:hardness[rail.material],point:[rail.x,rail.y,rail.z]});
+        rubble.spawn([rail],0,{x:dir.x,y:.5,z:dir.z},{x:2,y:1,z:-2});
+      }
+    }
     dirty = true;
   }
-  function apply(event: Mark) {
+  function apply(event: Mark, dir=new Vector3(0,-1,0)) {
     const p = view.parts.get(event.id)!;
     if (missing.has(p.id)) return;
     if (structural(p)) {
-      const last = marks.get(p.id);
       const [x,y,z] = event.point;
-      const same = last && Math.hypot(last.point[0]-x,last.point[1]-y,last.point[2]-z)<.45;
-      const amount = event.amount + (same ? last.amount : 0);
-      if (amount >= hardness[p.material]) {
-        carvePanel(p,{x,y,z,radius:.51});
-        effects.burst(p,event.point);
-        return;
-      }
-      marks.set(p.id,{...event,amount});
+      const radius = p.material==='concrete' ? .275 : .325;
+      carvePanel(p,{x,y,z,radius},dir);
+      effects.burst(p,event.point);
+      return;
     } else {
       damage(parts,marks,missing,[event]);
       if (missing.has(p.id)) {
@@ -88,7 +89,6 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
         effects.burst(p,event.point);
       }
     }
-    view.mark(p.id);
     dirty = true;
   }
   function strike(from: Vector3, dir: Vector3, area: boolean) {
@@ -104,8 +104,9 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     if (!hit) return;
     const {x,y,z} = hit.point;
     const p = hit.part;
-    if (!area) return apply({id:p.id,amount:1,point:[x,y,z]});
+    if (!area) return apply({id:p.id,amount:1,point:[x,y,z]},dir);
     const cut = {x,y,z,radius:1.16};
+    const prior = [...supports.stress];
     for (const b of parts) {
       if (missing.has(b.id)) continue;
       const dx = Math.max(0,Math.abs(b.x-x)-b.width/2);
@@ -115,17 +116,19 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       if (dist > 1.32) continue;
       if (structural(b)) {
         if (b.kind === 'floor' && p.kind !== 'floor' && dy > .32) continue;
-        carvePanel(b,cut);
+        carvePanel(b,cut,dir);
       } else if (dist < 1.08) {
         apply({id:b.id,amount:Math.max(1,4.5-2.4*dist),point:[x,y,z]});
       }
     }
+    // 多块墙在角部相交，单次脉冲仍保留至少一条承重连接。
+    for (const [i,value] of prior.entries()) supports.stress[i]=Math.min(supports.stress[i],value+.8);
     if (structural(p)) {
       effects.burst(p,[x,y,z]);
       for (let i=0;i<4 && world.debris.size < 250;i++) {
         const a = i*1.71 + x, dx = Math.cos(a)*.48, dy = Math.sin(a)*.48;
-        const chip = {...p, width:.27+.19*Math.abs(dx),height:.16+.3*Math.abs(dy),depth:.19,
-          x:x+dx-dir.x*.31,y:y+dy-dir.y*.31,z:z-dir.z*.31};
+        const chip = {...p, width:.17+.18*Math.abs(dx),height:.13+.21*Math.abs(dy),depth:.15,
+          x:x+dx*(1-Math.abs(dir.x))-dir.x*.31,y:y+dy-dir.y*.31,z:z+dx*Math.abs(dir.x)-dir.z*.31};
         rubble.spawn([chip],4,{x:dx*5-dir.x*2,y:1.7+dy*3,z:dy*4-dir.z*2},{x:a,y:3,z:5});
       }
     }

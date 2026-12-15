@@ -3,52 +3,24 @@ import type { ApartmentPart } from '../world/apartment';
 import { glassShards } from './glass';
 import { impulseAudio } from './impulseAudio';
 
-type Material = ApartmentPart['material'];
+import { voxels } from './voxels';
 type Point = [number, number, number];
 
-function pattern(material: Material | 'dust') {
+function dustTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
   let seed = 129;
   const rand = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
   ctx.translate(128, 128);
-  const glass = material === 'glass';
-  const scratch = material === 'metal' || material === 'fabric' || material === 'wood';
-  const dust = material === 'dust';
-  for (let i = 0; i < (dust ? 47 : 1); i++) {
-    const angle = rand() * Math.PI * 2;
-    const r = dust ? Math.sqrt(rand()) * 76 : 0;
-    const x = Math.cos(angle) * r, y = Math.sin(angle) * r;
-    const radius = dust ? 22 + rand() * 35 : glass ? 9 : 63;
-    const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
-    gradient.addColorStop(0, dust ? '#ffffff82' : glass ? '#e6fbff96' : '#281d16d9');
-    gradient.addColorStop(1, dust || glass ? '#ffffff00' : '#241b1200');
+  for (let i = 0; i < 47; i++) {
+    const angle = rand()*Math.PI*2, r = Math.sqrt(rand())*76;
+    const x = Math.cos(angle)*r, y = Math.sin(angle)*r, radius = 22+rand()*35;
+    const gradient = ctx.createRadialGradient(x,y,0,x,y,radius);
+    gradient.addColorStop(0,'#ffffff82');
+    gradient.addColorStop(1,'#ffffff00');
     ctx.fillStyle = gradient;
     ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-  }
-  if (!dust) {
-    const rays = glass ? 6 : 9;
-    for (let i = 0; i < rays; i++) {
-      const a = scratch ? 0.48 + (i % 2) * Math.PI + rand() * 0.22 : (i + rand() * 0.7) * 2 * Math.PI / rays;
-      const length = 58 + rand() * 59;
-      const start = scratch ? rand() * 42 - 21 : 0;
-      ctx.beginPath();
-      ctx.moveTo(0, start);
-      for (let j = 1; j <= 6; j++) {
-        const r = length * j / 6;
-        const angle = a + (rand() - 0.5) * (scratch ? 0.063 : 0.24);
-        const x = Math.cos(angle) * r, y = start + Math.sin(angle) * r;
-        ctx.lineTo(x, y);
-        if (!scratch && j === 3) {
-          ctx.lineTo(x + 22 * Math.cos(a + 0.86), y + 22 * Math.sin(a + 0.86));
-          ctx.moveTo(x, y);
-        }
-      }
-      ctx.lineWidth = glass ? .8 : 1.2 + rand() * 2.4;
-      ctx.strokeStyle = glass ? (i % 2 ? '#def5ffbe' : '#1849539a') : i % 4 === 1 ? '#f2e3c8bb' : '#251e19db';
-      ctx.stroke();
-    }
   }
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
@@ -66,8 +38,7 @@ function nearest(part: ApartmentPart, point: Point) {
 export function createImpacts(scene: T.Scene) {
   const sound = impulseAudio();
   const shards = glassShards(scene);
-  const marks = new Map<string, T.Mesh>();
-  const styles = new Map<Material, T.MeshBasicMaterial>();
+  const blocks = voxels(scene);
   const chips = Array.from({length: 384}, () => ({
     pos: new T.Vector3(), speed: new T.Vector3(), life: 0, age: 0, size: 0,
     color: new T.Color(), flat: false, angle: 0, spin: 0,
@@ -87,7 +58,7 @@ export function createImpacts(scene: T.Scene) {
   debris.instanceColor!.setUsage(T.DynamicDrawUsage);
   debris.count = 0;
   scene.add(debris);
-  const cloud = pattern('dust');
+  const cloud = dustTexture();
   const pale = new T.Color(0xe7ddce);
   const dust = Array.from({ length: 40 }, () => {
     const sprite = new T.Sprite(new T.SpriteMaterial({ map: cloud, transparent: true, depthWrite: false }));
@@ -101,46 +72,6 @@ export function createImpacts(scene: T.Scene) {
   const sources = Array.from({length: 12}, () => ({point: new T.Vector3(), life: 0}));
   let nextSource = 0, vibration = 0, phase = 0;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-
-  function clear(id: string) {
-    const prior = marks.get(id);
-    if (!prior) return;
-    scene.remove(prior);
-    prior.geometry.dispose();
-    marks.delete(id);
-  }
-
-  function mark(part: ApartmentPart, point: Point, amount: number) {
-    clear(part.id);
-    if (!(amount > 0)) return;
-    const { axis, sign, center, half } = nearest(part, point);
-    const u = (axis + 1) % 3, v = (axis + 2) % 3;
-    const radius = (part.material === 'glass' ? 0.63 : 0.41) * (0.32 + Math.min(1, amount));
-    const xyz = [], uv = [];
-    // 裁取对应纹理区间，命中棱边时只在本面留痕，不跨到旁边的门洞。
-    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      const position = [...center];
-      position[axis] += sign * (half[axis] + 0.006);
-      position[u] = T.MathUtils.clamp(point[u] + a * radius, center[u] - half[u], center[u] + half[u]);
-      position[v] = T.MathUtils.clamp(point[v] + b * radius, center[v] - half[v], center[v] + half[v]);
-      xyz.push(...position);
-      uv.push(0.5 + (position[u] - point[u]) / (2 * radius), 0.5 + (position[v] - point[v]) / (2 * radius));
-    }
-    const geometry = new T.BufferGeometry();
-    geometry.setAttribute('position', new T.Float32BufferAttribute(xyz, 3));
-    geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-    geometry.setIndex(sign > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]);
-    geometry.computeVertexNormals();
-    let material = styles.get(part.material);
-    if (!material) {
-      material = new T.MeshBasicMaterial({ map: pattern(part.material), transparent: true, depthWrite: false });
-      styles.set(part.material, material);
-    }
-    const decal = new T.Mesh(geometry, material);
-    decal.name = '表面损伤：' + part.id;
-    marks.set(part.id, decal);
-    scene.add(decal);
-  }
 
   function scatter(part: ApartmentPart, point: Point, strength: number, ground: boolean) {
     const { axis, sign } = nearest(part, point);
@@ -212,6 +143,7 @@ export function createImpacts(scene: T.Scene) {
     vibration *= Math.exp(-10 * dt);
     for (const source of sources) source.life -= dt;
     shards.tick(dt);
+    blocks.tick(dt);
     let count = 0;
     for (const chip of chips) {
       if (chip.age >= chip.life) continue;
@@ -260,7 +192,7 @@ export function createImpacts(scene: T.Scene) {
   }
 
   function reset() {
-    for (const id of marks.keys()) clear(id);
+    blocks.reset();
     for (const chip of chips) chip.life = 0;
     for (const puff of dust) {
       puff.sprite.visible = false;
@@ -275,5 +207,5 @@ export function createImpacts(scene: T.Scene) {
     if (reducedMotion.matches || vibration < .00005) return 0;
     return vibration * (.7 * Math.sin(phase * 95) + .3 * Math.sin(phase * 57));
   }
-  return { mark, clear, burst, impact, shake, tick, reset };
+  return { blocks, burst, impact, shake, tick, reset };
 }

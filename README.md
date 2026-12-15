@@ -16,17 +16,22 @@
 
 用 1、2、3 或工具栏选择拆解锤、共振器、夹爪，左键、F 或触屏手掌键使用。锤击两次可打掉熟食店的一块玻璃。站在侧招面向 Orchard Street 的一侧仰视，夹爪短按让侧招原位掉落，长按搬动，松开后还可再抓。暂停菜单支持本地手动备份、文件导入导出和恢复重建前进度。R 重建，返回街口不重建。
 
-发生损伤或搬动侧招、物体停稳后自动存入 IndexedDB。跨浏览器、换路径或关闭隐私窗口前请先导出文件。当前仅支持主楼分件级损伤与侧招碰撞；街道、汽车和外部装饰暂不可拆，尚无局部体素或整楼坍塌。
+用锤子近距离敲门厅侧墙、楼梯或砖墙，首击直接掉小方块和碎石，不显示裂纹。共振器沿破口边缘扩大通路；从街面连续打同一跨的墙身、过梁和楼板交接处，停手观察连锁坍塌。夹爪可搬动跨度不超过 2.85 米的残块；大块可继续拆。R 可中断坍塌并重建。道路、车辆暂不可拆。
+
+物体停稳后自动保存缺口、连接、残骸及玩家位置至独立 IndexedDB 数据库 `nyc-orchard-v2`。不读取或覆盖旧版存档。运动中重建时仅恢复最近的稳定备份，细小临时碎屑不存档。跨浏览器、换路径或关闭隐私窗口前请先导出文件。
 
 开发环境使用 Node.js 24、`npm.cmd ci`。以下命令不改原型：
 
 - `npm.cmd run build:preview`：先严格类型检查，再构建完全内嵌的单文件预览。
 - `npm.cmd run test:unit`：使用 Node.js 测试模拟与数据逻辑。
+- `node scripts/bench-fracture.mjs`：比较预切和两种体素尺寸的切口精度与开销。
+- `node scripts/check-collapse.mjs`、`node scripts/check-chips.mjs`：离线测整楼与近景，`--webgl` 强制兼容后端；加 `--record` 用本地 FFmpeg 录制带声音的 MP4 到 `checks/collapse/`。不录像时整楼测试还会验证中途重建。
+- `node scripts/check-rubble.mjs`：验证真实坍塌后的关闭重开、残块阻挡、搬运、再破坏及重建。
 - `node scripts/import-city.mjs`：仅更新地理快照时联网执行。数据、坐标与来源见[街区数据](docs/街区数据.md)，常规构建直接读已提交的离线数据。
 - `node scripts/compare-physics.mjs`：在临时离线包对比 cannon-es 和 Rapier 的高速撞击、约束和堆积表现，见[物理选型](docs/物理选型.md)。
 - `node scripts/check-continuation.mjs`：在独立临时用户目录完整重开 Chrome，验证侧招落点、损伤、备份、坏档拒绝、文件往返和十次重建恢复。
 - `node scripts/check-fallback.mjs`：模拟无 WebGPU、无适配器和双后端不可用，检查自动回退、低画质画面与失败提示。
-- `node scripts/bench-preview.mjs`：低画质 720p 探索和连续破坏，各 60 秒、三轮。加 `--smoke` 仅跑 5 秒一轮；`--webgl` 强制兼容后端。预览地址加 `#low` 可关闭抗锯齿和阴影并限制内部像素比。
+- `node scripts/bench-preview.mjs`：低画质 720p 探索和连续破坏，各 60 秒、三轮。`--single` 只跑一轮；`--smoke` 仅跑 5 秒一轮；`--webgl` 强制兼容后端。预览地址加 `#low` 可关闭抗锯齿和阴影并限制内部像素比。
 - `npm.cmd run test:preview`：构建、单测和 Chrome 离线桌面与竖屏双后端回归。要求硬件 WebGPU，截图在 `checks/preview-*/`。地址加 `#webgl` 可强制兼容后端。
 
 ## 原型离线试玩

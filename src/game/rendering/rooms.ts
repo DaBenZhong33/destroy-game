@@ -204,8 +204,6 @@ export function buildRooms(scene: T.Scene, parts: readonly ApartmentPart[]): voi
           y + (cabinet ? 0.23 : 0), z + (cabinet ? -d / 2 - 0.014 : offset * 0.18),
           cabinet ? 0.28 : 0.026, cabinet ? 0.037 : 0.35, cabinet ? 0.028 : 0.064);
       }
-    } else if (p.kind === 'step') {
-      add(p, 'plain', box, 0x645d52, x, y + h / 2 - 0.019, z - d / 2 - 0.003, w, 0.038, 0.006);
     }
   }
   for (const [key, batch] of batches) {

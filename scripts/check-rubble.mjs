@@ -50,20 +50,30 @@ function state(page) {
 
 async function play(page) {
   const {keyboard} = page;
+  // 坍塌会把玩家向侧面挤开。重开后从车前的空路面步行接近，避免把车身当成残骸。
+  await page.evaluate(() => Object.assign(preview.player, {
+    x: 1, y: 0, z: 11.8, yaw: Math.PI / 2, pitch: 0, vy: 0, grounded: true,
+  }));
+  await ticks(page, 5);
+  assert.ok(await page.evaluate(() => preview.stats().stable));
   await keyboard.down('KeyW');
   await ticks(page, 150);
   const first = await page.evaluate(() => preview.player.x);
   await ticks(page, 18);
   const next = await page.evaluate(() => preview.player.x);
   await keyboard.up('KeyW');
-  assert.ok(first < -3.6 && Math.abs(next - first) < .01, '应走近残骸并受阻');
+  assert.ok(first < 0 && Math.abs(next - first) < .01, '应走近残骸并受阻');
+  assert.ok(await page.evaluate(() => !preview.blueprint.objects.some(o =>
+    Math.abs(o.x - preview.player.x) < o.halfX + .35 && Math.abs(o.z - preview.player.z) < o.halfZ + .35)),
+    '阻挡来自街具或车辆');
   console.log('步行受阻', next);
 
   // 从倒塌后的真实集合选临街残块，只摆机位；对准、夹取和打碎均经过游戏射线。
   const candidates = await page.evaluate(() => [...preview.debris].map(d => {
-    const {x,y,z} = d.body.translation();
+    const b = d.boxes.reduce((a,b) => a.width*a.height*a.depth > b.width*b.height*b.depth ? a : b);
+    const {x,y,z} = d.center.clone().set(b.x,b.y,b.z).applyMatrix4(d.matrix);
     return {x,y,z,span:d.span,kind:d.boxes[0].kind};
-  }).filter(d => d.x > -8 && d.z > 9 && d.z < 19 && d.span <= 2.85 &&
+  }).filter(d => d.x > -8 && d.z > 8 && d.z < 12.6 && d.span <= 2.85 &&
     ['floor','wall'].includes(d.kind)).sort((a,b) => b.x - a.x));
   await keyboard.press('Digit3');
   let piece;
@@ -76,14 +86,20 @@ async function play(page) {
     await keyboard.down('KeyF');
     await ticks(page, 3);
     if (await page.evaluate(() => preview.stats().held)) {
-      piece = await page.evaluateHandle(() => [...preview.debris].find(d => d.body.gravityScale() === 0));
-      break;
+      const picked = await page.evaluateHandle(() => [...preview.debris].find(d => d.body.gravityScale() === 0));
+      if (await picked.evaluate(d => ['wall','floor'].includes(d.boxes[0].kind))) {
+        piece = picked;
+        break;
+      }
+      await picked.dispose();
     }
     await keyboard.up('KeyF');
+    await page.waitForFunction(() => preview.stats().stable);
   }
   assert.ok(piece, '未能夹取临街建筑残块');
   const start = await piece.evaluate(d => d.body.translation());
   await keyboard.down('ArrowUp');
+  await ticks(page, 18);
   await keyboard.down('ArrowRight');
   await ticks(page, 26);
   await keyboard.up('ArrowUp');
@@ -98,7 +114,8 @@ async function play(page) {
   assert.equal(await page.evaluate(() => preview.stats().held), false);
   await keyboard.press('Digit2');
   await piece.evaluate(d => {
-    const p = preview.player, b = d.boxes[0];
+    const p = preview.player;
+    const b = d.boxes.reduce((a,b) => a.width*a.height*a.depth > b.width*b.height*b.depth ? a : b);
     const c = d.center.clone().set(b.x,b.y,b.z).applyMatrix4(d.matrix);
     p.yaw = Math.atan2(p.x-c.x,p.z-c.z);
     p.pitch = Math.atan2(c.y-p.y-1.64,Math.hypot(c.x-p.x,c.z-p.z));

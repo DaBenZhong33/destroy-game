@@ -3,8 +3,8 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 
-const { values } = parseArgs({ options: { smoke: { type: 'boolean' }, webgl: { type: 'boolean' } } });
-const seconds = values.smoke ? 5 : 60, rounds = values.smoke ? 1 : 3;
+const { values } = parseArgs({ options: { smoke: { type: 'boolean' }, single: { type: 'boolean' }, webgl: { type: 'boolean' } } });
+const seconds = values.smoke ? 5 : 60, rounds = values.smoke || values.single ? 1 : 3;
 const url = pathToFileURL('纽约街角-预览.html');
 url.hash = values.webgl ? 'check&low&webgl' : 'check&low';
 

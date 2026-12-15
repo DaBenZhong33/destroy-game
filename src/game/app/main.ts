@@ -96,7 +96,7 @@ async function start() {
   });
   if (options.has('check')) Object.assign(window, { preview: Object.assign(world, {
     rebuild: saves.rebuild, stats: () => ({bodies: Number(world.sign.detached)+world.debris.size,
-      meshMs: world.meshMs, ...rubble.stats, stable:stable(), held:rubble.held,
+      meshMs: world.meshMs, ...rubble.stats, voxels:view.effects.blocks.count(), stable:stable(), held:rubble.held,
       active:[...world.debris].filter(d=>!d.body.isFixed() && !d.body.isSleeping()).length}),
   }) });
 
