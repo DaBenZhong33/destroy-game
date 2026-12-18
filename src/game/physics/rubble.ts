@@ -1,8 +1,9 @@
 import R from '@dimforge/rapier3d-compat';
-import {Matrix4, Quaternion, Vector3} from 'three/webgpu';
+import {Box3, Matrix4, Quaternion, Vector3} from 'three/webgpu';
 import {cast, type Point} from '../destruction/damage.ts';
 import {carve, chiselCut, type Cut} from '../destruction/fracture.ts';
 import {connected} from '../destruction/connectivity.ts';
+import {fragments} from '../destruction/fragments.ts';
 import {structural} from '../destruction/structure.ts';
 import type {WorldState} from '../world/state.ts';
 import type {ApartmentPart as Part} from '../world/apartment.ts';
@@ -13,6 +14,10 @@ export interface Debris {
   center: Vector3;
   worldCenter: Vector3;
   radiusSq: number;
+  extent: Vector3;
+  mass: number;
+  spin: Vector3;
+  com: Vector3;
   body: R.RigidBody;
   matrix: Matrix4;
   inverse: Matrix4;
@@ -39,31 +44,22 @@ function bounds(boxes: Part[]) {
   return {center: min.clone().lerp(max,.5), extent: max.sub(min)};
 }
 
-// 断裂线沿长轴错开；每条带分给两侧，保留原缺口，不生成完整替代板。
-export function cleave(boxes: Part[], level: number) {
+// 以接触点为裂缝起点。边角着地时向内退半块砖，避免切出极薄碎片。
+export function cleave(boxes: Part[], point: Point) {
   const {center, extent} = bounds(boxes);
-  const [u,v] = [...axes].sort((a,b) => extent[b] - extent[a]);
+  const u = [...axes].sort((a,b) => extent[b] - extent[a])[0];
+  const half = extent[u] / 2 - .16;
+  const plane = Math.max(center[u]-half,Math.min(center[u]+half,point[u]));
   const pieces: Part[][] = [[],[]];
-  const count = extent[v] > 1 && !level ? 4 : 2;
-  const pitch = extent[v] / count;
-  const seed = center.x * 13 + center.z * 17 + center.y;
-  function clip(p: Part, axis: typeof u, a: number, b: number) {
-    const low = Math.max(a, p[axis] - p[size[axis]] / 2);
-    const high = Math.min(b, p[axis] + p[size[axis]] / 2);
-    return high - low < .002 ? null : {...p, [axis]: (low + high) / 2, [size[axis]]: high - low};
-  }
-  for (let i = 0; i < count; i++) {
-    const start = center[v] - extent[v] / 2 + i * pitch;
-    const plane = center[u] + extent[u] * (.14 * Math.sin(seed + i * 1.3) + .08 * Math.cos(seed));
-    for (const b of boxes) {
-      const strip = clip(b, v, start, start + pitch);
-      if (!strip) continue;
-      const left = clip(strip, u, -Infinity, plane), right = clip(strip, u, plane, Infinity);
-      if (left) pieces[0].push(left);
-      if (right) pieces[1].push(right);
+  for (const b of boxes) {
+    const a = b[u] - b[size[u]] / 2, end = a + b[size[u]];
+    if (plane <= a+.002 || plane >= end-.002) pieces[b[u]<plane ? 0 : 1].push(b);
+    else {
+      pieces[0].push({...b, [u]: (a+plane)/2, [size[u]]:plane-a});
+      pieces[1].push({...b, [u]: (plane+end)/2, [size[u]]:end-plane});
     }
   }
-  return pieces.filter(p => p.length);
+  return pieces.flatMap(connected);
 }
 
 type Impact = (part: Part, point: [number,number,number], speed: number) => void;
@@ -73,10 +69,10 @@ const minSpeed = 2.65;
 export function createRubble(world: WorldState, physics: R.World, impact: Impact) {
   const {debris} = world;
   const owners = new Map<number, Debris>();
-  const contacts = new Map<Debris, {point: Vector3; speed: number}>();
+  const contacts = new Map<Debris, {point: Vector3; speed: number; energy: number}>();
   const strikes = new Map<string, Strike>();
   let held: Debris | undefined;
-  const stats = {impacts: 0, splits: 0, airborne: 0};
+  const stats = {impacts: 0, splits: 0};
   const origin = new Vector3(), direction = new Vector3(), rotation = new Quaternion();
   const ray = new Vector3(), delta = new Vector3();
   const parts = new Map(world.blueprint.parts.map(p => [p.id,p]));
@@ -101,20 +97,23 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       position.copy(saved);
       q.set(saved.qx,saved.qy,saved.qz,saved.qw);
     }
-    const body = physics.createRigidBody(R.RigidBodyDesc.dynamic()
+    const thin = !structural(boxes[0]) && Math.min(extent.x,extent.y,extent.z) < .08;
+    const body = physics.createRigidBody(R.RigidBodyDesc.dynamic().setCcdEnabled(thin)
       .setTranslation(position.x,position.y,position.z).setRotation(q)
       .setLinearDamping(.32).setAngularDamping(.84).setSoftCcdPrediction(.12));
     const d: Debris = {boxes, body, level, center, matrix: new Matrix4(), inverse: new Matrix4(),
-      worldCenter: position, radiusSq: extent.lengthSq() * .25 + 1e-9,
+      worldCenter: position, radiusSq: extent.lengthSq() * .25 + 1e-9, extent,
+      spin: vector(spin), com: new Vector3(), mass: 0,
       velocity: vector(velocity), span: Math.max(extent.x,extent.y,extent.z), quiet: 0, age: 0,
       anchor:position.clone(),facing:q.clone()};
     for (const b of boxes) {
       const c = physics.createCollider(R.ColliderDesc.cuboid(b.width*.493,b.height*.493,b.depth*.493)
         .setTranslation(b.x-center.x,b.y-center.y,b.z-center.z)
-        .setFriction(.65).setMass(Math.max(.6,b.width*b.height*b.depth*(structural(b) ? 320 : 105)))
+        .setFriction(.65).setMass(structural(b) ? b.width*b.height*b.depth*320 : Math.max(.6,b.width*b.height*b.depth*105))
         .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),body);
       owners.set(c.handle, d);
     }
+    d.mass = body.mass();
     body.setLinvel(velocity,true);
     body.setAngvel(spin,true);
     if (saved) freeze(d);
@@ -123,18 +122,54 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     return d;
   }
   function freeze(d: Debris) {
+    d.body.setLinvel(d.velocity.setScalar(0),false);
+    d.body.setAngvel(d.spin.setScalar(0),false);
     d.body.setBodyType(R.RigidBodyType.Fixed,false);
-    d.velocity.setScalar(0);
     d.body.sleep();
   }
-  function wakeAround(piece: Debris) {
-    const center = vector(piece.body.translation());
-    for (const d of debris) {
-      if (center.distanceTo(d.body.translation()) > (piece.span+d.span)*.8+.4) continue;
-      d.quiet = 0;
-      d.body.setBodyType(R.RigidBodyType.Dynamic,true);
-      d.body.wakeUp();
+  function supported(d: Debris) {
+    // 只有向下接触固定支点的静止件可以锁定。移动平台上的残片仍由物理引擎管理。
+    let resting = false;
+    for (let i=0; i<d.body.numColliders() && !resting; i++) {
+      const collider = d.body.collider(i);
+      physics.contactPairsWith(collider, other => {
+        const body = other.parent();
+        if (resting || (body && !body.isFixed())) return;
+        physics.contactPair(collider,other,(m,flipped) => {
+          if (m.numSolverContacts() && m.normal().y * (flipped ? -1 : 1) < -.05) resting = true;
+        });
+      });
     }
+    return resting;
+  }
+  function envelope(d: Debris) {
+    return new Box3().setFromCenterAndSize(d.center,d.extent).applyMatrix4(d.matrix);
+  }
+  function wakeStack(sources: Box3[]) {
+    if (!sources.length || !debris.size) return;
+    // 静止残块可能叠在另一块上。只传播到与移除区域相接的堆，不唤醒整条街。
+    const near = new Map<Debris,Box3>();
+    for (const d of debris) {
+      if (d.quiet || d.body.isFixed() || d.body.isSleeping()) near.set(d,envelope(d));
+    }
+    for (const source of sources) {
+      source.expandByScalar(.04);
+      for (const [d,b] of near) {
+        if (!source.intersectsBox(b)) continue;
+        near.delete(d);
+        sources.push(b);
+        d.quiet = 0;
+        if (d.body.isFixed()) d.body.setBodyType(R.RigidBodyType.Dynamic,true);
+        d.body.wakeUp();
+      }
+    }
+  }
+  function wakeAt(boxes: readonly Part[]) {
+    if (debris.size) wakeStack(boxes.map(b =>
+      new Box3().setFromCenterAndSize(vector(b),new Vector3(b.width,b.height,b.depth))));
+  }
+  function wakeAround(piece: Debris) {
+    wakeStack([envelope(piece)]);
   }
   function remove(d: Debris) {
     if (d === held) held = undefined;
@@ -142,22 +177,45 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     physics.removeRigidBody(d.body);
     debris.delete(d);
   }
-  function split(d: Debris) {
-    const children = structural(d.boxes[0]) && d.span > .64 && d.level < 4 && debris.size < 490
-      ? cleave(d.boxes,d.level) : [];
-    if (children.length !== 2) return false;
-    const v = vector(d.body.linvel()), w = vector(d.body.angvel());
+  function replace(d: Debris, children: Part[][], level: number) {
+    const v = vector(d.body.linvel()), w = vector(d.body.angvel()), center = vector(d.body.worldCom());
     remove(d);
-    for (const [i, boxes] of children.entries()) {
-      const side = i ? 1 : -1;
-      spawn(boxes,d.level+1,{x:v.x+.81*side,y:v.y+.62,z:v.z-.59*side},
-        {x:w.x+.88*side,y:w.y,z:w.z-1.16*side},d.matrix);
+    for (const boxes of children) {
+      const child = spawn(boxes,level,v,w,d.matrix);
+      // 每片继承求解后原刚体在新质心处的速度，不施加额外分离冲量。
+      child.velocity.copy(w).cross(vector(child.body.worldCom()).sub(center)).add(v);
+      child.body.setLinvel(child.velocity,true);
     }
+  }
+  function fractureFixture(d: Debris, box: Part, point: Vector3) {
+    const budget = Math.min(601-debris.size, debris.size > 280 || d.level > 0 ? 2 : 9);
+    const pieces = fragments(box,point.clone().applyMatrix4(d.inverse),budget);
+    if (pieces.length < 2) return false;
+    if (d.body.isFixed()) wakeAround(d);
+    // 旧档可能把多件家具放在同一刚体里，击中一件不能抹掉其余件。
+    const rest = d.boxes.filter(b => b !== box);
+    replace(d, [...pieces.map(p => [p]), ...(rest.length ? [rest] : [])], Math.min(4,d.level+1));
+    return true;
+  }
+  function split(d: Debris, point: Vector3, speed: number, energy: number) {
+    const box = d.boxes[0];
+    if (!structural(box)) {
+      const threshold = {glass:6, wood:95, fabric:160, metal:350, concrete:220, brick:150}[box.material];
+      if (d.level > 0 || d.boxes.length > 1 || energy < threshold) return false;
+      return fractureFixture(d,box,point);
+    }
+    if (d.level >= 2 || d.span <= 1.45 || debris.size >= 490) return false;
+    const concrete = d.boxes[0].material === 'concrete';
+    if (speed < (concrete ? 4.6 : 3.8) + d.level * 1.6 || energy < (concrete ? 1700 : 950)) return false;
+    const children = cleave(d.boxes,point.clone().applyMatrix4(d.inverse));
+    if (children.length < 2 || debris.size - 1 + children.length > 490) return false;
+    if (d.body.isFixed()) wakeAround(d);
+    replace(d,children,d.level+1);
     return true;
   }
 
   function hit(from: Vector3, dir: Vector3, range: number) {
-    let nearest: Debris | undefined;
+    let nearest: Debris | undefined, box: Part | undefined;
     ray.copy(dir).normalize();
     for (const d of debris) {
       // 取有限射线到包围球心的最近点，球半径用半对角线，保留斜向角点命中。
@@ -169,17 +227,20 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       const result = cast(d.boxes,none,origin,direction,range);
       if (result) {
         nearest = d;
+        box = result.part;
         range = result.distance;
       }
     }
-    if (nearest) return {piece: nearest, distance: range, point: from.clone().addScaledVector(ray,range)};
+    if (nearest && box) return {piece: nearest, box, distance: range, point: from.clone().addScaledVector(ray,range)};
   }
-  function chisel({piece: d, point}: NonNullable<ReturnType<typeof hit>>, dir: Vector3, area: boolean,
+  function chisel({piece: d, point, box}: NonNullable<ReturnType<typeof hit>>, dir: Vector3, area: boolean,
                   emit: (part: Part, cut: Cut, x: number, y: number, z: number, cell: Cell) => void) {
-    const original = parts.get(d.boxes[0].id)!;
+    const original = parts.get(box.id)!;
     if (!structural(original) || d.level === 4) {
       wakeAround(d);
-      remove(d);
+      const push = dir.clone().normalize().multiplyScalar(d.mass * (area ? 4.2 : 2.3));
+      d.body.applyImpulse(push,true);
+      if (!structural(original)) fractureFixture(d,box,point);
       return;
     }
     // 碰撞劈开的残块仍在原件局部坐标上切割；变换仅用于投射工具和散块。
@@ -197,19 +258,16 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     if (!changed) return;
 
     wakeAround(d);
-    const v = vector(d.body.linvel()), w = vector(d.body.angvel()), center = vector(d.body.worldCom());
-    remove(d);
-    for (const group of connected(boxes)) {
-      const child = spawn(group,d.level,v,w,d.matrix);
-      // 质心改变时保留原来绕质心转动产生的速度。
-      const velocity = w.clone().cross(vector(child.body.worldCom()).sub(center)).add(v);
-      child.body.setLinvel(velocity,true);
-    }
+    replace(d,connected(boxes),d.level);
   }
   function before(target?: Vector3) {
     let active = false;
     for (const d of debris) {
-      if (d.body.isFixed() || d.body.isSleeping()) { d.velocity.setScalar(0); continue; }
+      if (d.body.isFixed() || d.body.isSleeping()) {
+        d.velocity.setScalar(0);
+        d.spin.setScalar(0);
+        continue;
+      }
       active = true;
       if (d === held && target) {
         const v = target.clone().sub(d.body.translation()).multiplyScalar(12).clampLength(0,8);
@@ -217,32 +275,46 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
         d.body.setAngvel({x:0,y:0,z:0},true);
       }
       d.velocity.copy(d.body.linvel());
+      d.spin.copy(d.body.angvel());
+      d.com.copy(d.body.worldCom());
     }
     return active;
+  }
+  function normalSpeed(d: Debris | undefined, p: Vector3, n: Point) {
+    if (!d) return 0;
+    return delta.subVectors(p,d.com).crossVectors(d.spin,delta).add(d.velocity).dot(n);
   }
   function contact(a: number, b: number, id?: string) {
     const first = owners.get(a), second = owners.get(b);
     const left = first && first !== held && first.age > 4 ? first : undefined;
     const right = second && second !== held && second.age > 4 ? second : undefined;
     if (!left && !right) return;
-    // 法向分速度至多等于相对速度，低速接触不必跨 WASM 查询接触流形。
+    // 旋转楼板的边缘可能比质心快；用线速和角速的上界剔除轻触。
     const speedSq = first && second ? first.velocity.distanceToSquared(second.velocity)
       : (left ?? right)!.velocity.lengthSq();
-    if (speedSq < minSpeed * minSpeed) return;
+    if (speedSq < minSpeed * minSpeed) {
+      const rotational = (d?: Debris) => d ? 2 * Math.sqrt(d.radiusSq * d.spin.lengthSq()) : 0;
+      if (Math.sqrt(speedSq) + rotational(first) + rotational(second) < minSpeed) return;
+    }
     const ca = physics.getCollider(a), cb = physics.getCollider(b);
     if (!ca || !cb) return;
-    physics.contactPair(ca, cb, manifold => {
+    physics.contactPair(ca, cb, (manifold,flipped) => {
       if (!manifold.numSolverContacts()) return;
       const n = manifold.normal();
-      const speed = Math.abs((first?.velocity.dot(n) ?? 0) - (second?.velocity.dot(n) ?? 0));
-      if (speed < minSpeed) return;
-      const point = vector(manifold.solverContactPoint(0)!);
-      for (const d of [left,right]) if (d && (contacts.get(d)?.speed ?? 0) < speed) {
-        contacts.set(d,{point,speed});
+      let speed = 0, point: Vector3 | undefined;
+      for (let i=0; i<manifold.numSolverContacts(); i++) {
+        const p = vector(manifold.solverContactPoint(i)!);
+        const closing = (normalSpeed(first,p,n)-normalSpeed(second,p,n)) * (flipped ? -1 : 1);
+        if (closing > speed) { speed = closing; point = p; }
+      }
+      if (!point || speed < minSpeed) return;
+      const mass = first && second ? first.mass * second.mass / (first.mass + second.mass) : (left ?? right)!.mass;
+      const energy = .5 * mass * speed ** 2;
+      for (const d of [left,right]) if (d && (contacts.get(d)?.energy ?? 0) < energy) {
+        contacts.set(d,{point,speed,energy});
       }
       // 同一固定构件可能有多个碰撞盒，每步只上报法向动能最大的一次。
       if (id && (!first || !second)) {
-        const mass = (left ?? right)!.body.mass();
         const old = strikes.get(id);
         if (!old || mass * speed ** 2 > old.mass * old.speed ** 2) {
           strikes.set(id,{id,point:[point.x,point.y,point.z],speed,mass});
@@ -251,7 +323,6 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     });
   }
   function after() {
-    const airborne: Debris[] = [];
     for (const d of debris) {
       d.age++;
       if (d.body.isFixed()) continue;
@@ -272,17 +343,17 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
         d.anchor.copy(pos);
         d.facing.copy(rotation);
         d.quiet = 0;
-      } else if (++d.quiet >= 42) freeze(d);
-      if (!d.level && d.span > 3 && d.age > 12 && pos.y > 2.4 &&
-          v.y < -1.65 && Math.hypot(w.x,w.z) > .91) airborne.push(d);
+      } else if (++d.quiet >= 42 && !contacts.has(d)) {
+        if (supported(d)) freeze(d);
+        else d.quiet = 35;
+      }
     }
-    for (const [d,{point,speed}] of contacts) {
+    for (const [d,{point,speed,energy}] of contacts) {
       stats.impacts++;
       impact(d.boxes[0],[point.x,point.y,point.z],speed);
-      if (d.level < 2 && d.span > 1.45 && speed > 4.2 + d.level * 2.3 && split(d)) stats.splits++;
+      if (split(d,point,speed,energy)) stats.splits++;
     }
     contacts.clear();
-    for (const d of airborne) if (debris.has(d) && split(d)) stats.airborne++;
     const hits = [...strikes.values()];
     strikes.clear();
     return hits;
@@ -299,11 +370,11 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     for (const d of debris) remove(d);
     contacts.clear();
     strikes.clear();
-    stats.impacts = stats.splits = stats.airborne = 0;
+    stats.impacts = stats.splits = 0;
     const zero = new Vector3();
     for (const r of saved) spawn(r.boxes.map(b => ({...parts.get(b.id)!,...b})),r.level,zero,zero,undefined,r);
   }
-  return { spawn, hit, chisel, before, contact, after, save, reset, stats,
+  return { spawn, hit, chisel, before, contact, after, wakeAt, save, reset, stats,
     get held() {return !!held;},
     grab(d: Debris) {
       held = d;

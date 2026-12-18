@@ -5,6 +5,7 @@ import type { WorldState } from '../world/state';
 import type { ApartmentPart as Part } from '../world/apartment';
 import { createImpacts } from '../effects/impacts';
 import { masonry } from './masonry';
+import { fragments } from './fragments';
 import { glassDamage } from './cracks';
 import type {buildFacades} from '../city/facades';
 
@@ -16,6 +17,8 @@ function distance(point: Point, p: Part) {
 export function projection(scene: T.Scene, world: WorldState, facade: ReturnType<typeof buildFacades>) {
   const parts = new Map(world.blueprint.parts.map(p => [p.id, p]));
   const walls = masonry(scene, world.blueprint.parts);
+  const pieces = fragments(scene,parts);
+  const replaced = new Set<string>();
   const syncGlass = glassDamage(scene,world.blueprint.parts);
   const hidden = new T.Matrix4().makeScale(0, 0, 0);
   const temp = new T.Matrix4();
@@ -33,6 +36,8 @@ export function projection(scene: T.Scene, world: WorldState, facade: ReturnType
     return result!;
   }
   function pose(point: Point, part: Part) {
+    // 破碎附件的每块已有独立实例，原网格及同挂点的文字不能再跟随其中一块。
+    if (!structural(part)) return replaced.has(part.id) ? null : undefined;
     const list = moving.get(part.id);
     const boxes = fixed.get(part.id);
     if (list) {
@@ -42,7 +47,9 @@ export function projection(scene: T.Scene, world: WorldState, facade: ReturnType
         if (d < best) { best = d; matrix = m; }
       }
       // 同一面墙可同时有固定部分与被切下的动态部分，附属物跟随原落点。
-      if (world.missing.has(part.id) || !boxes || best < distance(point,find(point,boxes))) return matrix;
+      if (world.missing.has(part.id) || !boxes || best < distance(point,find(point,boxes))) {
+        return best > distance(point,part)+.025 ? null : matrix;
+      }
     }
     if (world.missing.has(part.id)) return null;
     if (boxes && distance(point,find(point,boxes)) > distance(point,part) + .025) return null;
@@ -78,22 +85,38 @@ export function projection(scene: T.Scene, world: WorldState, facade: ReturnType
       });
     } else if (mesh.userData.partId) {
       const part = parts.get(mesh.userData.partId)!;
-      attachments.push(() => { mesh.visible = !world.missing.has(part.id); });
+      attachments.push(() => { mesh.visible = !replaced.has(part.id); });
     }
   });
   const effects = createImpacts(scene);
   function sync() {
     const start = performance.now();
+    replaced.clear();
+    for (const id of world.missing) replaced.add(id);
     fixed.clear();
-    for (const [id,boxes] of world.remnants) if (boxes.length) fixed.set(id,boxes);
+    for (const [id,boxes] of world.remnants) {
+      if (world.missing.has(id)) continue;
+      if (structural(parts.get(id)!)) {
+        if (boxes.length) fixed.set(id,boxes);
+      } else {
+        replaced.add(id);
+        for (const box of boxes) pieces.add(box);
+      }
+    }
     moving.clear();
     for (const d of world.debris) for (const box of d.boxes) {
-      if (d.level === 4 && structural(box)) continue;
+      if (!structural(box)) {
+        replaced.add(box.id);
+        pieces.add(box,d.matrix);
+        continue;
+      }
+      if (d.level === 4) continue;
       if (!moving.has(box.id)) moving.set(box.id,[]);
       moving.get(box.id)!.push({box,matrix:d.matrix});
     }
     walls.sync(world.surfaces, world.debris);
-    syncGlass(world.marks,world.missing);
+    pieces.flush();
+    syncGlass(world.marks,replaced);
     for (const update of attachments) update();
     facade.sync(owner);
     world.meshMs = performance.now() - start;

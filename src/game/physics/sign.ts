@@ -140,6 +140,15 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
     const hits = new Map<string, number>();
     const blade = sign?.collider(0);
     // 薄板斜搭在路缘三角面时可能持续微振。连续半秒位置和方向都稳定才允许休眠。
+    if (sign && sign.translation().y < 0) {
+      // 挤在大块楼板和街面间时，连续碰撞也可能被解算器压穿地面。
+      const {x,z} = sign.translation(), q=sign.rotation(), v=sign.linvel();
+      const height = .115*Math.abs(2*(q.x*q.y+q.w*q.z)) + .98*Math.abs(1-2*(q.x*q.x+q.z*q.z)) +
+        .56*Math.abs(2*(q.y*q.z-q.w*q.x));
+      sign.setTranslation({x,y:height,z},true);
+      sign.setLinvel({x:v.x,y:Math.max(0,v.y),z:v.z},true);
+      anchor=undefined;
+    }
     if (sign && !held) {
       const p = snapshot();
       if (!anchor || Math.hypot(p.x - anchor.x, p.y - anchor.y, p.z - anchor.z) > .018 ||

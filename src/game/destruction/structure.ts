@@ -41,39 +41,15 @@ export function connections(parts: readonly Part[]) {
 }
 export type Sections = ReturnType<typeof connections>;
 export class Supports {
+  // failed 仅记发生过失托的区域，不驱动后续掉落。stress 保留给旧版存档。
+  readonly retained = new Map<string,Part[]>();
   readonly failed = new Set<number>();
   readonly stress = Array<number>(24).fill(0);
   readonly sections: Sections;
   constructor(sections: Sections) { this.sections = sections; }
   reset() {
+    this.retained.clear();
     this.failed.clear();
     this.stress.fill(0);
-  }
-  // 按实际贯穿面积削弱当地支承，接缝上的同一次破坏也会分摊到相邻连接。
-  weaken(i: number, loss: number) {
-    if (loss <= 0 || this.failed.has(i)) return;
-    this.stress[i] = Math.min(2, this.stress[i] + loss);
-    for (const j of this.sections[i].links) {
-      if (!this.failed.has(j)) this.stress[j] = Math.min(2, this.stress[j] + loss * .24);
-    }
-  }
-  advance(dt: number) {
-    const released = [];
-    for (const s of this.sections) {
-      if (this.failed.has(s.i)) continue;
-      let load = 0, dx = 0, dz = 0;
-      for (const j of s.links) if (this.failed.has(j)) {
-        const neighbor = this.sections[j];
-        const weight = j === s.i - 12 ? 3.6 : j === s.i + 12 ? 1.3 : .95;
-        load += weight;
-        dx += (neighbor.x - s.x) * weight;
-        dz += (neighbor.z - s.z) * weight;
-      }
-      // 下层失托比相邻跨失去侧向约束快；接头按过载量逐步撕开。
-      this.stress[s.i] += dt * load * (1 + .24 * Math.sin(s.x * 7 + s.z));
-      if (this.stress[s.i] >= 1) released.push({ ...s, dx, dz });
-    }
-    for (const s of released) this.failed.add(s.i);
-    return released;
   }
 }

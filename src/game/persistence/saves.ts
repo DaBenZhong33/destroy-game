@@ -53,7 +53,7 @@ function menu() {
     window.clearTimeout(timeout);
     timeout = window.setTimeout(() => { toast.hidden = true; }, 3400);
   }
-  return { dialog, backup, restore, download, upload, reset, undo, cancel, input, notify, message };
+  return { dialog, backup, restore, download, upload, reset, undo, cancel, input, notify, message, toast };
 }
 
 function exportFile(snapshot: SaveSnapshot) {
@@ -120,7 +120,7 @@ export async function installSaves(hooks: SaveHooks) {
     pending = (async () => {
       try {
         await commit({ auto: capture() });
-        ui.notify('进度已自动保存');
+        if (!dirty) ui.notify('进度已自动保存');
       } catch {
         ui.notify(failed);
       }
@@ -157,7 +157,8 @@ export async function installSaves(hooks: SaveHooks) {
       }
       if (action === 'rebuild') {
         // 坍塌中不能抓取半帧存档。优先保留上次落盘的稳定进度，没有则不动旧备份。
-        const before = hooks.stable() ? capture() : slots.auto;
+        const current = hooks.stable() ? hooks.capture() : undefined;
+        const before = current && valid(current) ? structuredClone(current) : slots.auto;
         await commit(before ? { before, auto: null } : { auto: null });
         hooks.apply(null);
       } else if (action === 'backup') {
@@ -211,5 +212,12 @@ export async function installSaves(hooks: SaveHooks) {
     }
   };
   document.addEventListener('visibilitychange', () => { if (document.hidden) update(); });
-  return { changed() { dirty = true; }, update, rebuild };
+  function changed() {
+    if (!dirty && db && !busy) {
+      ui.message.textContent = '等待物体停稳后自动保存';
+      ui.toast.hidden = true;
+    }
+    dirty = true;
+  }
+  return { changed, update, rebuild };
 }

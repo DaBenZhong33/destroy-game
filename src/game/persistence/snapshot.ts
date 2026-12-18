@@ -15,6 +15,7 @@ export type SaveSnapshot = {
   damage: { id: string; amount: number; point: [number, number, number] }[];
   cuts: (Cut & {id: string})[];
   failed: number[];
+  retained?: {id:string;boxes:{x:number;y:number;z:number;width:number;height:number;depth:number}[]}[];
   stress: number[];
   rubble: DebrisSave[];
   sign: Pose & {detached: boolean; held: boolean; sleeping: boolean};
@@ -32,7 +33,7 @@ function rotation(v: Record<string, unknown>) {
 
 export function validateSnapshot(value: unknown, validPart: (id: string) => boolean): value is SaveSnapshot {
   if (!record(value) || value.version !== 2 || value.scene !== 'orchard-1') return false;
-  const { player: p, damage, cuts, failed, stress, rubble, sign: s } = value;
+  const { player: p, damage, cuts, failed, stress, rubble, sign: s, retained } = value;
   if (!record(p) || !within(p.x, -42, 42) || !within(p.z, -42, 42) || !within(p.y, -.1, 12) ||
       !within(p.pitch, -Math.PI / 2, Math.PI / 2) || !Number.isFinite(p.yaw)) return false;
   if (!Array.isArray(damage) || damage.length > 10000) return false;
@@ -58,6 +59,22 @@ export function validateSnapshot(value: unknown, validPart: (id: string) => bool
   for (const load of stress) if (!within(load, 0, 100)) return false;
   if (!Array.isArray(rubble) || rubble.length > 1024) return false;
   let count = 0;
+  if (retained !== undefined) {
+    if (!Array.isArray(retained) || retained.length > 10000) return false;
+    const ids = new Set<string>();
+    for (const entry of retained) {
+      if (!record(entry) || typeof entry.id!=='string' || !validPart(entry.id) ||
+          ids.has(entry.id) || !Array.isArray(entry.boxes)) return false;
+      ids.add(entry.id);
+      count+=entry.boxes.length;
+      if (count>12000) return false;
+      for (const b of entry.boxes) {
+        if (!record(b) || !within(b.x,-45,45) || !within(b.y,-1,16) || !within(b.z,-45,45) ||
+            !within(b.width,Number.MIN_VALUE,20) || !within(b.height,Number.MIN_VALUE,20) ||
+            !within(b.depth,Number.MIN_VALUE,20)) return false;
+      }
+    }
+  }
   for (const r of rubble) {
     if (!record(r) || !Number.isInteger(r.level) || !within(r.level, 0, 4) || !rotation(r) ||
         !within(r.x, -100, 100) || !within(r.y, -2, 32) || !within(r.z, -100, 100) ||

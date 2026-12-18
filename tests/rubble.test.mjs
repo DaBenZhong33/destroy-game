@@ -14,7 +14,7 @@ async function setup(t, box = wall) {
   const physics = new R.World(still);
   t.after(() => physics.free());
   const debris = new Set();
-  const rubble = createRubble({ blueprint: { parts: [wall] }, debris }, physics, () => {});
+  const rubble = createRubble({ blueprint: { parts: [box.kind === 'wall' ? wall : box] }, debris }, physics, () => {});
   const pose = new Matrix4().makeRotationY(.93).setPosition(-7, .7, -10);
   const piece = rubble.spawn([box], 2, still, still, pose);
   const dir = new Vector3(0, 0, 1).transformDirection(piece.matrix);
@@ -96,4 +96,147 @@ test('残骸砸中同一固定件按最高法向动能结算一次，轻触无�
   assert.equal(strikes[0].mass, heavy.body.mass());
   assert.ok(strikes[0].point[0] < -1 && strikes[0].speed > 4.5);
   assert.equal(rubble.stats.impacts, 2);
+});
+
+test('空中翻滚的整墙不会因经过固定帧数自行断裂', async t => {
+  const {physics,rubble,debris} = await setup(t);
+  rubble.reset();
+  physics.gravity = {x:0,y:-9.81,z:0};
+  const piece = rubble.spawn([{...wall,y:9}],0,{x:0,y:-3,z:0},{x:1.5,y:0,z:0});
+  for (let i=0; i<40; i++) {
+    rubble.before();
+    physics.step();
+    rubble.after();
+  }
+  assert.ok(debris.has(piece) && piece.worldCenter.y < 7);
+  assert.equal(rubble.stats.splits,0);
+});
+
+test('偏心撞击按接触处断裂，两片继承解算后的姿态与速度场', async t => {
+  const {physics,rubble,debris} = await setup(t);
+  rubble.reset();
+  const events = new R.EventQueue(true);
+  t.after(() => events.free());
+  physics.createCollider(R.ColliderDesc.cuboid(.1,.5,1).setTranslation(.8,-.5,0));
+  const parent = rubble.spawn([{...wall,x:0,y:1.6,z:0}],0,{x:0,y:-6,z:0},still);
+  for (let i=0; i<30; i++) {
+    rubble.before();
+    physics.step(events);
+    events.drainCollisionEvents((a,b,start) => { if (start) rubble.contact(a,b,'support'); });
+    const center = new Vector3().copy(parent.body.worldCom());
+    const v = new Vector3().copy(parent.body.linvel()), w = new Vector3().copy(parent.body.angvel());
+    const [hit] = rubble.after();
+    if (!hit) continue;
+    assert.equal(debris.size,2);
+    assert.equal(rubble.stats.splits,1);
+    const local = new Vector3(...hit.point).applyMatrix4(parent.inverse);
+    const [left,right] = [...debris];
+    assert.ok(Math.abs(left.boxes[0].x + left.boxes[0].width/2 - local.x) < .0001);
+    assert.ok(Math.abs(left.mass + right.mass - parent.mass) < .001);
+    for (const child of debris) {
+      const expected = w.clone().cross(new Vector3().copy(child.body.worldCom()).sub(center)).add(v);
+      assert.ok(expected.distanceTo(child.body.linvel()) < .0001);
+      assert.ok(w.distanceTo(child.body.angvel()) < .0001);
+      assert.ok(parent.matrix.elements.every((n,i)=> Math.abs(child.matrix.elements[i]-n)<.0001));
+    }
+    return;
+  }
+  assert.fail('未命中支点');
+});
+
+test('读档后移走一端支撑，楼板和上方堆叠件苏醒并绕另一端转动', async t => {
+  const {physics,rubble,debris} = await setup(t);
+  rubble.reset();
+  physics.gravity = {x:0,y:-9.81,z:0};
+  const support = x => physics.createCollider(R.ColliderDesc.cuboid(.12,.5,.6).setTranslation(x,.5,0));
+  support(-1.4);
+  const right = support(1.4);
+  const slab = {...wall,kind:'floor',material:'concrete',x:0,y:1.09,z:0,width:4,height:.18,depth:1.2};
+  rubble.spawn([slab],0,still,still);
+  rubble.spawn([{...slab,y:1.27,width:.6}],0,still,still);
+  const tick = () => {
+    rubble.before();
+    physics.step();
+    rubble.after();
+  };
+  for (let i=0; i<100; i++) tick();
+  assert.ok(rubble.stable());
+  rubble.reset(rubble.save());
+  const [floor,top] = debris;
+  assert.ok(floor.body.isFixed() && top.body.isFixed());
+  physics.removeCollider(right,true);
+  rubble.wakeAt([{...slab,x:1.4,y:.5,width:.24,height:1}]);
+  assert.ok(floor.body.isDynamic() && top.body.isDynamic());
+  for (let i=0; i<23; i++) tick();
+  assert.ok(floor.body.rotation().z < -.05 && top.worldCenter.y < 1.2);
+});
+
+test('移动支撑上暂时静止的残块不锁定，掉落和堆叠后可稳定存档', async t => {
+  const {physics,rubble,debris} = await setup(t);
+  rubble.reset();
+  physics.gravity = {x:0,y:-9.81,z:0};
+  physics.createCollider(R.ColliderDesc.cuboid(5,.1,5).setTranslation(0,-.1,0));
+  const platform = physics.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0,2,0));
+  physics.createCollider(R.ColliderDesc.cuboid(1,.1,1),platform);
+  const block = {...wall,x:0,y:2.25,z:0,width:.9,height:.3,depth:.9};
+  const falling = rubble.spawn([block],2,still,still);
+  const tick = n => {
+    for (let i=0; i<n; i++) {
+      rubble.before();
+      physics.step();
+      rubble.after();
+    }
+  };
+  tick(50);
+  assert.ok(falling.body.isDynamic());
+  physics.removeRigidBody(platform);
+  tick(90);
+  assert.ok(falling.worldCenter.y < .18);
+  for (let i=1; i<6; i++) rubble.spawn([{...block,y:.15+i*.3}],2,still,still);
+  tick(300);
+  assert.equal(debris.size,6);
+  assert.ok(rubble.stable() && falling.body.isFixed());
+});
+
+test('失托玻璃着地分裂成薄片，静止存档后仍各有碰撞体且不穿地', async t => {
+  const glass = {...wall,kind:'fixture',material:'glass',x:0,y:2.4,z:0,width:1,height:.032,depth:1};
+  const {physics,rubble,debris} = await setup(t,glass);
+  rubble.reset();
+  physics.gravity = {x:0,y:-9.81,z:0};
+  physics.createCollider(R.ColliderDesc.cuboid(3,.05,3).setTranslation(0,-.05,0));
+  const events = new R.EventQueue(true);
+  t.after(() => events.free());
+  const original = rubble.spawn([glass],0,still,still);
+  assert.ok(original.body.isCcdEnabled());
+  for (let i=0; i<240; i++) {
+    rubble.before();
+    physics.step(events);
+    events.drainCollisionEvents((a,b,start) => { if (start) rubble.contact(a,b); });
+    rubble.after();
+  }
+  assert.equal(rubble.stats.splits,1);
+  assert.ok(rubble.stable() && debris.size > 1);
+  rubble.reset(rubble.save());
+  for (const piece of debris) {
+    assert.equal(piece.body.numColliders(),1);
+    assert.equal(piece.level,1);
+    assert.ok(piece.worldCenter.y > 0 && piece.worldCenter.y < .06);
+  }
+});
+
+test('木板可在原处继续敲碎，过小的木片受击移动而非消失', async t => {
+  const wood = {...wall,kind:'furniture',material:'wood',x:0,y:0,z:0,width:1,height:.11,depth:.08};
+  const {rubble,debris} = await setup(t,wood);
+  rubble.reset();
+  rubble.spawn([wood],0,still,still);
+  const dir = new Vector3(0,0,1);
+  const hammer = () => rubble.chisel(rubble.hit(new Vector3(.42,0,-1),dir,2),dir,false,()=>{});
+  hammer();
+  assert.equal(debris.size,4);
+  for (let i=0; i<4; i++) hammer();
+  const tiny = rubble.hit(new Vector3(.42,0,-1),dir,2).piece;
+  const count = debris.size, speed = tiny.body.linvel().z;
+  hammer();
+  assert.equal(debris.size,count);
+  assert.ok(debris.has(tiny) && tiny.body.linvel().z > speed);
 });

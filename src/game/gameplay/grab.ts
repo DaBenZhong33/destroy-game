@@ -65,7 +65,7 @@ export async function setupGrip(scene: Scene, world: WorldState, impact: Paramet
   function unmount() {
     if (world.sign.detached) return;
     physics.grab();
-    physics.release({x:1,y:0,z:-1.5});
+    physics.release({x:0,y:0,z:0});
     sync();
   }
   return {canGrab: (o: Vector3, d: Vector3) => !!pick(o,d), step, release, restore, remove,

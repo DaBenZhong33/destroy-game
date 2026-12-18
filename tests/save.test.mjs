@@ -16,6 +16,15 @@ const sample = {
 };
 const valid = value => validateSnapshot(value, id => id === '120/window');
 
+test('旧档可省略局部支承，新档区分整件脱落与部分保留且拒绝无效保留盒', () => {
+  const entry = {id:'120/window', boxes:sample.rubble[0].boxes};
+  assert.ok(valid(sample));
+  for (const boxes of [[], entry.boxes]) assert.ok(valid({...sample,retained:[{...entry,boxes}]}));
+  for (const retained of [null,[entry,entry],[{...entry,id:'未知'}],[{...entry,boxes:null}],
+    ...[{width:0},{height:NaN},{z:Infinity},{x:-46},{y:17}].map(b=>[
+      {...entry,boxes:[{...entry.boxes[0],...b}]}])]) assert.equal(valid({...sample,retained}),false);
+});
+
 test('二版存档可往返侧招、损伤、分区状态和同一原件切出的多盒残骸', () => {
   const fallen = structuredClone(sample);
   Object.assign(fallen.sign, { detached: true, x: -8.4, y: .27, z: 5.41, qz: Math.SQRT1_2, qw: Math.SQRT1_2 });

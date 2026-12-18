@@ -55,8 +55,7 @@ async function start() {
   const grip = await setupGrip(scene, world, view.effects.impact);
   const building = collapse(world,view,grip);
   const {rubble} = grip;
-  const stable = () => world.sign.sleeping && rubble.stable() && player.grounded && walk.safe(player)
-    && (!world.supports.failed.size || world.supports.failed.size === world.blueprint.sections.length);
+  const stable = () => world.sign.sleeping && rubble.stable() && player.grounded && walk.safe(player);
   const tools = createTools(renderer, canvas);
   const dir = new Vector3();
   const stroke = strokes(tools.start, area => tools.swing(building.strike(camera.position,dir,area)));
@@ -91,6 +90,8 @@ async function start() {
       return {version: 2, scene: 'orchard-1', player: {x, y, z, yaw, pitch},
         cuts: [...world.cuts].flatMap(([id,list])=>list.map(c=>({id,...c}))),
         stress:[...world.supports.stress],failed:[...world.supports.failed],rubble:rubble.save(),
+        retained:[...world.supports.retained].map(([id,boxes])=>({id,
+          boxes:boxes.map(({x,y,z,width,height,depth})=>({x,y,z,width,height,depth}))})),
         damage: [...world.marks.values()], sign: {...world.sign}};
     },
     apply,
@@ -141,7 +142,7 @@ async function start() {
       for (const event of events) building.apply(event);
       if (!pause.open) stroke.update(world.tick,buttons);
       for (const collision of collisions) building.crush(collision);
-      const changed = building.step(dt);
+      const changed = building.step();
       if (changed) walk.refresh(world.surfaces);
       if (changed || moving) {
         walk.rubble(world.debris);
