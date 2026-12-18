@@ -29,6 +29,8 @@ async function check(width,height) {
   const canvas=page.locator('canvas[data-ready=true]');
   const ticks=async n=>page.waitForFunction(t=>preview.tick>=t,await page.evaluate(()=>preview.tick)+n);
   const shot=async stage=>PNG.sync.read(await canvas.screenshot({path:path+'-'+stage+'.png'}));
+  const pieces=()=>page.evaluate(prefix=>[...preview.debris].filter(d=>d.boxes[0].id.startsWith(prefix))
+    .map(d=>({id:d.boxes[0].id.slice(prefix.length),x:d.worldCenter.x,y:d.worldCenter.y,z:d.worldCenter.z})),pane);
   const hammer=async()=>{if(touch) await page.locator('#use').tap();else await page.keyboard.press('f');await ticks(20);};
   const state=()=>page.evaluate(prefix=>Object.fromEntries(preview.blueprint.parts
     .filter(p=>p.id.startsWith(prefix)).map(p=>[p.id.slice(prefix.length),preview.missing.has(p.id)?-1:
@@ -58,6 +60,8 @@ async function check(width,height) {
   assert.ok(pixels(before,crack)>400,'重开后没有可见裂纹');
   await hammer();
   assert.deepEqual(await state(),{...intact,lower:-1});
+  const falling=await pieces();
+  assert.ok(falling.length>=5 && falling.every(b=>b.id==='lower'),'玻璃未分成独立实体');
   await ticks(65);
   const open=await shot('open');
   assert.ok(pixels(crack,open)>1800,'玻璃破碎不可见');
@@ -71,9 +75,18 @@ async function check(width,height) {
   await hammer();
   assert.deepEqual(await state(),{...intact,lower:-1,middle:-1,upper:-1});
   await page.waitForFunction(()=>document.querySelector('#save-message').textContent==='进度已自动保存');
-  await ticks(50);
+  await ticks(180);
+  const settled=await pieces();
+  assert.ok(settled.filter(b=>b.id==='middle').length>=2,'横框未留下金属断段');
+  assert.ok(settled.filter(b=>b.id==='lower' && b.y<.65).length>=3,'玻璃未真实落地');
+  assert.ok(settled.every(b=>b.y>-.01),'残片穿地');
+  console.log('停稳后残片',settled.length);
+  await page.evaluate(()=>{preview.player.pitch=-.65;});
+  await ticks(12);
+  await shot('debris');
   await page.reload();
   await ready();
+  assert.deepEqual(await pieces(),settled,'重开后实体残片丢失或落点变化');
   assert.deepEqual(await state(),{...intact,lower:-1,middle:-1,upper:-1});
   assert.ok(await page.evaluate(()=>!preview.surfaces.some(b=>Math.abs(b.x+7.75)<.2 &&
     Math.abs(b.z-16.6)<b.depth/2 && Math.abs(b.y-1.98)<b.height/2)),'洞口有隐形挡板');
@@ -100,6 +113,8 @@ async function check(width,height) {
       await ticks(30);
       const gone=await page.evaluate(()=>[...preview.missing]);
       assert.deepEqual(gone,[part.id]);
+      assert.ok(await page.evaluate(id=>[...preview.debris].some(d=>d.boxes.some(b=>b.id===id)),part.id),
+        '梯档或雨棚被直接删除');
       const delta=pixels(old,await shot(part.material+'-after'));
       assert.ok(delta>100);
       console.log(part.id,part.material,'击破，变化像素',delta);
@@ -115,6 +130,14 @@ async function check(width,height) {
     await hammer(); await ticks(42);
     await page.evaluate(()=>{preview.player.pitch=Math.atan2(.69,2);});
     await ticks(22);await hammer();await ticks(20);await hammer();await ticks(45);
+    await page.evaluate(()=>{preview.player.pitch=Math.atan2(.19,2);});
+    await ticks(12);
+    for(let i=0;i<6;i++) await hammer();
+    for(let i=1;i<=24;i++) {
+      await page.evaluate(t=>{preview.player.pitch=.095-.83*t;},i/24);
+      await ticks(1);
+    }
+    await ticks(65);
   }
   if (film && !touch) {
     const result=await record(page,path+'.mp4',demo);

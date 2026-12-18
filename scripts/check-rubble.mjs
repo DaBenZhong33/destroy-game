@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 
 const url = pathToFileURL('纽约街角-预览.html');
-url.hash = 'check&low';
+url.hash = process.argv.includes('--webgl') ? 'check&low&webgl' : 'check&low';
 const temp = await realpath(tmpdir());
 const profile = await mkdtemp(join(temp, 'orchard-rubble-'));
 
@@ -39,6 +39,9 @@ const ticks = async (page, count) => page.waitForFunction(end => preview.tick >=
 function state(page) {
   return page.evaluate(() => ({
     cuts: [...preview.cuts], failed: [...preview.supports.failed], stress: [...preview.supports.stress],
+    retained: [...preview.supports.retained].map(([id,boxes]) =>
+      [id,boxes.map(b => [b.x,b.y,b.z,b.width,b.height,b.depth])]),
+    marks: [...preview.marks],
     missing: [...preview.missing].sort(),
     rubble: [...preview.debris].map(d => {
       const t = d.body.translation(), q = d.body.rotation();
@@ -46,6 +49,21 @@ function state(page) {
         pose: [t.x,t.y,t.z,q.x,q.y,q.z,q.w]};
     }),
   }));
+}
+
+// 使用真实接触距离和法向判断上下叠放，排除并排落在街面的碎屑。
+async function stack(page) {
+  return page.evaluate(() => {
+    const pieces = [...preview.debris].filter(d => d.level !== 4);
+    for (const lower of pieces) for (const upper of pieces) {
+      if (lower.worldCenter.y + .08 > upper.worldCenter.y ||
+          lower.worldCenter.distanceTo(upper.worldCenter) > lower.span+upper.span+.04) continue;
+      for (let i=0; i<lower.body.numColliders(); i++) for (let j=0; j<upper.body.numColliders(); j++) {
+        const contact = lower.body.collider(i).contactCollider(upper.body.collider(j),.025);
+        if (contact?.normal1.y > .55) return [lower.boxes[i].id,upper.boxes[j].id];
+      }
+    }
+  });
 }
 
 async function play(page) {
@@ -72,14 +90,14 @@ async function play(page) {
   const candidates = await page.evaluate(() => [...preview.debris].map(d => {
     const b = d.boxes.reduce((a,b) => a.width*a.height*a.depth > b.width*b.height*b.depth ? a : b);
     const {x,y,z} = d.center.clone().set(b.x,b.y,b.z).applyMatrix4(d.matrix);
-    return {x,y,z,span:d.span,kind:d.boxes[0].kind};
-  }).filter(d => d.x > -8 && d.z > 8 && d.z < 19.7 && d.span <= 2.85 &&
-    ['floor','wall'].includes(d.kind)).sort((a,b) => b.x - a.x));
+    return {x,y,z,span:d.span,level:d.level};
+  }).filter(d => d.x > -8.5 && d.y < 2 && d.z > 8 && d.z < 19.7 && d.span > .3 && d.span <= 2.85 &&
+    d.level < 4).sort((a,b) => b.x - a.x));
   await keyboard.press('Digit3');
   let piece;
   for (const target of candidates) {
     await page.evaluate(({x,y,z}) => Object.assign(preview.player, {
-      x:x+3.8, y:0, z, yaw:Math.PI/2, pitch:Math.atan2(y-1.64,3.8), vy:0, grounded:true,
+      x:x+3.8, y:0, z, yaw:Math.PI/2, pitch:Math.atan2(y-1.79,3.8), vy:0, grounded:true,
     }), target);
     await ticks(page, 5);
     if (!await page.evaluate(() => preview.stats().stable)) continue;
@@ -87,7 +105,7 @@ async function play(page) {
     await ticks(page, 3);
     if (await page.evaluate(() => preview.stats().held)) {
       const picked = await page.evaluateHandle(() => [...preview.debris].find(d => d.body.gravityScale() === 0));
-      if (await picked.evaluate(d => ['wall','floor'].includes(d.boxes[0].kind))) {
+      if (await picked.evaluate(d => d && d.level < 4 && d.span > .3)) {
         piece = picked;
         break;
       }
@@ -98,11 +116,13 @@ async function play(page) {
   }
   assert.ok(piece, '未能夹取临街建筑残块');
   const start = await piece.evaluate(d => d.body.translation());
+  await keyboard.down('KeyS');
   await keyboard.down('ArrowUp');
   await ticks(page, 18);
   await keyboard.down('ArrowRight');
   await ticks(page, 26);
   await keyboard.up('ArrowUp');
+  await keyboard.up('KeyS');
   await keyboard.up('ArrowRight');
   await ticks(page, 25);
   const end = await piece.evaluate(d => d.body.translation());
@@ -136,20 +156,30 @@ try {
     pristine = await state(page);
     await page.evaluate(() => Object.assign(preview.player,{x:-3.3,y:0,z:15,yaw:Math.PI/2,pitch:.15}));
     await page.keyboard.press('Digit2');
-    // 墙上已有真实开窗，向正上方的脉冲可能穿窗落空，补打同跨的窗间墙。
-    for (const [pitch,yaw] of [[.152,1.571],[.561,1.571],[.797,1.571],[.23,1.25],[.49,1.25]]) {
-      await page.evaluate(pose => Object.assign(preview.player,pose),{pitch,yaw});
+    // 沿东墙下缘拆支点。由受力结果决定何时停手，不等整栋楼自动消失。
+    for (const [z,y] of [[15,.9],[13.45,.9],[16.35,.9],[17.8,.9],[15.4,2.8],[13.5,2.8],[18.95,.9]]) {
+      await page.evaluate(([z,y]) => {
+        const p = preview.player;
+        p.yaw = Math.atan2(p.x+7.65,p.z-z);
+        p.pitch = Math.atan2(y-p.y-1.64,Math.hypot(p.x+7.65,p.z-z));
+      },[z,y]);
       await page.keyboard.press('KeyF');
-      await ticks(page, 48);
-      if (await page.evaluate(() => preview.supports.failed.size > 0)) break;
+      await ticks(page, 20);
+      if (await page.evaluate(() => preview.supports.retained.size > 0 &&
+          [...preview.debris].some(d => d.level !== 4 && ['wall','floor'].includes(d.boxes[0].kind)))) break;
     }
-    await page.waitForFunction(() => preview.supports.failed.size === 24 && preview.stats().active === 0);
+    assert.ok(await page.evaluate(() => preview.supports.retained.size > 0), '未产生局部失托');
+    await page.waitForFunction(() => preview.stats().stable);
     console.log('全部残骸停止', await page.evaluate(() => preview.stats()));
     await page.waitForFunction(() => preview.stats().stable &&
       document.querySelector('#save-message').textContent === '进度已自动保存', null, {timeout: 5000});
     fallen = await state(page);
-    assert.ok(fallen.cuts.length && fallen.rubble.length > 24);
-    console.log('稳定自动存档', fallen.cuts.length, '处局部损伤，', fallen.rubble.length, '件残骸');
+    assert.ok(fallen.cuts.length && fallen.rubble.length && fallen.failed.length > 0 && fallen.failed.length < 24);
+    const pair = await stack(page);
+    assert.ok(pair,'没有真实上下叠放的残块');
+    await ticks(page, 90);
+    assert.deepEqual(await state(page),fallen,'停手并稳定后仍有坍塌或残骸移动');
+    console.log('稳定自动存档', fallen.cuts.length, '处局部损伤，', fallen.rubble.length, '件残骸，堆叠',pair);
   });
   await session(async page => {
     const restored = await state(page);
@@ -160,7 +190,8 @@ try {
       assert.deepEqual(d.boxes, saved.boxes);
       assert.ok(d.pose.every((n,j) => Math.abs(n - saved.pose[j]) < .0001), '残骸姿态不同：' + i);
     }
-    for (const key of ['cuts','failed','stress','missing']) assert.deepEqual(restored[key], fallen[key], key);
+    for (const key of ['cuts','failed','stress','missing','retained','marks']) assert.deepEqual(restored[key], fallen[key], key);
+    assert.ok(await stack(page),'重开后堆叠不再接触');
     console.log('完整关闭并重新打开后，损伤、分区及全部残骸一致');
     await play(page);
   });

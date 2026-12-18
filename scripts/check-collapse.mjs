@@ -16,12 +16,16 @@ const wait = ms => page.waitForTimeout(ms);
 const press = key => page.keyboard.press(key);
 const state = () => page.evaluate(() => {
   const g = window.preview;
-  return {order:[...g.supports.failed], cuts:g.cuts.size, x:g.player.x, ...g.stats()};
+  const pieces = [...g.debris].filter(d=>d.level<4 && d.boxes.some(b=>b.kind==='wall' || b.kind==='floor'));
+  const drop = blocks => Math.max(0,...blocks.map(d=>d.center.y-d.body.translation().y));
+  return {zones:[...g.supports.failed], retained:g.supports.retained.size,
+    cuts:g.cuts.size, x:g.player.x, pieces:pieces.length,
+    drop:drop(pieces), upperDrop:drop(pieces.filter(d=>d.center.y>4)), ...g.stats()};
 });
 const reset = async () => {
   await page.evaluate(()=>window.preview.rebuild());
   const g = await state();
-  assert.equal(g.bodies+g.cuts+g.order.length,0);
+  assert.equal(g.bodies+g.cuts+g.zones.length+g.retained,0,await page.locator('#save-message').textContent());
 };
 async function setup(x,z,yaw,pitch) {
   await page.evaluate(p => Object.assign(window.preview.player,p),{x,y:0,z,yaw,pitch,vy:0,grounded:true});
@@ -69,80 +73,134 @@ async function measure() {
     };
   });
 }
-async function run(east,interrupt=false) {
-  const yaw = east ? 1.955 : 3.06;
-  await setup(east?-1.7:-13,east?12.8:1.91,yaw,east?.1:.39);
-  let order;
-  await play(east?'east':'front',async ()=>{
-    await wait(850);
-    await press('f');
-    await wait(800);
-    const first=await state();
-    assert.ok(first.cuts && !first.order.length,JSON.stringify(first));
-    await aim(east?.38:.63,yaw);
+// 只设拍摄起点和转头角度，实际命中、遮挡、掉落均由游戏逐帧处理。
+async function strike(x,y,z,delay=510) {
+  const p = await page.evaluate(()=>window.preview.player);
+  const yaw = Math.atan2(p.x-x,p.z-z);
+  const pitch = Math.atan2(y-p.y-1.64,Math.hypot(p.x-x,p.z-z));
+  await aim(pitch,yaw + Math.round((p.yaw-yaw)/(2*Math.PI))*2*Math.PI);
+  await press('f');
+  await wait(delay);
+  return state();
+}
+
+async function east(interrupt=false) {
+  await setup(-4.3,14.2,1.25,0);
+  await play('east',async ()=>{
+    await wait(500);
+    const first=await strike(-7.65,1.64,13.1);
+    assert.ok(first.cuts && !first.zones.length,JSON.stringify(first));
     await measure();
-    await press('f');
-    await wait(230);
-    if (!(await state()).order.length) {
-      await aim(east?.59:.29,east?1.76:2.86);
-      await press('f');
-      await wait(180);
-    }
-    const start=await state();
-    assert.ok(start.order.length>0 && start.order.length<24,JSON.stringify(start));
+    const second=await strike(-7.65,1.64,15.3,230);
+    assert.ok(second.zones.includes(7) && second.active>0,JSON.stringify(second));
     if (interrupt) {
+      await page.evaluate(()=>window.report());
       await reset();
       await wait(900);
       assert.equal((await state()).bodies,0);
-      await page.evaluate(()=>window.report());
       return;
     }
-    // 停手后只退后取景，所有分离由固定步和接触触发。
-    await page.keyboard.down('s');
-    await aim(.26,east?1.83:3.18,1450);
-    await page.keyboard.up('s');
-    await wait(3200);
-    const report=await page.evaluate(()=>window.report());
-    await aim(.09,east?1.82:3.18,900);
-    await wait(1750);
+    await aim(.2,Math.PI/2,600);
+    await wait(2300);
+    const local = await state();
+    await aim(-.19,Math.PI/2,800);
+    await wait(2350);
     const end=await state();
-    console.log(east?'东侧':'正面',end,report);
-    assert.equal(end.order.length,24);
-    assert.ok(end.airborne>0 && end.splits>0 && end.impacts>0);
-    order=end.order;
+    console.log('东侧局部断开',end,await page.evaluate(()=>window.report()));
+    assert.deepEqual(end.zones,local.zones);
+    assert.equal(end.retained,local.retained);
+    assert.ok(end.zones.length<4 && end.pieces>0 && end.drop>.05 && end.impacts>0,JSON.stringify(end));
   });
-  return order;
 }
-try {
-  if (film) await prepare(page);
-  await page.goto(pathToFileURL('纽约街角-预览.html').href+'#check&low'+(compat?'&webgl':''));
-  await page.waitForSelector('canvas[data-ready=true]');
-  console.log(await page.locator('canvas').evaluate(c=>({...c.dataset,width:c.width,height:c.height})));
-  await setup(-4.3,13.65,Math.PI/2,.02);
-  await play('opening',async ()=>{
+
+async function front() {
+  await setup(-12.4,4.3,2.61,0);
+  await play('front',async ()=>{
+    await wait(600);
+    const first=await strike(-14.62,.94,7.7);
+    assert.ok(first.cuts && !first.zones.length,JSON.stringify(first));
+    await measure();
+    const middle=await strike(-14.48,.94,9.75);
+    const right=await strike(-14.48,.94,11.1,230);
+    await aim(.34,3.18,750);
     await wait(950);
+    await page.keyboard.down('d');
+    await wait(780);
+    await page.keyboard.up('d');
+    await strike(-16.93,1.1,7.7);
+    await strike(-16.88,1.1,9.7);
+    await strike(-16.88,1.1,11.1);
+    const left=await strike(-16.9,3.8,7.7);
+    await strike(-15.75,4.2,7.7);
+    await strike(-14.1,4.1,7.7);
+    await strike(-12.1,4.1,7.7);
+    await strike(-10.1,4.1,7.7);
+    await aim(.32,3.18,500);
+    await page.keyboard.down('s');
+    await aim(.32,3.18,950);
+    await page.keyboard.up('s');
+    await wait(2350);
+    const report=await page.evaluate(()=>window.report());
+    await aim(.06,3.15,950);
+    await wait(1500);
+    const end=await state();
+    console.log('门厅纵墙与临街跨',middle.zones,right.zones,left.zones,end,report);
+    assert.ok(middle.zones.length<end.zones.length && end.pieces>middle.pieces);
+    assert.ok(end.zones.includes(2) && end.zones.length>=3 && end.zones.length<24,JSON.stringify(end));
+    assert.ok(end.pieces>=5 && end.upperDrop>1 && end.impacts>0 && end.splits+end.secondary>0,JSON.stringify(end));
+  });
+}
+async function opening() {
+  await setup(-5.35,15.65,Math.PI/2,.32);
+  await play('opening',async ()=>{
+    await press('1');
+    await wait(650);
+    await press('f');
+    await wait(650);
+    const small = await state();
+    assert.ok(small.cuts && !small.zones.length,JSON.stringify(small));
+    await press('2');
+    await aim(.02,Math.PI/2,450);
     await press('f');
     await wait(1100);
     assert.ok((await state()).cuts>0);
-    await aim(-.34,Math.PI/2,480);
+    await aim(-.53,Math.PI/2,480);
     await press('f');
     await wait(980);
     await aim(.02,Math.PI/2);
     await page.keyboard.down('w');
-    await wait(1650);
+    await wait(380);
+    await press('Space');
+    await wait(1050);
+    if ((await state()).x>=-8) {
+      await press('Space');
+      await wait(850);
+    }
     await page.keyboard.up('w');
     await aim(.03,2.55,940);
     await wait(610);
     const end = await state();
-    console.log('进入底商',end.x);
-    assert.ok(end.x < -8 && !end.order.length);
+    console.log('进入底商',end);
+    assert.ok(end.x < -8 && !end.zones.length,JSON.stringify(end));
   });
-  await reset();
-  if (!film) await run(true,true);
-  const front = await run(false);
-  await reset();
-  const east = await run(true);
-  assert.notEqual(front[0],east[0]);
+}
+
+try {
+  if (film) await prepare(page);
+  await page.goto(pathToFileURL('纽约街角-预览.html').href+'#check&low'+(compat?'&webgl':''));
+  await page.waitForSelector('canvas[data-ready=true]');
+  const canvas=await page.locator('canvas').evaluate(c=>({...c.dataset,width:c.width,height:c.height}));
+  console.log(canvas);
+  assert.equal(canvas.backend,compat?'webgl2':'webgpu');
+  const only = process.argv.find(arg=>arg.startsWith('--only='))?.split('=')[1];
+  const scenarios = {front,east,opening};
+  if (only) assert.ok(Object.hasOwn(scenarios,only));
+  for (const [name,run] of Object.entries(scenarios)) {
+    if (only && name!==only) continue;
+    if (name==='east' && !film) await east(true);
+    await run();
+    await reset();
+  }
   assert.deepEqual(errors,[]);
 } finally {
   if (errors.length) console.error(errors);
