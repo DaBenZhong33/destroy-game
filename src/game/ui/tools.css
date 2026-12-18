@@ -38,6 +38,25 @@
 }
 #reticle.ready { color: #ffd15a; width: 13px; height: 13px; }
 #reticle.carrying { color: #74f4e3; }
+#reticle::before, #reticle::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 2px;
+  border-radius: 1px;
+  box-shadow: -14px 0 #fff8ca, 14px 0 #fff8ca;
+  filter: drop-shadow(0 1px 1px #000e);
+  transform: translate(-50%, -50%) rotate(45deg);
+  opacity: 0;
+  transition: opacity 65ms ease-out;
+}
+#reticle::after { transform: translate(-50%, -50%) rotate(-45deg); }
+#reticle.hit::before, #reticle.hit::after { opacity: 1; transition-duration: 0s; }
+@media (prefers-reduced-motion: reduce) {
+  #reticle::before, #reticle::after { transition: none; }
+}
 #use {
   position: fixed;
   display: none;

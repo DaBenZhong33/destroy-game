@@ -15,6 +15,8 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
   const {cuts,remnants,marks,missing,supports} = world;
   const {rubble} = grip;
   const {effects} = view;
+  const lastImpact = new Map<string,number>();
+  let secondary = 0;
   let dirty = false;
   function refresh() {
     world.surfaces = parts.flatMap(p => missing.has(p.id) ? [] : remnants.get(p.id) ?? [p]);
@@ -26,6 +28,8 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     dirty = true;
   }
   function restore(save: SaveSnapshot | null) {
+    lastImpact.clear();
+    secondary = 0;
     rubble.reset();
     world.reset();
     effects.reset();
@@ -53,15 +57,15 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     if (save) rubble.reset(save.rubble);
     refresh();
   }
-  function carvePanel(p: Part, cut: Cut, dir:Vector3) {
+  function carvePanel(p: Part, cut: Cut, dir:Vector3, eye?:Vector3) {
     const list = cuts.get(p.id) ?? [];
     const before = remnants.get(p.id) ?? [p];
     // 旧切口重放会再次包含已脱落的岛。只对上一帧仍在墙上的材料发射、生成刚体。
     const released = list.some(c=>c.released);
     const present = (x:number,y:number,z:number) => !released || before.some(b=>
       2*Math.abs(x-b.x) <= b.width+1e-7 && 2*Math.abs(y-b.y) <= b.height+1e-7 && 2*Math.abs(z-b.z) <= b.depth+1e-7);
-    const carved = carve(p,[...list,cut],.1,(x,y,z)=>{
-      if (present(x,y,z)) effects.blocks.emit(p,cut,dir,x,y,z);
+    const carved = carve(p,[...list,cut],.1,(x,y,z,cell)=>{
+      if (present(x,y,z)) effects.blocks.emit(p,cut,dir,x,y,z,{...cell,eye});
     });
     const {fixed:boxes,loose} = foundation(p) ? {fixed:carved,loose:[]} : separate(p,carved);
     const loss = volume(before) - volume(boxes);
@@ -92,12 +96,12 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     }
     dirty = true;
   }
-  function apply(event: Mark, dir=new Vector3(0,-1,0)) {
+  function apply(event: Mark, dir=new Vector3(0,-1,0), eye?:Vector3) {
     const p = view.parts.get(event.id)!;
     if (missing.has(p.id)) return;
     if (structural(p)) {
       const [x,y,z] = event.point;
-      carvePanel(p,chiselCut(p,{x,y,z},dir),dir);
+      carvePanel(p,chiselCut(p,{x,y,z},dir),dir,eye);
       effects.burst(p,event.point);
       return;
     } else {
@@ -115,14 +119,17 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     const loose = rubble.hit(from,dir,hit?.distance ?? range);
     if (loose) {
       effects.burst(loose.piece.boxes[0],loose.point.toArray());
-      rubble.chisel(loose,dir,area,(part,cut,x,y,z)=>effects.blocks.emit(part,cut,dir,x,y,z));
+      rubble.chisel(loose,dir,area,(part,cut,x,y,z,cell)=>effects.blocks.emit(part,cut,dir,x,y,z,{...cell,eye:from}));
       dirty = true;
-      return;
+      return true;
     }
-    if (!hit) return;
+    if (!hit) return false;
     const {x,y,z} = hit.point;
     const p = hit.part;
-    if (!area) return apply({id:p.id,amount:1,point:[x,y,z]},dir);
+    if (!area) {
+      apply({id:p.id,amount:1,point:[x,y,z]},dir,from);
+      return true;
+    }
     const cut = {x,y,z,radius:1.16};
     const prior = [...supports.stress];
     for (const b of parts) {
@@ -134,7 +141,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       if (dist > 1.32) continue;
       if (structural(b)) {
         if (b.kind === 'floor' && p.kind !== 'floor' && dy > .32) continue;
-        carvePanel(b,cut,dir);
+        carvePanel(b,cut,dir,from);
       } else if (dist < 1.08) {
         apply({id:b.id,amount:Math.max(1,4.5-2.4*dist),point:[x,y,z]});
       }
@@ -150,6 +157,28 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
         rubble.spawn([chip],4,{x:dx*5-dir.x*2,y:1.7+dy*3,z:dy*4-dir.z*2},{x:a,y:3,z:5});
       }
     }
+    return true;
+  }
+  // 每构件取本步最重一击，过滤擦碰与同一落点的接触抖动。
+  function crush({id,point,speed,mass}: {id:string;point:[number,number,number];speed:number;mass:number}) {
+    const p = view.parts.get(id);
+    if (!p || missing.has(id) || foundation(p) || world.tick - (lastImpact.get(id) ?? -Infinity) < 18) return;
+    const energy = .5 * mass * speed * speed;
+    const threshold = p.material === 'glass' ? 45 : structural(p) ? (p.material === 'brick' ? 950 : 1750) : 310;
+    if (energy < threshold) return;
+    lastImpact.set(id,world.tick);
+    if (!structural(p)) {
+      apply({id,point,amount:Math.min(6,1+energy/threshold)});
+    } else {
+      const [x,y,z] = point;
+      const direction = new Vector3(p.x-x,p.y-y,p.z-z).normalize();
+      const cut = chiselCut(p,{x,y,z},direction);
+      const scale = Math.min(2.5,Math.sqrt(energy/threshold));
+      const previous = cuts.get(id);
+      carvePanel(p,{...cut,radius:cut.radius*scale,depth:cut.depth!*scale},direction);
+      if (previous === cuts.get(id)) return;
+    }
+    secondary++;
   }
   function step(dt: number) {
     for (const s of supports.advance(dt)) {
@@ -184,5 +213,5 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     refresh();
     return true;
   }
-  return {strike, apply, step,restore};
+  return {strike, apply, crush, step,restore, get secondary() {return secondary;}};
 }

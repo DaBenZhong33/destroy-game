@@ -27,13 +27,14 @@ function hud() {
   use.append(createElement(Hand));
   document.body.append(toolbar, reticle, use);
   let current = -1;
-  return (tool: number, canHit: boolean, held: boolean) => {
+  return (tool: number, canHit: boolean, held: boolean, hit: boolean) => {
     if (tool !== current) {
       current = tool;
       buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(tool === i)));
     }
     reticle.classList.toggle('ready', canHit);
     reticle.classList.toggle('carrying', held);
+    reticle.classList.toggle('hit', hit);
     use.classList.toggle('ready', canHit || held);
   };
 }
@@ -73,8 +74,9 @@ function models() {
   const hammer = assembly(tools[0], box);
   const barrel = assembly(tools[0], tube);
   hammer.part(yellow, 0, 0.27, 0, 0.071, 0.79, 0.079);
-  hammer.part(rubber, 0, 0.04, 0, 0.091, 0.49, 0.099);
-  for (let i = 0; i < 8; i++) hammer.part(0x4a5153, 0, 0.03 * i, 0, 0.096, 0.012, 0.105);
+  // 竖屏挥至最高点时，握柄也要延伸到画外。
+  hammer.part(rubber, 0, -0.65, 0, 0.091, 1.87, 0.099);
+  for (let i = -5; i < 8; i++) hammer.part(0x4a5153, 0, 0.03 * i, 0, 0.096, 0.012, 0.105);
   hammer.part(rubber, 0, 0.537, 0, 0.089, 0.153, 0.096);
   hammer.part(copper, 0, 0.48, 0, 0.093, 0.028, 0.101);
   hammer.part(0x495359, 0, 0.652, 0, 0.346, 0.161, 0.158);
@@ -135,31 +137,79 @@ export function createTools(renderer: T.WebGPURenderer, canvas: HTMLCanvasElemen
   const { tools, fingers, glow } = models();
   scene.add(new T.HemisphereLight(0xecfaff, 0xd2c6b2, 1.9), key, ...tools);
   const updateHud = hud();
-  let swingAt = -Infinity, aspect = 0;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const contact = new T.Euler(-.1, -1.22, .6, 'ZXY');
+  const face = new T.Vector3(-.246, .652, 0).applyEuler(contact);
+  let aspect = 0, striking = -1, started = 0, hit = false;
+  let impact: number | undefined = -Infinity;
+  let stroke = 0, from = 0;
+  function start(tool: number) {
+    from = tool === striking ? stroke : 0;
+    striking = tool;
+    started = performance.now();
+    impact = Infinity;
+    hit = false;
+  }
+  function swing(connected: boolean) {
+    // 从首个绘制帧开始回弹，避免坍塌计算耗时吞掉命中瞬间。
+    impact = undefined;
+    hit = connected;
+  }
+  function reset() {
+    striking = -1;
+    impact = -Infinity;
+    hit = false;
+    stroke = 0;
+  }
   function draw(tool: number, active: boolean, canHit: boolean, held: boolean) {
-    updateHud(tool, canHit, held);
+    if (striking !== -1 && striking !== tool) reset();
+    const now = performance.now();
+    impact ??= now;
+    const elapsed = now - impact;
+    const confirmed = hit && elapsed < 100;
+    updateHud(tool, canHit, held, confirmed);
     if (aspect !== canvas.width / canvas.height) {
       aspect = canvas.width / canvas.height;
       camera.right = aspect;
       camera.left = -aspect;
       camera.updateProjectionMatrix();
     }
-    const now = performance.now();
-    const strike = Math.sin(Math.min(1, (now - swingAt) / 243) * Math.PI);
     const size = Math.min(1, aspect * 1.68);
     tools.forEach((group, i) => { group.visible = i === tool; });
     const group = tools[tool];
     group.scale.setScalar(size);
     const anchor = aspect < 0.86 ? 0.435 : 0.715;
-    group.position.set(aspect * anchor - strike * Math.min(size * 0.34, aspect * 0.32),
-      -1.047 + strike * 0.36 * size, 0);
-    group.rotation.set(tool === 0 ? -0.16 : -0.57, tool === 0 ? -0.59 : -0.33,
-      (tool === 0 ? 0.31 : 0.39) + strike * 0.65, 'ZXY');
-    if (tool === 1) {
-      glow.color.set(active ? 0xffd25a : 0x62deeb);
-      if (active) group.position.y += 0.017 * Math.sin(now * 0.064);
-    }
-    if (tool === 2) {
+    group.position.set(aspect * anchor, -1.047, 0);
+    group.rotation.set(-.57, -.33, .39, 'ZXY');
+    const motion = reduced.matches ? .08 : 1;
+    if (tool === 0) {
+      // 三个固定步加速挥入。击中短停后回弹；挥空则沿弧线继续下扫。
+      let follow = 0;
+      if (elapsed < 0) {
+        const t = Math.min(1, (now - started + 8) / 50);
+        stroke = T.MathUtils.lerp(from, .96, t * t);
+      } else if (hit) {
+        const t = T.MathUtils.clamp((elapsed - 20) / 176, 0, 1);
+        stroke = (1 - t) ** 2 * (1 - 2 * t);
+      } else {
+        const t = Math.min(1, elapsed / 208);
+        stroke = 1 - t * t * (3 - 2 * t);
+        follow = motion * 4 * t * (1 - t);
+      }
+      const reach = stroke * motion;
+      // 以打击面而非握柄定位，宽屏和竖屏都落在准星右下方。
+      group.position.x = T.MathUtils.lerp(group.position.x, (.068 - face.x) * size, reach);
+      group.position.y = T.MathUtils.lerp(group.position.y, (-.112 - face.y) * size, reach) - follow * size * .22;
+      group.rotation.set(T.MathUtils.lerp(-.16, contact.x, reach), T.MathUtils.lerp(-.59, contact.y, reach),
+        T.MathUtils.lerp(.31, contact.z, reach) + follow * .3, 'ZXY');
+    } else if (tool === 1) {
+      const t = T.MathUtils.clamp(elapsed / 155, 0, 1);
+      const kick = (1 - t) ** 2 * (1 - 2 * t) * motion * (hit ? 1 : .35);
+      group.position.x -= kick * size * .12;
+      group.position.y += kick * size * .108;
+      group.rotation.x -= kick * .12;
+      glow.color.set(confirmed ? 0xffd25a : active ? 0xbaffff : 0x62deeb);
+    } else {
       fingers[0].rotation.z = held ? -0.144 : active ? -0.084 : 0.189;
       fingers[1].rotation.z = -fingers[0].rotation.z;
     }
@@ -173,5 +223,5 @@ export function createTools(renderer: T.WebGPURenderer, canvas: HTMLCanvasElemen
       Object.assign(renderer, { autoClear, autoClearColor, autoClearDepth, autoClearStencil });
     }
   }
-  return { draw, swing() { swingAt = performance.now(); } };
+  return { draw, start, swing, reset };
 }

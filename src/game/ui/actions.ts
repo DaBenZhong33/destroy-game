@@ -1,4 +1,4 @@
-export function actions(canvas: HTMLCanvasElement) {
+export function actions(canvas: HTMLCanvasElement, onCancel:()=>void) {
   const dialog = document.querySelector('dialog')!;
   const use = document.querySelector<HTMLElement>('#use')!;
   const state = {tool: 0, pressed: false, active: false};
@@ -10,6 +10,7 @@ export function actions(canvas: HTMLCanvasElement) {
   function cancel() {
     stop();
     state.pressed = false;
+    onCancel();
   }
   function select(index: number) {
     cancel();
@@ -25,6 +26,7 @@ export function actions(canvas: HTMLCanvasElement) {
   window.addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.button === 0) stop(); });
   use.addEventListener('pointerdown', e => { use.setPointerCapture(e.pointerId); press(); });
   use.addEventListener('lostpointercapture', stop);
+  use.addEventListener('pointercancel', cancel);
   window.addEventListener('keydown', e => {
     if (dialog.open || e.repeat) return;
     if (e.code === 'KeyF') press();

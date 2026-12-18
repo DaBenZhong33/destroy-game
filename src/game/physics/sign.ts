@@ -120,7 +120,7 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
       x: p.x, y: p.y, z: p.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w };
   }
 
-  function step(target?: Point, moving = false, onContact?: (a: number, b: number) => void): { id: string; speed: number }[] {
+  function step(target?: Point, moving = false, onContact?: (a: number, b: number, id?:string) => void): { id: string; speed: number }[] {
     if (!moving && (!body || (!held && body.isSleeping()))) return [];
     const sign = body;
     if (held && sign) {
@@ -145,7 +145,7 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
     }
     events.drainCollisionEvents((a, b, started) => {
       if (!started) return;
-      onContact?.(a, b);
+      onContact?.(a,b,ids.get(a) ?? ids.get(b));
       if (!blade || held || (a !== blade.handle && b !== blade.handle)) return;
       const other = a === blade.handle ? b : a;
       const id = ids.get(other);

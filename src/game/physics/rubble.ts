@@ -11,6 +11,8 @@ import type {DebrisSave} from '../persistence/snapshot.ts';
 export interface Debris {
   boxes: Part[];
   center: Vector3;
+  worldCenter: Vector3;
+  radiusSq: number;
   body: R.RigidBody;
   matrix: Matrix4;
   inverse: Matrix4;
@@ -65,20 +67,26 @@ export function cleave(boxes: Part[], level: number) {
 }
 
 type Impact = (part: Part, point: [number,number,number], speed: number) => void;
+type Cell = {width: number; height: number; depth: number; matrix?: Matrix4};
+type Strike = {id: string; point: [number,number,number]; speed: number; mass: number};
+const minSpeed = 2.65;
 export function createRubble(world: WorldState, physics: R.World, impact: Impact) {
   const {debris} = world;
   const owners = new Map<number, Debris>();
   const contacts = new Map<Debris, {point: Vector3; speed: number}>();
+  const strikes = new Map<string, Strike>();
   let held: Debris | undefined;
   const stats = {impacts: 0, splits: 0, airborne: 0};
   const origin = new Vector3(), direction = new Vector3(), rotation = new Quaternion();
+  const ray = new Vector3(), delta = new Vector3();
   const parts = new Map(world.blueprint.parts.map(p => [p.id,p]));
 
   function sync(d: Debris) {
     const q = d.body.rotation();
     rotation.set(q.x,q.y,q.z,q.w).normalize();
-    d.matrix.compose(origin.copy(d.body.translation()), rotation, unit);
-    d.matrix.setPosition(origin.sub(direction.copy(d.center).applyQuaternion(rotation)));
+    d.worldCenter.copy(d.body.translation());
+    d.matrix.compose(d.worldCenter, rotation, unit);
+    d.matrix.setPosition(origin.copy(d.worldCenter).sub(direction.copy(d.center).applyQuaternion(rotation)));
     d.inverse.copy(d.matrix).invert();
   }
 
@@ -97,6 +105,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       .setTranslation(position.x,position.y,position.z).setRotation(q)
       .setLinearDamping(.32).setAngularDamping(.84).setSoftCcdPrediction(.12));
     const d: Debris = {boxes, body, level, center, matrix: new Matrix4(), inverse: new Matrix4(),
+      worldCenter: position, radiusSq: extent.lengthSq() * .25 + 1e-9,
       velocity: vector(velocity), span: Math.max(extent.x,extent.y,extent.z), quiet: 0, age: 0,
       anchor:position.clone(),facing:q.clone()};
     for (const b of boxes) {
@@ -149,19 +158,24 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
 
   function hit(from: Vector3, dir: Vector3, range: number) {
     let nearest: Debris | undefined;
+    ray.copy(dir).normalize();
     for (const d of debris) {
+      // 取有限射线到包围球心的最近点，球半径用半对角线，保留斜向角点命中。
+      delta.subVectors(d.worldCenter,from);
+      const along = Math.max(0,Math.min(range,delta.dot(ray)));
+      if (delta.addScaledVector(ray,-along).lengthSq() > d.radiusSq) continue;
       origin.copy(from).applyMatrix4(d.inverse);
-      direction.copy(dir).transformDirection(d.inverse);
+      direction.copy(ray).transformDirection(d.inverse);
       const result = cast(d.boxes,none,origin,direction,range);
       if (result) {
         nearest = d;
         range = result.distance;
       }
     }
-    if (nearest) return {piece: nearest, distance: range, point: from.clone().addScaledVector(dir,range)};
+    if (nearest) return {piece: nearest, distance: range, point: from.clone().addScaledVector(ray,range)};
   }
   function chisel({piece: d, point}: NonNullable<ReturnType<typeof hit>>, dir: Vector3, area: boolean,
-                  emit: (part: Part, cut: Cut, x: number, y: number, z: number) => void) {
+                  emit: (part: Part, cut: Cut, x: number, y: number, z: number, cell: Cell) => void) {
     const original = parts.get(d.boxes[0].id)!;
     if (!structural(original) || d.level === 4) {
       wakeAround(d);
@@ -175,10 +189,10 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     const worldCut = {...cut, x:point.x,y:point.y,z:point.z};
     const chip = new Vector3();
     let changed = false;
-    const boxes = carve(original,[cut],.1,(x,y,z) => {
+    const boxes = carve(original,[cut],.1,(x,y,z,cell) => {
       changed = true;
       chip.set(x,y,z).applyMatrix4(d.matrix);
-      emit(original,worldCut,chip.x,chip.y,chip.z);
+      emit(original,worldCut,chip.x,chip.y,chip.z,{...cell,matrix:d.matrix});
     },d.boxes);
     if (!changed) return;
 
@@ -206,27 +220,43 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     }
     return active;
   }
-  function contact(a: number, b: number) {
+  function contact(a: number, b: number, id?: string) {
     const first = owners.get(a), second = owners.get(b);
-    if (!first && !second) return;
+    const left = first && first !== held && first.age > 4 ? first : undefined;
+    const right = second && second !== held && second.age > 4 ? second : undefined;
+    if (!left && !right) return;
+    // 法向分速度至多等于相对速度，低速接触不必跨 WASM 查询接触流形。
+    const speedSq = first && second ? first.velocity.distanceToSquared(second.velocity)
+      : (left ?? right)!.velocity.lengthSq();
+    if (speedSq < minSpeed * minSpeed) return;
     const ca = physics.getCollider(a), cb = physics.getCollider(b);
     if (!ca || !cb) return;
     physics.contactPair(ca, cb, manifold => {
       if (!manifold.numSolverContacts()) return;
       const n = manifold.normal();
       const speed = Math.abs((first?.velocity.dot(n) ?? 0) - (second?.velocity.dot(n) ?? 0));
-      if (speed < 2.65) return;
-      for (const d of [first,second]) if (d && d !== held && d.age > 4 && (contacts.get(d)?.speed ?? 0) < speed) {
-        contacts.set(d,{point:vector(manifold.solverContactPoint(0)!),speed});
+      if (speed < minSpeed) return;
+      const point = vector(manifold.solverContactPoint(0)!);
+      for (const d of [left,right]) if (d && (contacts.get(d)?.speed ?? 0) < speed) {
+        contacts.set(d,{point,speed});
+      }
+      // 同一固定构件可能有多个碰撞盒，每步只上报法向动能最大的一次。
+      if (id && (!first || !second)) {
+        const mass = (left ?? right)!.body.mass();
+        const old = strikes.get(id);
+        if (!old || mass * speed ** 2 > old.mass * old.speed ** 2) {
+          strikes.set(id,{id,point:[point.x,point.y,point.z],speed,mass});
+        }
       }
     });
   }
   function after() {
     const airborne: Debris[] = [];
     for (const d of debris) {
-      sync(d);
       d.age++;
-      if (d === held || d.body.isFixed() || d.body.isSleeping()) continue;
+      if (d.body.isFixed()) continue;
+      sync(d);
+      if (d === held || d.body.isSleeping()) continue;
       const v = d.body.linvel(), w = d.body.angvel();
       // 压在大板间的细杆受离散接触挤压时，限制求解器注入的反弹能量。
       if (v.y > 2.5 || Math.hypot(v.x,v.z) > 7) {
@@ -237,13 +267,13 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
         d.body.setAngularDamping(3);
         d.body.setLinearDamping(1.5);
       }
-      const pos = d.body.translation();
+      const pos = d.worldCenter;
       if (d.anchor.distanceTo(pos) > .055 || Math.abs(d.facing.dot(rotation)) < .999) {
         d.anchor.copy(pos);
         d.facing.copy(rotation);
         d.quiet = 0;
       } else if (++d.quiet >= 42) freeze(d);
-      if (!d.level && d.span > 3 && d.age > 12 && d.body.translation().y > 2.4 &&
+      if (!d.level && d.span > 3 && d.age > 12 && pos.y > 2.4 &&
           v.y < -1.65 && Math.hypot(w.x,w.z) > .91) airborne.push(d);
     }
     for (const [d,{point,speed}] of contacts) {
@@ -253,6 +283,9 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     }
     contacts.clear();
     for (const d of airborne) if (debris.has(d) && split(d)) stats.airborne++;
+    const hits = [...strikes.values()];
+    strikes.clear();
+    return hits;
   }
 
   function save(): DebrisSave[] {
@@ -265,6 +298,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
   function reset(saved: DebrisSave[] = []) {
     for (const d of debris) remove(d);
     contacts.clear();
+    strikes.clear();
     stats.impacts = stats.splits = stats.airborne = 0;
     const zero = new Vector3();
     for (const r of saved) spawn(r.boxes.map(b => ({...parts.get(b.id)!,...b})),r.level,zero,zero,undefined,r);

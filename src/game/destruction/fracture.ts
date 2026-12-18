@@ -23,7 +23,7 @@ function edge(angle: number, phase: number) {
     + .07 * Math.sin(16 * angle + phase);
 }
 
-type Emit = (x:number,y:number,z:number) => void;
+type Emit = (x:number,y:number,z:number,cell: Pick<ApartmentPart,'width'|'height'|'depth'>) => void;
 export function carve(part: ApartmentPart, cuts: readonly Cut[], resolution = .1,
                       removed?: Emit, initial?: readonly ApartmentPart[]): ApartmentPart[] {
   if (!cuts.length) return initial ? [...initial] : [part];
@@ -44,6 +44,7 @@ function carveBox(part: ApartmentPart, n: Axis, cuts: readonly Cut[], resolution
   const thickness = part[size[n]], front = part[n] - thickness / 2;
   const layers = cuts.some(c=>c.depth) ? Math.min(30,Math.max(1,Math.round(thickness/.05))) : 1;
   const dn = thickness / layers, empty = (1 << layers) - 1;
+  const cell = {width:n==='x'?dn:du,height:n==='y'?dn:dv,depth:n==='z'?dn:n==='y'?dv:du};
   let grid: Uint32Array | undefined;
   for (const [ordinal,c] of cuts.entries()) {
     const normal = Math.max(0, Math.abs(c[n] - part[n]) - part[size[n]] / 2);
@@ -80,7 +81,7 @@ function carveBox(part: ApartmentPart, n: Axis, cuts: readonly Cut[], resolution
           const fresh = mask & ~grid[index];
           for (let k=0;k<layers;k++) if (fresh & (1 << k)) {
             const z = layers===1 ? part[n] : front+(k+.5)*dn;
-            removed(n === 'x' ? z : x, n === 'y' ? z : y, n === 'z' ? z : n === 'y' ? y : x);
+            removed(n === 'x' ? z : x, n === 'y' ? z : y, n === 'z' ? z : n === 'y' ? y : x,cell);
           }
         }
         grid[index] |= mask;

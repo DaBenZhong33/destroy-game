@@ -47,12 +47,12 @@ export async function setupGrip(scene: Scene, world: WorldState, impact: Paramet
     target.copy(origin).addScaledVector(dir, 2.6);
     const moving = rubble.before(rubble.held ? target : undefined);
     const hits = physics.step(follow ? target : undefined, moving, rubble.contact);
-    if (moving || wasMoving) rubble.after();
+    const collisions = moving || wasMoving ? rubble.after() : [];
     if (wasMoving || (moving && world.sign.detached)) {
       sync();
       world.change('building:120');
     }
-    return {hits,moving};
+    return {hits,moving,collisions};
   }
   function restore(pose = initial) {
     physics.restore(pose, world.missing);
