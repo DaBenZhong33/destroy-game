@@ -7,6 +7,7 @@ import type {SaveSnapshot} from '../persistence/snapshot.ts';
 import {cast, damage, hardness, type Mark} from './damage.ts';
 import {carve, chiselCut, type Cut} from './fracture.ts';
 import {connected, separate} from './connectivity.ts';
+import {openWindows} from '../world/windows.ts';
 import {cell, foundation, structural} from './structure.ts';
 
 const volume = (parts: Part[]) => parts.reduce((v,p) => v+p.width*p.height*p.depth,0);
@@ -15,6 +16,11 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
   const {cuts,remnants,marks,missing,supports} = world;
   const {rubble} = grip;
   const {effects} = view;
+  const frames = new Map<Part, Part[]>();
+  for (const p of parts) {
+    const boxes = openWindows(p);
+    if (boxes[0] !== p) frames.set(p,boxes);
+  }
   const lastImpact = new Map<string,number>();
   let secondary = 0;
   let dirty = false;
@@ -33,6 +39,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     rubble.reset();
     world.reset();
     effects.reset();
+    for (const [part,boxes] of frames) remnants.set(part.id,boxes);
     if (save) {
       damage(parts,marks,missing,save.damage);
       for (const {id,...cut} of save.cuts) {
@@ -41,7 +48,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       }
       for (const [id,list] of cuts) {
         const part = view.parts.get(id)!;
-        const carved = carve(part,list);
+        const carved = carve(part,list).flatMap(openWindows);
         const boxes = list.some(c=>c.released) ? separate(part,carved).fixed : carved;
         if (!boxes.length) missing.add(id);
         remnants.set(id,boxes);
@@ -53,7 +60,6 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       supports.stress.splice(0,24,...save.stress);
     }
     grip.restore(save?.sign);
-    for (const [id,boxes] of remnants) if (!missing.has(id)) grip.replace(id,boxes);
     if (save) rubble.reset(save.rubble);
     refresh();
   }
@@ -62,11 +68,11 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     const before = remnants.get(p.id) ?? [p];
     // 旧切口重放会再次包含已脱落的岛。只对上一帧仍在墙上的材料发射、生成刚体。
     const released = list.some(c=>c.released);
-    const present = (x:number,y:number,z:number) => !released || before.some(b=>
+    const present = (x:number,y:number,z:number) => (!released && !p.id.startsWith('shell/')) || before.some(b=>
       2*Math.abs(x-b.x) <= b.width+1e-7 && 2*Math.abs(y-b.y) <= b.height+1e-7 && 2*Math.abs(z-b.z) <= b.depth+1e-7);
     const carved = carve(p,[...list,cut],.1,(x,y,z,cell)=>{
       if (present(x,y,z)) effects.blocks.emit(p,cut,dir,x,y,z,{...cell,eye});
-    });
+    }).flatMap(openWindows);
     const {fixed:boxes,loose} = foundation(p) ? {fixed:carved,loose:[]} : separate(p,carved);
     const loss = volume(before) - volume(boxes);
     if (loss < .00001) return;
@@ -84,7 +90,12 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     marks.delete(p.id);
     if (!boxes.length) remove(p);
     else grip.replace(p.id,boxes);
-    if (!foundation(p) && p.kind!=='step') supports.weaken(cell(p),loss/Math.min(p.width,p.height,p.depth)*.147);
+    if (!foundation(p) && p.kind!=='step') {
+      // 开窗后的窄墙垛按原本的净截面承载，不把窗洞本身计入玩家损伤。
+      const frame = frames.get(p);
+      const factor = frame ? Math.min(1.8,p.width*p.height*p.depth/volume(frame)) : 1;
+      supports.weaken(cell(p),loss/Math.min(p.width,p.height,p.depth)*.147*factor);
+    }
     if (p.kind==='step') {
       for (const rail of parts) {
         if (rail.kind!=='rail' || missing.has(rail.id) || !rail.id.startsWith(p.id+'/')) continue;
@@ -108,8 +119,15 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       damage(parts,marks,missing,[event]);
       if (missing.has(p.id)) {
         remove(p);
+        // 侧招下方的薄布搭在玻璃棚面上。失去托板时只撕掉重叠的布幅。
+        if (p.id==='shell/canopy') for (const strip of parts) {
+          if (strip.material!=='fabric' || !strip.id.startsWith('decor/') || missing.has(strip.id)) continue;
+          if (Math.abs(strip.x-p.x)*2 >= strip.width+p.width || Math.abs(strip.z-p.z)*2 >= strip.depth+p.depth) continue;
+          apply({id:strip.id,amount:hardness.fabric,point:[strip.x,strip.y,strip.z]});
+        }
         effects.burst(p,event.point);
-      }
+      } else if (p.material==='glass') effects.tapGlass();
+      else effects.burst(p,event.point,dir);
     }
     dirty = true;
   }
@@ -143,7 +161,13 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
         if (b.kind === 'floor' && p.kind !== 'floor' && dy > .32) continue;
         carvePanel(b,cut,dir,from);
       } else if (dist < 1.08) {
-        apply({id:b.id,amount:Math.max(1,4.5-2.4*dist),point:[x,y,z]});
+        const trim = b.id.startsWith('decor/') || b.id.startsWith('shell/window/');
+        const amount = trim && dist<.78 ? hardness[b.material] : Math.max(1,4.5-2.4*dist);
+        apply({id:b.id,amount,point:[
+          b.x+Math.max(-b.width/2,Math.min(b.width/2,x-b.x)),
+          b.y+Math.max(-b.height/2,Math.min(b.height/2,y-b.y)),
+          b.z+Math.max(-b.depth/2,Math.min(b.depth/2,z-b.z)),
+        ]});
       }
     }
     // 多块墙在角部相交，单次脉冲仍保留至少一条承重连接。
@@ -191,7 +215,9 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
           effects.burst(p,[p.x,p.y,p.z]);
           continue;
         }
-        const key = structural(p) ? p.id : p.id.startsWith('120/stair/') ?
+        const key = p.id.startsWith('decor/') ? 'trim/'+Math.floor(p.x/1.8)+'/'+Math.floor(p.y/1.6)+'/'+Math.floor(p.z/1.8) :
+          p.id.startsWith('shell/window/') ? p.id.slice(0,p.id.lastIndexOf('/')) :
+          structural(p) ? p.id : p.id.startsWith('120/stair/') ?
           'stairs'+Math.floor(p.z/1.45) : p.id.split('/').slice(0,3).join('/');
         if (!groups.has(key)) groups.set(key,[]);
         groups.get(key)!.push(...remnants.get(p.id) ?? [p]);

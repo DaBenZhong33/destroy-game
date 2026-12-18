@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+import {chromium} from 'playwright';
+import {PNG} from 'pngjs';
+import {prepare,record} from './capture.mjs';
+
+const backend = process.argv.includes('--webgl') ? 'webgl2':'webgpu';
+const film = process.argv.includes('--record');
+const pane = 'shell/window/east/1/';
+const url = pathToFileURL('纽约街角-预览.html');
+url.hash = backend==='webgpu' ? 'check' : 'check&webgl';
+const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || 'chrome'});
+function pixels(a,b) {
+  let count=0;
+  for(let y=a.height/2-125;y<a.height/2+125;y++) for(let x=a.width/2-120;x<a.width/2+120;x++) {
+    const i = (a.width*y+x)*4;
+    if (Math.abs(a.data[i]-b.data[i])+Math.abs(a.data[i+1]-b.data[i+1])+Math.abs(a.data[i+2]-b.data[i+2])>45) count++;
+  }
+  return count;
+}
+
+async function check(width,height) {
+  const touch=width<height;
+  const page=await browser.newPage({offline:true,viewport:{width,height},hasTouch:touch});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{if(m.type()==='error') errors.push(m.text());});
+  const path='checks/windows/'+backend+'-'+width;
+  const canvas=page.locator('canvas[data-ready=true]');
+  const ticks=async n=>page.waitForFunction(t=>preview.tick>=t,await page.evaluate(()=>preview.tick)+n);
+  const shot=async stage=>PNG.sync.read(await canvas.screenshot({path:path+'-'+stage+'.png'}));
+  const hammer=async()=>{if(touch) await page.locator('#use').tap();else await page.keyboard.press('f');await ticks(20);};
+  const state=()=>page.evaluate(prefix=>Object.fromEntries(preview.blueprint.parts
+    .filter(p=>p.id.startsWith(prefix)).map(p=>[p.id.slice(prefix.length),preview.missing.has(p.id)?-1:
+      preview.marks.get(p.id)?.amount ?? 0])),pane);
+  const ready=async()=>{
+    await canvas.waitFor({timeout:60000});
+    assert.equal(await canvas.getAttribute('data-backend'),backend);
+    await ticks(25);
+  };
+  if(film && !touch) await prepare(page);
+  await page.goto(url.href);
+  await ready();
+  await page.evaluate(()=>Object.assign(preview.player,{x:-5.75,y:.15,z:16.6,
+    yaw:Math.PI/2,pitch:Math.atan2(-.31,2),grounded:true,vy:0}));
+  await ticks(35);
+  const before=await shot('intact');
+  assert.ok(new Set(before.data).size>100);
+  const intact=await state();
+  assert.equal(Object.keys(intact).length,8);
+  await hammer();
+  assert.deepEqual(await state(),{...intact,lower:1});
+  await page.waitForFunction(()=>document.querySelector('#save-message').textContent==='进度已自动保存');
+  await page.reload();
+  await ready();
+  assert.deepEqual(await state(),{...intact,lower:1});
+  const crack=await shot('crack');
+  assert.ok(pixels(before,crack)>400,'重开后没有可见裂纹');
+  await hammer();
+  assert.deepEqual(await state(),{...intact,lower:-1});
+  await ticks(65);
+  const open=await shot('open');
+  assert.ok(pixels(crack,open)>1800,'玻璃破碎不可见');
+  await page.evaluate(()=>{preview.player.pitch=Math.atan2(.19,2);});
+  await ticks(5);
+  for(let i=0;i<6;i++) await hammer();
+  assert.deepEqual(await state(),{...intact,lower:-1,middle:-1});
+  await page.evaluate(()=>{preview.player.pitch=Math.atan2(.69,2);});
+  await ticks(5);
+  await hammer();
+  await hammer();
+  assert.deepEqual(await state(),{...intact,lower:-1,middle:-1,upper:-1});
+  await page.waitForFunction(()=>document.querySelector('#save-message').textContent==='进度已自动保存');
+  await ticks(50);
+  await page.reload();
+  await ready();
+  assert.deepEqual(await state(),{...intact,lower:-1,middle:-1,upper:-1});
+  assert.ok(await page.evaluate(()=>!preview.surfaces.some(b=>Math.abs(b.x+7.75)<.2 &&
+    Math.abs(b.z-16.6)<b.depth/2 && Math.abs(b.y-1.98)<b.height/2)),'洞口有隐形挡板');
+  await page.evaluate(()=>preview.rebuild());
+  await ready();
+  assert.deepEqual(await state(),intact);
+  if (!touch) {
+    // 从街道独立击碎梯档和一幅雨棚，不连带隐藏同组邻件。
+    const [rung,cloth] = await page.evaluate(()=>{
+      const trim=preview.blueprint.parts.filter(p=>p.id.startsWith('decor/'));
+      return [trim.find(p=>Math.abs(p.height-.036)<.001 && Math.abs(p.depth-.52)<.001),
+        trim.find(p=>p.material==='fabric' && p.x < -10 && p.x > -11 && p.z<7.7)];
+    });
+    for(const part of [rung,cloth]){
+      assert.ok(part);
+      await page.evaluate(p=>{
+        const east = p.material==='metal';
+        Object.assign(preview.player,{x:p.x+(east?1.5:0),z:p.z-(east?0:1.8),y:.15,
+          yaw:east?Math.PI/2:Math.PI,pitch:Math.atan2(p.y-1.79,east?1.5:1.8),grounded:true,vy:0});
+      },part);
+      await ticks(20);
+      const old = await shot(part.material+'-before');
+      for(let i=0;i<(part===rung?6:1);i++) await hammer();
+      await ticks(30);
+      const gone=await page.evaluate(()=>[...preview.missing]);
+      assert.deepEqual(gone,[part.id]);
+      const delta=pixels(old,await shot(part.material+'-after'));
+      assert.ok(delta>100);
+      console.log(part.id,part.material,'击破，变化像素',delta);
+      await page.evaluate(()=>preview.rebuild());
+      await ready();
+    }
+  }
+  async function demo() {
+    await page.evaluate(()=>Object.assign(preview.player,{x:-5.75,y:.15,z:16.6,
+      yaw:Math.PI/2,pitch:Math.atan2(-.31,2),grounded:true,vy:0}));
+    await ticks(42);
+    await hammer(); await ticks(38);
+    await hammer(); await ticks(42);
+    await page.evaluate(()=>{preview.player.pitch=Math.atan2(.69,2);});
+    await ticks(22);await hammer();await ticks(20);await hammer();await ticks(45);
+  }
+  if (film && !touch) {
+    const result=await record(page,path+'.mp4',demo);
+    assert.ok(result.captured>60 && result.audio);
+    console.log(result);
+  }
+  assert.deepEqual(errors,[]);
+  console.log(backend,width,'玻璃、横框、重开重建通过，裂纹/碎裂变化像素',pixels(before,crack),pixels(crack,open));
+  await page.close();
+}
+try {await check(1280,720);await check(390,844);} finally {await browser.close();}

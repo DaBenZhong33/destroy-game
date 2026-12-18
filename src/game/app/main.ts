@@ -14,6 +14,7 @@ import { buildTrees } from '../assets/trees';
 import { daylight } from '../rendering/daylight';
 import { buildApartment } from '../world/apartment';
 import { buildShell } from '../world/shell';
+import { installWindows } from '../world/windows';
 import { buildRooms } from '../rendering/rooms';
 import { buildEnvelope } from '../rendering/shell';
 import { locomotion } from '../gameplay/locomotion';
@@ -42,11 +43,12 @@ async function start() {
   const facade = buildFacades(scene, city.buildings);
   const objects = [...buildStreets(scene, city), ...buildParked(scene), ...buildTrees(scene)];
   const rooms = buildApartment(), shell = buildShell();
-  const world = new WorldState(blueprint(city, objects, [...partition([...rooms, ...shell]),
+  const exterior = installWindows(partition(shell));
+  const world = new WorldState(blueprint(city, objects, [...partition(rooms),...exterior,...facade.fixtures,
     {id:'120/tower',kind:'fixture',material:'metal',x:-11.05,y:10.33,z:11.2,
       width:2.76,height:5.16,depth:2.76,color:0x956646}]));
   buildRooms(scene, rooms);
-  buildEnvelope(scene, shell);
+  buildEnvelope(scene, exterior);
   const { parts } = world.blueprint;
   const walk = locomotion(city, objects, parts, world.missing);
   const view = projection(scene, world, facade);
@@ -79,6 +81,7 @@ async function start() {
     view.sync();
     sun.shadow.needsUpdate = true;
   }
+  apply(null);
   const saves = await installSaves({
     stable,
     validPart: id => view.parts.has(id),

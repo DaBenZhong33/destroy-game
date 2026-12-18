@@ -35,6 +35,7 @@
 - `npm.cmd run test:preview`：构建、单测和 Chrome 离线桌面与竖屏双后端回归。要求硬件 WebGPU，截图在 `checks/preview-*/`。地址加 `#webgl` 可强制兼容后端。
 - `node scripts/check-depth.mjs`：构建预览后检查两种后端的桌面和竖屏首次凿入、重开续凿、贯穿命中，截图在 `checks/depth/`。普通锤击逐层挖深，共振仍可直接贯穿。
 - `node scripts/check-strokes.mjs`：鼠标和触屏连击、停手、取消与空挥；`--webgl` 切换后端，`--record` 在 `checks/strokes/` 录制桌面操作。另用 `node scripts/bench-voxels.mjs` 与本地 Git 的 `edc5d2d` 对照散块 CPU 耗时。
+- `node scripts/check-windows.mjs`：在 120 号东墙验证玻璃首击留痕、二击破碎、上下窗格与横框独立、重开和重建，再单独打掉消防梯横档和雨棚布幅。可加 `--webgl` 或 `--record`，输出在 `checks/windows/`。
 
 ## 原型离线试玩
 

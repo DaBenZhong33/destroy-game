@@ -8,9 +8,10 @@ export function glassShards(scene: T.Scene) {
     -1/3, -1/3, 0, 2/3, -1/3, 0, -1/3, 2/3, 0,
   ], 3));
   geometry.computeVertexNormals();
-  const pool = Array.from({length: 320}, () => ({
+  const pool = Array.from({length: 480}, () => ({
     pos: new T.Vector3(), velocity: new T.Vector3(), spin: new T.Vector3(),
     basis: new T.Matrix4(), color: new T.Color(), age: 0, life: 0, rotation: new T.Vector3(),
+    landed: -1, upper: false,
   }));
   const material = new T.MeshLambertMaterial({
     transparent: true, opacity: .74, side: T.DoubleSide, depthWrite: false, forceSinglePass: true,
@@ -20,86 +21,135 @@ export function glassShards(scene: T.Scene) {
   mesh.name = '独立玻璃裂片';
   // 先声明实例颜色，空池首帧也编译带颜色属性的管线。
   mesh.setColorAt(0, pool[0].color);
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   mesh.instanceColor!.setUsage(T.DynamicDrawUsage);
   mesh.count = 0;
   scene.add(mesh);
   const transform = new T.Object3D();
   const edge1 = new T.Vector3(), edge2 = new T.Vector3(), normal = new T.Vector3();
-  let cursor = 0;
+  const up = new T.Vector3(0,1,0), flat = new T.Quaternion();
+  const glint = new T.Color(0xd7fcff), tint = new T.Color();
+  const light = new T.Vector3(.36,.86,.36).normalize();
+  let cursor = 0, count = 0;
 
   function split(part: ApartmentPart, point: [number, number, number]) {
     const size = [part.width, part.height, part.depth];
     const axis = size.indexOf(Math.min(...size)), u = (axis + 1) % 3, v = (axis + 2) % 3;
     const center = new T.Vector3(part.x, part.y, part.z);
-    const hit = new T.Vector3(...point);
+    const hit = center.clone();
+    for (const i of [u,v]) {
+      const d = point[i] - center.getComponent(i);
+      hit.setComponent(i, center.getComponent(i) + T.MathUtils.clamp(d, -size[i]/2, size[i]/2));
+    }
     const side = point[axis] < center.getComponent(axis) ? -1 : 1;
-    const cols = Math.min(8, Math.ceil(size[u] / .32)), rows = Math.min(8, Math.ceil(size[v] / .32));
-    const offset = (i: number, n: number) => (i + (i && i !== n ? (Math.random() - .5) * .65 : 0)) / n - .5;
-    const grid: T.Vector3[] = [];
 
     function triangle(a: T.Vector3, b: T.Vector3, c: T.Vector3) {
-      const piece = pool[cursor++ % pool.length];
       edge1.subVectors(b, a);
       edge2.subVectors(c, a);
-      piece.basis.makeBasis(edge1, edge2, normal.crossVectors(edge1, edge2).normalize());
+      const area = normal.crossVectors(edge1, edge2).length() / 2;
+      if (area < 1e-9) return;
+      const piece = pool[count < pool.length ? count++ : cursor++ % pool.length];
+      piece.basis.makeBasis(edge1, edge2, normal.normalize());
       piece.pos.copy(a).add(b).add(c).multiplyScalar(1/3);
-      const kick = 1 / (1 + piece.pos.distanceTo(hit));
-      piece.velocity.subVectors(piece.pos, hit).multiplyScalar(kick * 2);
-      piece.velocity.setComponent(axis, side * (Math.random() * 4 - 1.3) * kick);
-      piece.velocity.y += Math.random() * 1.3 - .35;
-      piece.spin.randomDirection().multiplyScalar(4 + Math.random() * 13);
+      const fine = 1 / (1 + area * 80);
+      const kick = (.4 + fine * 1.7) / (1 + piece.pos.distanceTo(hit));
+      piece.velocity.subVectors(piece.pos, hit).normalize().multiplyScalar((.55 + Math.random()) * kick);
+      piece.velocity.setComponent(axis, side * (Math.random() * 1.9 - 1.3) * kick);
+      piece.velocity.y += Math.random() * kick - .25;
+      piece.spin.randomDirection().multiplyScalar(3 + (5 + Math.random() * 10) * fine);
       piece.rotation.setScalar(0);
-      piece.color.setHex(Math.random() < .15 ? 0xecffff : 0x99d7e6).multiplyScalar(.48 + Math.random());
+      piece.color.setHex(part.color).lerp(glint, fine * .65).multiplyScalar(.54 + Math.random() * .55);
       piece.age = 0;
-      piece.life = 1.2 + Math.random() * .9;
+      piece.upper = piece.pos.y >= 3.95;
+      piece.landed = -1;
+      piece.life = 3 + Math.random() * 2;
     }
-    for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
-      const d = center.clone()
-        .setComponent(u, center.getComponent(u) + size[u] * offset(i, cols))
-        .setComponent(v, center.getComponent(v) + size[v] * offset(j, rows));
-      const k = grid.push(d) - 1;
-      if (!i || !j) continue;
-      const a = grid[k - cols - 2], b = grid[k - cols - 1], c = grid[k - 1];
-      if (Math.random() > .5) {
-        triangle(a, b, d);
-        triangle(a, d, c);
-      } else {
-        triangle(a, b, c);
-        triangle(c, b, d);
+    // 沿窗框依次保留四角并插入错位端点。相邻辐射线共用折点，细片集中在击中处。
+    const rays: T.Vector3[][] = [];
+    for (let edge = 0; edge < 4; edge++) {
+      const along = edge % 2 ? v : u, across = edge % 2 ? u : v;
+      const steps = Math.min(6, Math.max(2, Math.ceil(size[along] / .4)));
+      for (let i = 0; i < steps; i++) {
+        const fraction = (i + (i ? (Math.random() - .5) * .72 : 0)) / steps;
+        const end = center.clone()
+          .setComponent(along, center.getComponent(along) + (edge < 2 ? 1 : -1) * (fraction - .5) * size[along])
+          .setComponent(across, center.getComponent(across) + (edge === 0 || edge === 3 ? -.5 : .5) * size[across]);
+        rays.push([hit.clone().lerp(end, .08 + Math.random() * .14),
+          hit.clone().lerp(end, .39 + Math.random() * .31), end]);
+      }
+    }
+    for (let i = 0; i < rays.length; i++) {
+      const a = rays[i], b = rays[(i+1) % rays.length];
+      triangle(hit, a[0], b[0]);
+      for (let j = 0; j < 2; j++) {
+        if (a[j].distanceToSquared(b[j+1]) < b[j].distanceToSquared(a[j+1])) {
+          triangle(a[j], a[j+1], b[j+1]);
+          triangle(a[j], b[j+1], b[j]);
+        } else {
+          triangle(a[j], a[j+1], b[j]);
+          triangle(a[j+1], b[j+1], b[j]);
+        }
       }
     }
   }
 
   function tick(dt: number) {
-    let n = 0;
-    for (const p of pool) {
-      if (p.age >= p.life) continue;
+    if (!count) return;
+    let changed = false;
+    for (let i = 0; i < count; i++) {
+      const p = pool[i];
       p.age += dt;
-      p.velocity.y -= 9.81 * dt;
-      p.pos.addScaledVector(p.velocity, dt);
-      if (p.pos.y < .18 && p.velocity.y < 0) {
-        p.pos.y = .18;
-        p.velocity.multiplyScalar(.34);
-        p.velocity.y *= -1;
-        p.spin.multiplyScalar(.6);
+      if (p.age >= p.life) {
+        pool[i] = pool[--count];
+        pool[count] = p;
+        if (i < count) {
+          mesh.getMatrixAt(count,transform.matrix);
+          mesh.getColorAt(count,tint);
+          mesh.setMatrixAt(i,transform.matrix);
+          mesh.setColorAt(i,tint);
+          changed = true;
+        }
+        i--;
+        continue;
       }
-      p.rotation.addScaledVector(p.spin, dt);
-      transform.rotation.set(p.rotation.x, p.rotation.y, p.rotation.z);
+      if (p.landed >= 0 && p.age - p.landed - dt > .12 && p.life - p.age > .5) continue;
+      if (p.landed < 0) {
+        p.velocity.y -= 9.81 * dt;
+        p.pos.addScaledVector(p.velocity, dt);
+        p.rotation.addScaledVector(p.spin, dt);
+        // 二层向窗外飞的碎片继续落向街道，不停在楼板延长线上。
+        const {x,y,z} = p.pos;
+        const inside = x >= -22.65 && x <= -7.65 && z >= 7.7 && z <= 19.7;
+        if (y < 3.95 && !inside) p.upper = false;
+        const floor = p.upper && inside ? 3.95 : .15;
+        if (y <= floor + .004 && p.velocity.y < 0) {
+          p.pos.y = floor + .004 + Math.random() * .003;
+          p.landed = p.age;
+        }
+      }
+      if (p.landed >= 0) {
+        normal.setFromMatrixColumn(p.basis,2);
+        flat.setFromUnitVectors(normal,up);
+        transform.quaternion.setFromAxisAngle(up,p.rotation.y).multiply(flat);
+      } else transform.rotation.set(p.rotation.x,p.rotation.y,p.rotation.z);
       transform.position.copy(p.pos);
-      transform.scale.setScalar(T.MathUtils.clamp((p.life - p.age) * 3, .001, 1));
+      transform.scale.setScalar(Math.min(1,(p.life - p.age) * 2));
       transform.updateMatrix();
-      mesh.setMatrixAt(n, transform.matrix.multiply(p.basis));
-      mesh.setColorAt(n++, p.color);
+      mesh.setMatrixAt(i, transform.matrix.multiply(p.basis));
+      normal.setFromMatrixColumn(transform.matrix,2);
+      const flash = p.landed < 0 ? Math.pow(Math.abs(normal.dot(light)),24)
+        : Math.max(0,1 - (p.age - p.landed) / .12);
+      mesh.setColorAt(i, tint.copy(p.color).lerp(glint,flash).multiplyScalar(1 + flash));
+      changed = true;
     }
-    mesh.count = n;
-    if (n) {
+    mesh.count = count;
+    if (changed) {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor!.needsUpdate = true;
     }
   }
   function reset() {
-    for (const piece of pool) piece.life = 0;
-    mesh.count = cursor = 0;
+    mesh.count = cursor = count = 0;
   }
   return { split, tick, reset };
 }

@@ -1,7 +1,8 @@
 import * as T from 'three/webgpu';
 import { brickTexture, frontageTexture, tileBounds } from './facadeTextures';
+import type { ApartmentPart } from '../world/apartment';
 
-type Point = { x: number; y: number; z: number };
+type Point = { x: number; y: number; z: number; fixture?: string };
 type Mount = { point: Point; previous: T.Matrix4; write: ((offset: T.Matrix4) => void)[] };
 const identity = new T.Matrix4(), hidden = new T.Matrix4().makeScale(0, 0, 0);
 
@@ -9,6 +10,33 @@ const identity = new T.Matrix4(), hidden = new T.Matrix4().makeScale(0, 0, 0);
 export class Attachments {
   private mounts: Mount[] = [];
   private active?: Mount;
+  readonly fixtures: ApartmentPart[] = [];
+
+  // 店招面板与底板、每一幅雨棚与包边分别共用挂点和命中件。
+  fixture(x:number,y:number,z:number,w:number,h:number,d:number,color:T.ColorRepresentation,
+          yaw:number,roll:number,pitch:number) {
+    const mount = this.at(x,y,z);
+    const horizontal = Math.abs(Math.cos(yaw))>.5;
+    const span = Math.abs(w*Math.cos(roll))+Math.abs(h*Math.sin(roll));
+    const depth = Math.abs(d*Math.cos(pitch))+Math.abs(h*Math.sin(pitch));
+    const height = Math.abs(h*Math.cos(pitch)*Math.cos(roll))+Math.abs(d*Math.sin(pitch))+Math.abs(w*Math.sin(roll));
+    const box = {x,y,z,width:horizontal?span:depth,height,depth:horizontal?depth:span};
+    if (mount.point.fixture) {
+      const panel = this.fixtures[this.fixtures.length-1];
+      for (const [a,s] of [['x','width'],['y','height'],['z','depth']] as const) {
+        const lo = Math.min(panel[a]-panel[s]/2,box[a]-box[s]/2);
+        const hi = Math.max(panel[a]+panel[s]/2,box[a]+box[s]/2);
+        panel[a]=(lo+hi)/2;
+        panel[s]=hi-lo;
+      }
+    } else {
+      const id = 'decor/'+this.fixtures.length;
+      mount.point.fixture = id;
+      this.fixtures.push({...box,id,kind:'fixture',color:new T.Color(color).getHex(),
+        material:pitch ? 'fabric' : color==='#c9bba4' ? 'concrete' : height>.6 && span>1 ? 'wood' : 'metal'});
+    }
+    return mount;
+  }
 
   at(x: number, y: number, z: number): Mount {
     if (this.active) return this.active;
@@ -111,7 +139,7 @@ class Details {
   private colors: T.Color[] = [];
   private helper = new T.Object3D();
   private mounts: Mount[] = [];
-  constructor(private motion?: Attachments) {}
+  constructor(private motion?: Attachments, private interactive=false) {}
 
   add(x: number, y: number, z: number, w: number, h: number, d: number,
       color: T.ColorRepresentation, yaw = 0, roll = 0, pitch = 0) {
@@ -121,7 +149,8 @@ class Details {
     this.helper.updateMatrix();
     this.matrices.push(this.helper.matrix.clone());
     this.colors.push(new T.Color(color));
-    if (this.motion) this.mounts.push(this.motion.at(x, y, z));
+    if (this.motion) this.mounts.push(this.interactive
+      ? this.motion.fixture(x,y,z,w,h,d,color,yaw,roll,pitch) : this.motion.at(x,y,z));
   }
 
   finish(scene: T.Scene, geometry: T.BufferGeometry, name: string) {
@@ -152,7 +181,7 @@ export class Blocks {
 
   constructor(readonly motion?: Attachments) {
     this.glass = new Surfaces(motion);
-    this.trim = new Details(motion);
+    this.trim = new Details(motion,true);
     this.tanks = new Details(motion);
     this.caps = new Details(motion);
   }

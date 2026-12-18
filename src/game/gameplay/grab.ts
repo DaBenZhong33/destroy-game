@@ -55,7 +55,7 @@ export async function setupGrip(scene: Scene, world: WorldState, impact: Paramet
     return {hits,moving,collisions};
   }
   function restore(pose = initial) {
-    physics.restore(pose, world.missing);
+    physics.restore(pose, world.missing, world.remnants);
     sync();
   }
   function remove(id: string) {

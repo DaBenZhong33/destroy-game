@@ -83,7 +83,7 @@ async function check(page, touch) {
   assert.ok(changed > 300, '准星附近没有可见的破坏');
 
   // 松手后转向完整砖面；若连击未停止，此处会产生新凹坑。
-  await page.evaluate(() => { preview.player.yaw = 1.88; });
+  await page.evaluate(() => { preview.player.yaw = 2.1; });
   await ticks(page, 35);
   assert.equal(await count(), 2, '松手后仍在敲击');
   await press();

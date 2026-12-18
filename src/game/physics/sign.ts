@@ -84,8 +84,13 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
   world.numSolverIterations = 10;
   street(world, objects);
   const colliders = new Map<string, R.Collider[]>();
+  const installed = new Map<string, readonly ApartmentPart[]>();
   const ids = new Map<number, string>();
   function replace(id: string, boxes: readonly ApartmentPart[]) {
+    // 重开一次不必重建上千个未受损的门窗、家具和装饰碰撞体。
+    const prior = installed.get(id);
+    if (prior && boxes.length === prior.length && boxes.every((p,i)=>p===prior[i])) return;
+    installed.set(id,boxes);
     for (const collider of colliders.get(id) ?? []) {
       ids.delete(collider.handle);
       world.removeCollider(collider, true);
@@ -182,10 +187,10 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
       replace(id, []);
       body?.wakeUp();
     },
-    restore(pose: SignPose, missing: ReadonlySet<string>) {
+    restore(pose: SignPose, missing: ReadonlySet<string>, remnants?:ReadonlyMap<string,readonly ApartmentPart[]>) {
       anchor = undefined;
       if (body) world.removeRigidBody(body);
-      for (const p of parts) replace(p.id, missing.has(p.id) ? [] : [p]);
+      for (const p of parts) replace(p.id, missing.has(p.id) ? [] : remnants?.get(p.id) ?? [p]);
       held = false;
       body = pose.detached ? spawn(pose) : undefined;
       body?.sleep();

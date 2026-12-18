@@ -5,6 +5,7 @@ import type { WorldState } from '../world/state';
 import type { ApartmentPart as Part } from '../world/apartment';
 import { createImpacts } from '../effects/impacts';
 import { masonry } from './masonry';
+import { glassDamage } from './cracks';
 import type {buildFacades} from '../city/facades';
 
 function distance(point: Point, p: Part) {
@@ -15,6 +16,7 @@ function distance(point: Point, p: Part) {
 export function projection(scene: T.Scene, world: WorldState, facade: ReturnType<typeof buildFacades>) {
   const parts = new Map(world.blueprint.parts.map(p => [p.id, p]));
   const walls = masonry(scene, world.blueprint.parts);
+  const syncGlass = glassDamage(scene,world.blueprint.parts);
   const hidden = new T.Matrix4().makeScale(0, 0, 0);
   const temp = new T.Matrix4();
   const attachments: (()=>void)[] = [];
@@ -46,7 +48,8 @@ export function projection(scene: T.Scene, world: WorldState, facade: ReturnType
     if (boxes && distance(point,find(point,boxes)) > distance(point,part) + .025) return null;
     return undefined;
   }
-  function owner(point: Point) {
+  function owner(point: Point & {fixture?:string}) {
+    if (point.fixture) return pose(point,parts.get(point.fixture)!);
     let p = owners.get(point);
     if (!p) {
       p = point.y >= 7.7 && point.z > 10 && point.x < -10 && point.x > -12
@@ -63,9 +66,13 @@ export function projection(scene: T.Scene, world: WorldState, facade: ReturnType
         mesh.getMatrixAt(index, matrix);
         const point = new T.Vector3().setFromMatrixPosition(matrix);
         const p = parts.get(id) ?? find(point,world.blueprint.parts.filter(b => baseId(b.id) === id));
+        const previous = matrix.clone();
         attachments.push(() => {
           const m = pose(point,p);
-          mesh.setMatrixAt(index, m === null ? hidden : m ? temp.multiplyMatrices(m,matrix) : matrix);
+          const next = m === null ? hidden : m ? temp.multiplyMatrices(m,matrix) : matrix;
+          if (previous.equals(next)) return;
+          previous.copy(next);
+          mesh.setMatrixAt(index,next);
           mesh.instanceMatrix.needsUpdate = true;
         });
       });
@@ -86,6 +93,7 @@ export function projection(scene: T.Scene, world: WorldState, facade: ReturnType
       moving.get(box.id)!.push({box,matrix:d.matrix});
     }
     walls.sync(world.surfaces, world.debris);
+    syncGlass(world.marks,world.missing);
     for (const update of attachments) update();
     facade.sync(owner);
     world.meshMs = performance.now() - start;

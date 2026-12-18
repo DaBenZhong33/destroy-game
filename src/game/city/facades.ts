@@ -166,9 +166,6 @@ function decorate(f: Front, top: number, seed: number, main: boolean, primary: b
       shop(f, f.cornerLeft ? 0 : w - span, span, 0, true, true);
       const u = f.cornerLeft ? span : 0;
       f.strip(u + (w - span) / 2, 0.364, 0.01, w - span, 0.44, 0.19, stone);
-      for (let i = 1; i < 4; i++) {
-        f.panel(u + (w - span) * i / 4, 1.98, 0.027, 1.21, 1.83, i);
-      }
     } else if (w >= 3.5) {
       const count = Math.ceil(w / 11);
       for (let j = 0; j < count; j++) {
@@ -181,10 +178,10 @@ function decorate(f: Front, top: number, seed: number, main: boolean, primary: b
   const floors = Math.max(1, Math.round((top - 3.78) / 3.26));
   const rise = (top - 3.78) / floors;
   for (let floor = f.street ? 0 : -1; floor < floors; floor++) {
-    windows(f, floor, 3.78 + floor * rise, rise, seed, near);
+    if (!main) windows(f, floor, 3.78 + floor * rise, rise, seed, near);
   }
   if (near && w > 5 && (main ? !primary : seed % 3 !== 0)) {
-    f.mount(w / 2, 4.05, () => escape(f, floors, rise));
+    escape(f, floors, rise);
   }
   if (near && w > 5) {
     const u = w - 0.13;

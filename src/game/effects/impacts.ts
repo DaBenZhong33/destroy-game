@@ -224,5 +224,5 @@ export function createImpacts(scene: T.Scene) {
     if (reducedMotion.matches || vibration < .00005) return 0;
     return vibration * (.7 * Math.sin(phase * 95) + .3 * Math.sin(phase * 57));
   }
-  return { blocks, burst, impact, shake, tick, reset };
+  return { blocks, burst, impact, shake, tick, reset, tapGlass:()=>sound.play('glass',.3,false) };
 }

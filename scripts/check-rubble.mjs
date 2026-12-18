@@ -73,11 +73,11 @@ async function play(page) {
     const b = d.boxes.reduce((a,b) => a.width*a.height*a.depth > b.width*b.height*b.depth ? a : b);
     const {x,y,z} = d.center.clone().set(b.x,b.y,b.z).applyMatrix4(d.matrix);
     return {x,y,z,span:d.span,kind:d.boxes[0].kind};
-  }).filter(d => d.x > -8 && d.z > 8 && d.z < 12.6 && d.span <= 2.85 &&
+  }).filter(d => d.x > -8 && d.z > 8 && d.z < 19.7 && d.span <= 2.85 &&
     ['floor','wall'].includes(d.kind)).sort((a,b) => b.x - a.x));
   await keyboard.press('Digit3');
   let piece;
-  for (const target of candidates.slice(0, 15)) {
+  for (const target of candidates) {
     await page.evaluate(({x,y,z}) => Object.assign(preview.player, {
       x:x+3.8, y:0, z, yaw:Math.PI/2, pitch:Math.atan2(y-1.64,3.8), vy:0, grounded:true,
     }), target);
@@ -136,8 +136,9 @@ try {
     pristine = await state(page);
     await page.evaluate(() => Object.assign(preview.player,{x:-3.3,y:0,z:15,yaw:Math.PI/2,pitch:.15}));
     await page.keyboard.press('Digit2');
-    for (const pitch of [.152,.561,.797]) {
-      await page.evaluate(angle => { preview.player.pitch = angle; }, pitch);
+    // 墙上已有真实开窗，向正上方的脉冲可能穿窗落空，补打同跨的窗间墙。
+    for (const [pitch,yaw] of [[.152,1.571],[.561,1.571],[.797,1.571],[.23,1.25],[.49,1.25]]) {
+      await page.evaluate(pose => Object.assign(preview.player,pose),{pitch,yaw});
       await page.keyboard.press('KeyF');
       await ticks(page, 48);
       if (await page.evaluate(() => preview.supports.failed.size > 0)) break;
