@@ -77,7 +77,7 @@ export function createImpacts(scene: T.Scene) {
     const { axis, sign } = nearest(part, point);
     const flat = ['glass', 'wood', 'metal', 'fabric'].includes(part.material);
     const tint = part.material === 'glass' ? 0xbce6f5 : part.color;
-    const count = Math.ceil((flat ? 12 : ground ? 16 : 35) * strength);
+    const count = Math.ceil((flat ? 12 : ground ? 16 : 18) * strength);
     for (let i = 0; i < count; i++) {
       const chip = chips[chipIndex++ % chips.length];
       chip.pos.set(...point);
@@ -86,7 +86,7 @@ export function createImpacts(scene: T.Scene) {
       chip.speed.multiplyScalar(strength);
       chip.age = 0;
       chip.life = 2 + Math.random() * 4;
-      chip.size = .032 + Math.random() * .12 * strength;
+      chip.size = (.018 + Math.random() * .08 * strength)*(flat || ground ? 1 : .48);
       chip.angle = Math.random() * 6;
       chip.spin = 7 + Math.random() * 18;
       chip.color.setHex(tint).multiplyScalar(0.67 + Math.random() * 0.71);
@@ -94,11 +94,28 @@ export function createImpacts(scene: T.Scene) {
     }
   }
 
-  function burst(part: ApartmentPart, point: Point) {
+  function burst(part: ApartmentPart, point: Point, dir?:T.Vector3, area=false) {
     if (part.material === 'glass') shards.split(part, point);
     else scatter(part, point, 1, false);
-    vibration = Math.max(vibration, part.material === 'glass' ? .002 : .005);
-    sound.play(part.material, .78, false);
+    if (dir && (part.material==='brick' || part.material==='concrete')) {
+      const size = area ? 1.12 : .43;
+      for(let i=0;i<(area?6:3);i++) {
+        const puff = dust[dustIndex++ % dust.length];
+        const angle = (i+Math.random())*2.4;
+        puff.sprite.position.set(...point).addScaledVector(dir,-.1);
+        puff.speed.set(Math.sin(angle)*size,(.5+Math.random())*size,Math.cos(angle)*size)
+          .addScaledVector(dir,-.38);
+        puff.age = 0;
+        puff.life = .24+size*.46+Math.random()*.15;
+        puff.size = size*(.77+Math.random()*.47);
+        puff.density = .36;
+        puff.roll = Math.random()*1.3-.65;
+        puff.sprite.material.rotation = angle;
+        puff.sprite.material.color.setHex(part.material==='brick'?0xc9896b:0xb3b4ae).lerp(pale,.46);
+      }
+    }
+    vibration = Math.max(vibration, part.material === 'glass' ? .002 : area ? .009 : .005);
+    sound.play(part.material, area ? 1 : .78, false);
   }
 
   function impact(part: ApartmentPart, point: Point, speed: number) {

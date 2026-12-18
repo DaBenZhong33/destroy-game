@@ -102,7 +102,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     if (structural(p)) {
       const [x,y,z] = event.point;
       carvePanel(p,chiselCut(p,{x,y,z},dir),dir,eye);
-      effects.burst(p,event.point);
+      effects.burst(p,event.point,dir);
       return;
     } else {
       damage(parts,marks,missing,[event]);
@@ -118,7 +118,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     const hit = cast(world.surfaces,missing,from,dir,range);
     const loose = rubble.hit(from,dir,hit?.distance ?? range);
     if (loose) {
-      effects.burst(loose.piece.boxes[0],loose.point.toArray());
+      effects.burst(loose.piece.boxes[0],loose.point.toArray(),dir,area);
       rubble.chisel(loose,dir,area,(part,cut,x,y,z,cell)=>effects.blocks.emit(part,cut,dir,x,y,z,{...cell,eye:from}));
       dirty = true;
       return true;
@@ -149,7 +149,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     // 多块墙在角部相交，单次脉冲仍保留至少一条承重连接。
     for (const [i,value] of prior.entries()) supports.stress[i]=Math.min(supports.stress[i],value+.8);
     if (structural(p)) {
-      effects.burst(p,[x,y,z]);
+      effects.burst(p,[x,y,z],dir,true);
       for (let i=0;i<4 && world.debris.size < 250;i++) {
         const a = i*1.71 + x, dx = Math.cos(a)*.48, dy = Math.sin(a)*.48;
         const chip = {...p, width:.17+.18*Math.abs(dx),height:.13+.21*Math.abs(dy),depth:.15,

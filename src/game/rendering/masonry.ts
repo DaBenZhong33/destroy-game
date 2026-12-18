@@ -61,13 +61,22 @@ function page(scene: T.Scene, material: T.Material, style: Finish) {
         tint.setHex(paint);
         let u = .23, v = .26;
         if (!face) {
-          tint.setHex(box.material === 'concrete' ? 0x877f75 : style === 'brick' ? 0x984c38 : 0xb46d4c);
-          tint.multiplyScalar(.77 + .22 * Math.sin(box.x * 37 + box.y * 16 + box.z * 79));
+          tint.setHex(box.material === 'concrete' ? 0x948d82 : style === 'brick' ? 0xc07c65 : 0xb46d4c);
+          if (style === 'wall') {
+            const along = nx ? z-original.z : x-original.x;
+            u = .75 + along/9.2;
+            v = .5 + (ny ? z-original.z : y-original.y)/4.4;
+            tint.setHex(0xfff3e4);
+          }
+          // 深处略暗，断口外沿保留亮边。只在几何变化时处理，不随镜头重算。
+          const inset = slab ? original.height/2-Math.abs(y-original.y) : original.width < original.depth
+            ? original.width/2-Math.abs(x-original.x) : original.depth/2-Math.abs(z-original.z);
+          tint.multiplyScalar((.93 + .14*Math.sin(box.x*37+box.y*16+box.z*79)) * (1-Math.min(.4,Math.max(0,inset)*4)));
         } else if (style === 'wood' || style === 'tile') {
           if (ny < 0) tint.setRGB(.94, .96, .99);
           else { u = x / 2.4; v = z / 2.4; }
         } else if (style === 'wall') {
-          u = .5 + (nx ? -nx * (z - original.z) / original.depth : nz * (x - original.x) / original.width);
+          u = .25 + .44*(nx ? -nx * (z - original.z) / original.depth : nz * (x - original.x) / original.width);
           v = .5 + (y - original.y) / original.height;
         }
         if (style === 'brick') {

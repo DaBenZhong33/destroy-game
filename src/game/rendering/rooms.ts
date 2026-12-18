@@ -61,6 +61,26 @@ function paintWall(ctx: CanvasRenderingContext2D) {
   ctx.fillRect(0, 0, 512, 512);
   ctx.fillStyle = '#7c756a';
   ctx.fillRect(0, 490, 512, 22);
+  // 左半保留墙漆，右半只给暴露的内芯使用。固定种子使读档后的砖缝一致。
+  ctx.fillStyle = '#d7c8b4';
+  ctx.fillRect(256,0,256,512);
+  let seed = 120;
+  const random = () => (seed = Math.imul(seed,1664525)+1013904223 >>> 0) / 4294967296;
+  for (let j=0;j<40;j++) {
+    const y = j*12.8;
+    for (let i=0;i<15;i++) {
+      const x = 256+(i-(j%2)*.5)*18;
+      const shade = Math.floor(157+random()*55);
+      ctx.fillStyle = 'rgb('+shade+','+Math.round(shade*.57)+','+Math.round(shade*.38)+')';
+      ctx.fillRect(Math.max(x,256),y,Math.min(17.3,x+17.3-256),11.6);
+      ctx.fillStyle = '#68331869';
+      ctx.fillRect(Math.max(x,256),y,Math.min(17.3,x+17.3-256),1.3);
+    }
+  }
+  for (let i=0;i<12800;i++) {
+    ctx.fillStyle = i%2 ? '#51220b3b' : '#ffe9c725';
+    ctx.fillRect(256+random()*256,random()*512,.8+random(),1.8);
+  }
 }
 
 function washer(ctx: CanvasRenderingContext2D) {
