@@ -47,6 +47,7 @@ export function validateSnapshot(value: unknown, validPart: (id: string) => bool
   for (const c of cuts) {
     if (!record(c) || typeof c.id !== 'string' || !validPart(c.id) || !within(c.radius, Number.MIN_VALUE, 8) ||
         !within(c.x, -45, 45) || !within(c.y, -1, 16) || !within(c.z, -45, 45)) return false;
+    if (c.released !== undefined && c.released !== true) return false;
     if (c.axis !== undefined || c.depth !== undefined) {
       if (!within(c.depth,.001,8) || (c.axis !== 'x' && c.axis !== 'y' && c.axis !== 'z')) return false;
     }

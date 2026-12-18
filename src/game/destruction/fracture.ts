@@ -2,7 +2,7 @@ import type { ApartmentPart } from '../world/apartment.ts';
 import type { Point } from './damage.ts';
 
 type Axis = keyof Point;
-export type Cut = Point & { radius: number; depth?: number; axis?: Axis };
+export type Cut = Point & { radius: number; depth?: number; axis?: Axis; released?: true };
 const size = { x: 'width', y: 'height', z: 'depth' } as const;
 
 export function thicknessAxis(part: ApartmentPart): Axis {

@@ -6,6 +6,7 @@ import type {ApartmentPart as Part} from '../world/apartment.ts';
 import type {SaveSnapshot} from '../persistence/snapshot.ts';
 import {cast, damage, hardness, type Mark} from './damage.ts';
 import {carve, chiselCut, type Cut} from './fracture.ts';
+import {connected, separate} from './connectivity.ts';
 import {cell, foundation, structural} from './structure.ts';
 
 const volume = (parts: Part[]) => parts.reduce((v,p) => v+p.width*p.height*p.depth,0);
@@ -35,7 +36,9 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
         cuts.get(id)!.push(cut);
       }
       for (const [id,list] of cuts) {
-        const boxes = carve(view.parts.get(id)!,list);
+        const part = view.parts.get(id)!;
+        const carved = carve(part,list);
+        const boxes = list.some(c=>c.released) ? separate(part,carved).fixed : carved;
         if (!boxes.length) missing.add(id);
         remnants.set(id,boxes);
       }
@@ -53,10 +56,26 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
   function carvePanel(p: Part, cut: Cut, dir:Vector3) {
     const list = cuts.get(p.id) ?? [];
     const before = remnants.get(p.id) ?? [p];
-    const boxes = carve(p,[...list,cut],.1,(x,y,z)=>effects.blocks.emit(p,cut,dir,x,y,z));
+    // 旧切口重放会再次包含已脱落的岛。只对上一帧仍在墙上的材料发射、生成刚体。
+    const released = list.some(c=>c.released);
+    const present = (x:number,y:number,z:number) => !released || before.some(b=>
+      2*Math.abs(x-b.x) <= b.width+1e-7 && 2*Math.abs(y-b.y) <= b.height+1e-7 && 2*Math.abs(z-b.z) <= b.depth+1e-7);
+    const carved = carve(p,[...list,cut],.1,(x,y,z)=>{
+      if (present(x,y,z)) effects.blocks.emit(p,cut,dir,x,y,z);
+    });
+    const {fixed:boxes,loose} = foundation(p) ? {fixed:carved,loose:[]} : separate(p,carved);
     const loss = volume(before) - volume(boxes);
     if (loss < .00001) return;
-    cuts.set(p.id,[...list,cut]);
+    for (const group of loose) {
+      const b = group[0];
+      if (!present(b.x,b.y,b.z)) continue;
+      if (volume(group) < .004 || world.debris.size >= 490) {
+        for (const chip of group) effects.blocks.emit(p,cut,dir,chip.x,chip.y,chip.z);
+      } else {
+        rubble.spawn(group,0,dir.clone().multiplyScalar(1.8),{x:dir.z*2,y:.35,z:-dir.x*2});
+      }
+    }
+    cuts.set(p.id,[...list,loose.length ? {...cut,released:true} : cut]);
     remnants.set(p.id,boxes);
     marks.delete(p.id);
     if (!boxes.length) remove(p);
@@ -96,7 +115,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     const loose = rubble.hit(from,dir,hit?.distance ?? range);
     if (loose) {
       effects.burst(loose.piece.boxes[0],loose.point.toArray());
-      rubble.split(loose.piece,true);
+      rubble.chisel(loose,dir,area,(part,cut,x,y,z)=>effects.blocks.emit(part,cut,dir,x,y,z));
       dirty = true;
       return;
     }
@@ -155,7 +174,9 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
         const dx = s.dx*.36 + (p.x+15.15)*.34 + Math.cos(phase)*.92;
         const dz = s.dz*.42 + (p.z-13.7)*.46 + Math.sin(phase)*.81;
         const vx = Math.max(-3.2,Math.min(3.2,dx)), vz = Math.max(-3.4,Math.min(3.4,dz));
-        rubble.spawn(boxes,0,{x:vx,y:-.38,z:vz},{x:vz*.79,y:Math.sin(phase)*.9,z:-vx*.82});
+        for (const group of structural(p) ? connected(boxes) : [boxes]) {
+          rubble.spawn(group,0,{x:vx,y:-.38,z:vz},{x:vz*.79,y:Math.sin(phase)*.9,z:-vx*.82});
+        }
         if (structural(p)) effects.burst(p,[p.x,p.y,p.z]);
       }
     }

@@ -32,16 +32,17 @@ export function projection(scene: T.Scene, world: WorldState, facade: ReturnType
   }
   function pose(point: Point, part: Part) {
     const list = moving.get(part.id);
+    const boxes = fixed.get(part.id);
     if (list) {
       let best = Infinity, matrix: T.Matrix4 | undefined;
       for (const {box,matrix:m} of list) {
         const d = distance(point,box);
         if (d < best) { best = d; matrix = m; }
       }
-      return matrix;
+      // 同一面墙可同时有固定部分与被切下的动态部分，附属物跟随原落点。
+      if (world.missing.has(part.id) || !boxes || best < distance(point,find(point,boxes))) return matrix;
     }
     if (world.missing.has(part.id)) return null;
-    const boxes = fixed.get(part.id);
     if (boxes && distance(point,find(point,boxes)) > distance(point,part) + .025) return null;
     return undefined;
   }

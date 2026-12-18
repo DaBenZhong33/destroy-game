@@ -1,6 +1,8 @@
 import R from '@dimforge/rapier3d-compat';
 import {Matrix4, Quaternion, Vector3} from 'three/webgpu';
 import {cast, type Point} from '../destruction/damage.ts';
+import {carve, chiselCut, type Cut} from '../destruction/fracture.ts';
+import {connected} from '../destruction/connectivity.ts';
 import {structural} from '../destruction/structure.ts';
 import type {WorldState} from '../world/state.ts';
 import type {ApartmentPart as Part} from '../world/apartment.ts';
@@ -131,11 +133,10 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     physics.removeRigidBody(d.body);
     debris.delete(d);
   }
-  function split(d: Debris, manual: boolean) {
-    if (manual) wakeAround(d);
+  function split(d: Debris) {
     const children = structural(d.boxes[0]) && d.span > .64 && d.level < 4 && debris.size < 490
       ? cleave(d.boxes,d.level) : [];
-    if (!manual && children.length !== 2) return false;
+    if (children.length !== 2) return false;
     const v = vector(d.body.linvel()), w = vector(d.body.angvel());
     remove(d);
     for (const [i, boxes] of children.entries()) {
@@ -158,6 +159,38 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       }
     }
     if (nearest) return {piece: nearest, distance: range, point: from.clone().addScaledVector(dir,range)};
+  }
+  function chisel({piece: d, point}: NonNullable<ReturnType<typeof hit>>, dir: Vector3, area: boolean,
+                  emit: (part: Part, cut: Cut, x: number, y: number, z: number) => void) {
+    const original = parts.get(d.boxes[0].id)!;
+    if (!structural(original) || d.level === 4) {
+      wakeAround(d);
+      remove(d);
+      return;
+    }
+    // 碰撞劈开的残块仍在原件局部坐标上切割；变换仅用于投射工具和散块。
+    const local = point.clone().applyMatrix4(d.inverse);
+    const cut = area ? {x:local.x,y:local.y,z:local.z,radius:1.16}
+      : chiselCut(original, local, dir.clone().transformDirection(d.inverse));
+    const worldCut = {...cut, x:point.x,y:point.y,z:point.z};
+    const chip = new Vector3();
+    let changed = false;
+    const boxes = carve(original,[cut],.1,(x,y,z) => {
+      changed = true;
+      chip.set(x,y,z).applyMatrix4(d.matrix);
+      emit(original,worldCut,chip.x,chip.y,chip.z);
+    },d.boxes);
+    if (!changed) return;
+
+    wakeAround(d);
+    const v = vector(d.body.linvel()), w = vector(d.body.angvel()), center = vector(d.body.worldCom());
+    remove(d);
+    for (const group of connected(boxes)) {
+      const child = spawn(group,d.level,v,w,d.matrix);
+      // 质心改变时保留原来绕质心转动产生的速度。
+      const velocity = w.clone().cross(vector(child.body.worldCom()).sub(center)).add(v);
+      child.body.setLinvel(velocity,true);
+    }
   }
   function before(target?: Vector3) {
     let active = false;
@@ -216,10 +249,10 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     for (const [d,{point,speed}] of contacts) {
       stats.impacts++;
       impact(d.boxes[0],[point.x,point.y,point.z],speed);
-      if (d.level < 2 && d.span > 1.45 && speed > 4.2 + d.level * 2.3 && split(d,false)) stats.splits++;
+      if (d.level < 2 && d.span > 1.45 && speed > 4.2 + d.level * 2.3 && split(d)) stats.splits++;
     }
     contacts.clear();
-    for (const d of airborne) if (debris.has(d) && split(d,false)) stats.airborne++;
+    for (const d of airborne) if (debris.has(d) && split(d)) stats.airborne++;
   }
 
   function save(): DebrisSave[] {
@@ -236,7 +269,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     const zero = new Vector3();
     for (const r of saved) spawn(r.boxes.map(b => ({...parts.get(b.id)!,...b})),r.level,zero,zero,undefined,r);
   }
-  return { spawn, hit, split, before, contact, after, save, reset, stats,
+  return { spawn, hit, chisel, before, contact, after, save, reset, stats,
     get held() {return !!held;},
     grab(d: Debris) {
       held = d;
