@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { carve } from '../src/game/destruction/fracture.ts';
+import { carve, chiselCut } from '../src/game/destruction/fracture.ts';
 import { cast } from '../src/game/destruction/damage.ts';
 import { locomotion } from '../src/game/gameplay/locomotion.ts';
 
@@ -9,6 +9,47 @@ const wall = Object.freeze({id: '隔墙', material: 'brick', kind: 'wall', color
 const cut = {x: -2, y: 1.6, z: 2.9, radius: .21};
 const area = boxes => boxes.reduce((sum, b) => sum + b.width * b.height, 0);
 const ray = (boxes, x) => cast(boxes, new Set(), {x, y: 1.6, z: 1}, {x: 0, y: 0, z: 1}, 4);
+
+test('砖墙首击留背面，反向落锤和坑底追击可打通，重放不重复发射', () => {
+  const dir = {x:0,y:0,z:1};
+  const first = chiselCut(wall,cut,dir);
+  const points = [];
+  const collect = (...p) => points.push(p);
+  const pit = carve(wall,[first],.1,collect);
+  const strike = ray(pit,-2);
+  assert.ok(strike.point.z > 2.95 && strike.point.z < 3.06);
+  const back = cast(pit,new Set(),{x:-2,y:1.6,z:4},{x:0,y:0,z:-1},2);
+  assert.ok(Math.abs(back.point.z-3.1)<1e-6);
+  assert.ok(points.length > 0 && points.every(p=>p[2]<3.05));
+  const count = points.length;
+  assert.deepEqual(carve(wall,[first,first],.1,collect),pit);
+  assert.equal(points.length,count);
+  for (const {point} of [strike,back]) {
+    const cuts = [first,chiselCut(wall,point,dir)];
+    const after = carve(wall,cuts);
+    assert.equal(ray(after,-2),undefined);
+    assert.deepEqual(carve(wall,JSON.parse(JSON.stringify(cuts))),after);
+  }
+});
+
+test('混凝土踏步和楼板从上向下逐层凿深，保留未受击区域和共振贯穿',()=>{
+  for (const kind of ['step','floor']) {
+    const p = {...wall,kind,material:'concrete',height:.18,depth:kind==='step'?.32:3};
+    const dir = {x:0,y:-1,z:0}, eye = {x:p.x,y:4,z:p.z};
+    const down = boxes => cast(boxes,new Set(),eye,dir,4);
+    const first = chiselCut(p,down([p]).point,dir);
+    let rest = carve(p,[first]);
+    const cuts = [first];
+    assert.ok(down(rest).point.y < 1.89 && down(rest).point.y > 1.71);
+    assert.equal(down(carve(p,[first,{...eye,y:1.89,radius:.6}])),undefined);
+    for(let i=0;down(rest) && i<6;i++){
+      cuts.push(chiselCut(p,down(rest).point,dir));
+      rest = carve(p,cuts);
+    }
+    assert.equal(down(rest),undefined);
+    assert.ok(cast(rest,new Set(),{...eye,x:-1},dir,4));
+  }
+});
 
 test('墙和楼道只在本次新挖掉的格子产生散块，重复切割不重复发射', () => {
   for (const p of [wall, {...wall,kind:'step',height:1.4,depth:.32}]) {

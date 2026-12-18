@@ -30,21 +30,21 @@ export function voxels(scene:T.Scene) {
     const thickness = normal==='x' ? p.width : normal==='y' ? p.height : p.depth;
     const falloff = Math.min(1,Math.hypot(x-cut.x,y-cut.y,z-cut.z)/cut.radius);
     const strength = (.45+cut.radius*.56)*(1.4-falloff*.8);
-    const sides = thickness >= .14 ? 2 : 1;
+    const sides = !cut.depth && thickness >= .14 ? 2 : 1;
     for (let j=0;j<sides;j++) {
       const b = pool[next++ % pool.length];
       total++;
       b.position.set(x,y,z);
       b.position[normal] += (j-(sides-1)*.5)*thickness/sides;
-      const d = (b.position[normal]-p[normal])*dir[normal] > 0 ? 1 : -1;
+      const d = !cut.depth && (b.position[normal]-p[normal])*dir[normal] > 0 ? 1 : -1;
       b.velocity.set((x-cut.x)*2.3+(Math.random()-.5)*2.7,
         (y-cut.y)*1.9+.45+Math.random()*3.1,(z-cut.z)*2.3+(Math.random()-.5)*2.7);
       b.velocity.addScaledVector(dir,d*(1.3+Math.random()*3.45)).multiplyScalar(strength);
       b.scale.set(.096,.096,.096);
-      b.scale[normal] = thickness/sides*.96;
+      b.scale[normal] = cut.depth ? .047 : thickness/sides*.96;
       b.scale.multiplyScalar(.76+Math.random()*.32);
       b.tint.setHex(p.color).multiplyScalar(.56+Math.random()*.66);
-      if (j && p.material==='brick') b.tint.lerp(new T.Color(0x96755e),.36);
+      if ((j || cut.depth) && p.material==='brick') b.tint.lerp(new T.Color(0xa15b40),.56);
       b.angle=0;
       b.spin=(Math.random()-.5)*24;
       b.life=7+Math.random()*5;

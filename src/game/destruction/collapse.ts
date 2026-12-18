@@ -5,7 +5,7 @@ import type {setupGrip} from '../gameplay/grab.ts';
 import type {ApartmentPart as Part} from '../world/apartment.ts';
 import type {SaveSnapshot} from '../persistence/snapshot.ts';
 import {cast, damage, hardness, type Mark} from './damage.ts';
-import {carve, type Cut} from './fracture.ts';
+import {carve, chiselCut, type Cut} from './fracture.ts';
 import {cell, foundation, structural} from './structure.ts';
 
 const volume = (parts: Part[]) => parts.reduce((v,p) => v+p.width*p.height*p.depth,0);
@@ -78,8 +78,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     if (missing.has(p.id)) return;
     if (structural(p)) {
       const [x,y,z] = event.point;
-      const radius = p.material==='concrete' ? .275 : .325;
-      carvePanel(p,{x,y,z,radius},dir);
+      carvePanel(p,chiselCut(p,{x,y,z},dir),dir);
       effects.burst(p,event.point);
       return;
     } else {

@@ -55,12 +55,14 @@ function page(scene: T.Scene, material: T.Material, style: Finish) {
       if (changed) {
         const nx = n.getX(i), ny = n.getY(i), nz = n.getZ(i);
         // 以原墙厚度判断断面，窄于墙厚的碎条不能把断面当作外皮。
-        const face = slab ? ny : original.width < original.depth ? nx : nz;
+        const face = slab ? ny && ny*(y-original.y) >= original.height/2-.0001
+          : original.width < original.depth ? nx && nx*(x-original.x) >= original.width/2-.0001
+          : nz && nz*(z-original.z) >= original.depth/2-.0001;
         tint.setHex(paint);
         let u = .23, v = .26;
         if (!face) {
-          tint.setHex(slab ? 0x877f75 : style === 'brick' ? 0x984c38 : 0xa78166);
-          tint.multiplyScalar(.86 + .14 * Math.sin(box.x * 37 + box.y * 16 + box.z * 79));
+          tint.setHex(box.material === 'concrete' ? 0x877f75 : style === 'brick' ? 0x984c38 : 0xb46d4c);
+          tint.multiplyScalar(.77 + .22 * Math.sin(box.x * 37 + box.y * 16 + box.z * 79));
         } else if (style === 'wood' || style === 'tile') {
           if (ny < 0) tint.setRGB(.94, .96, .99);
           else { u = x / 2.4; v = z / 2.4; }

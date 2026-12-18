@@ -33,6 +33,7 @@
 - `node scripts/check-fallback.mjs`：模拟无 WebGPU、无适配器和双后端不可用，检查自动回退、低画质画面与失败提示。
 - `node scripts/bench-preview.mjs`：低画质 720p 探索和连续破坏，各 60 秒、三轮。`--single` 只跑一轮；`--smoke` 仅跑 5 秒一轮；`--webgl` 强制兼容后端。预览地址加 `#low` 可关闭抗锯齿和阴影并限制内部像素比。
 - `npm.cmd run test:preview`：构建、单测和 Chrome 离线桌面与竖屏双后端回归。要求硬件 WebGPU，截图在 `checks/preview-*/`。地址加 `#webgl` 可强制兼容后端。
+- `node scripts/check-depth.mjs`：构建预览后检查两种后端的桌面和竖屏首次凿入、重开续凿、贯穿命中，截图在 `checks/depth/`。普通锤击逐层挖深，共振仍可直接贯穿。
 
 ## 原型离线试玩
 

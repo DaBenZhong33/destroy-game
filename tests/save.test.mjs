@@ -42,7 +42,8 @@ test('拒绝异常切口、分区编号、应力及损坏的残骸尺寸和姿�
     {cuts: null}, {failed: [0, 0]}, {failed: [24]}, {failed: [.5]}, {stress: Array(23).fill(0)},
     {stress: Array(24).fill(101)}, {stress: Array(24).fill(-1)}, {stress: new Array(24)},
     {rubble: null}, {rubble: Array(1025).fill(body)},
-    ...[{id: '未知'}, {x: Infinity}, {z: -100}, {radius: 0}, {radius: 9}].map(c => ({cuts: [{...cut, ...c}]})),
+    ...[{id: '未知'}, {x: Infinity}, {z: -100}, {radius: 0}, {radius: 9}, {axis:'y'}, {depth:.1},
+      {depth:.1,axis:'q'}, {axis:'x',depth:NaN}, {axis:'z',depth:-1}].map(c => ({cuts: [{...cut, ...c}]})),
     ...[{boxes: []}, {boxes: Array(12001).fill(box)}, {qx: 1}, {qw: 0}, {y: NaN}, {level: .5}, {level: 5}]
       .map(b => ({rubble: [{...body, ...b}]})),
     ...[{id: '未知'}, {x: NaN}, {width: -1}, {height: 0}, {depth: null}, {depth: 21}]
