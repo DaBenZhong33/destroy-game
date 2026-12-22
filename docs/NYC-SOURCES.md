@@ -25,6 +25,8 @@
 | DCP [PLUTO · 64uk-42ks](https://data.cityofnewyork.us/api/views/64uk-42ks.json)，核查版 26v3 | 按地块 `bbl` 查询，保存 `version`、`numbldgs`（栋）、`numfloors`（最高楼的层数，可有小数）、`yearbuilt`（年，可能仅年代可靠，零或空未知）。空层数不填零。旧版或需地块面时查 [DCP 的 PLUTO 与 MapPLUTO 档案](https://www.nyc.gov/content/planning/pages/resources/datasets/mappluto-pluto-change)，记录选用版本。 |
 | LPC [地标与历史街区建筑 · gpmc-yuvp](https://data.cityofnewyork.us/api/views/gpmc-yuvp.json) | 仅对指定地标和历史街区补查。用 `bin`、`bbl`、`des_addres`、`the_geom` 交叉确认，编号可能过期或占位。取 `date_low` 至 `date_high`（建造年份区间）及 `mat_prim`（认定报告中的主要建材）。不据此推定当前每面墙的颜色。 |
 
+**NYC-005 补充**　以下两表同样按上述市政数据条件获取、处理、署名与发布。HPD [管辖建筑 · kj4p-ruqc](https://data.cityofnewyork.us/api/views/kj4p-ruqc.json) 按 `bin` 查 `recordstatusid=1` 的有效记录，保留 `buildingid`、门牌与物理地块，`legalstories` 是法定层数。DOB [工程申请 · ic3t-wcy2](https://data.cityofnewyork.us/api/views/ic3t-wcy2.json) 按 `bin__` 汇总既有层数 `existingno_of_stories`，只用于佐证差异，不取个人资料或拟建层数。具体处理见[逐栋关联](nyc/attributes.md)。
+
 **关联规则**　保留建筑所在的物理地块 `base_bbl`，另用 `mappluto_bbl` 关联 PLUTO 计费地块。公寓楼可能跨物理地块共用计费编号。只对数值无损的整数表示去掉全零小数尾，校验十位编号，保留原值。多楼、缺键或冲突时记录候选关系，逐栋复核。PLUTO 部分年份已经采用 LPC 数据，不作独立双重验证。
 
 **坐标与快照**　开放数据 GeoJSON 使用 WGS84（EPSG:4326），其他下载格式先核对坐标系。[现有导入器](../scripts/import-city.mjs)以 Rivington 16713 和 Orchard 16753 的公共端点为原点，转到街轴后按米裁剪。旧快照只有局部环、编号和楼高，不能从裁剪边界恢复完整轮廓。若接口不可用，改用 OTI 字段说明所列 NYCMapHub 的同源导出并核对版本、坐标系及下载条款。没有可靠高度时保留未知。

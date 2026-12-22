@@ -1,0 +1,21 @@
+{"id":"64uk-42ks","url":"https://data.cityofnewyork.us/resource/64uk-42ks.json?%24select=bbl%2Caddress%2Cnumbldgs%2Cnumfloors%2Cyearbuilt%2Cbldgclass%2Clanduse%2Cversion&%24where=bbl+in+%281004100010%2C1004100011%2C1004100012%2C1004110001%2C1004110002%2C1004110003%2C1004110034%2C1004110036%2C1004110037%2C1004110038%2C1004110039%2C1004150063%2C1004150065%2C1004150067%2C1004160065%2C1004160066%2C1004160067%2C1004160068%2C1004160069%29&%24order=bbl&%24limit=100","retrieved":"2026-12-22T11:32:53.423Z","modified":"Mon, 23 Nov 2026 20:31:37 GMT","rows":[
+{"bbl":"1004100010.00000000","address":"138 ORCHARD STREET","numbldgs":"1","numfloors":"5.0000000","yearbuilt":"1900","bldgclass":"C7","landuse":"4","version":"26v3"},
+{"bbl":"1004100011.00000000","address":"85 RIVINGTON STREET","numbldgs":"1","numfloors":"6.0000000","yearbuilt":"1920","bldgclass":"C7","landuse":"4","version":"26v3"},
+{"bbl":"1004100012.00000000","address":"87 RIVINGTON STREET","numbldgs":"1","numfloors":"5.0000000","yearbuilt":"1900","bldgclass":"C7","landuse":"4","version":"26v3"},
+{"bbl":"1004110001.00000000","address":"146 ORCHARD STREET","numbldgs":"1","numfloors":"6.0000000","yearbuilt":"1900","bldgclass":"D7","landuse":"4","version":"26v3"},
+{"bbl":"1004110002.00000000","address":"148 ORCHARD STREET","numbldgs":"1","numfloors":"5.0000000","yearbuilt":"1920","bldgclass":"C7","landuse":"4","version":"26v3"},
+{"bbl":"1004110003.00000000","address":"150 ORCHARD STREET","numbldgs":"1","numfloors":"6.0000000","yearbuilt":"1920","bldgclass":"C7","landuse":"4","version":"26v3"},
+{"bbl":"1004110034.00000000","address":"94 RIVINGTON STREET","numbldgs":"1","numfloors":"6.0000000","yearbuilt":"1920","bldgclass":"C7","landuse":"4","version":"26v3"},
+{"bbl":"1004110036.00000000","address":"92 RIVINGTON STREET","numbldgs":"1","numfloors":"5.0000000","yearbuilt":"1900","bldgclass":"C4","landuse":"2","version":"26v3"},
+{"bbl":"1004110037.00000000","address":"90 RIVINGTON STREET","numbldgs":"1","numfloors":"6.0000000","yearbuilt":"1900","bldgclass":"D7","landuse":"4","version":"26v3"},
+{"bbl":"1004110038.00000000","address":"88 RIVINGTON STREET","numbldgs":"1","numfloors":"5.0000000","yearbuilt":"1920","bldgclass":"O8","landuse":"4","version":"26v3"},
+{"bbl":"1004110039.00000000","address":"86 RIVINGTON STREET","numbldgs":"1","numfloors":"6.0000000","yearbuilt":"1920","bldgclass":"C7","landuse":"4","version":"26v3"},
+{"bbl":"1004150063.00000000","address":"81 RIVINGTON STREET","numbldgs":"1","numfloors":"5.0000000","yearbuilt":"1900","bldgclass":"C7","landuse":"4","version":"26v3"},
+{"bbl":"1004150065.00000000","address":"143 ORCHARD STREET","numbldgs":"1","numfloors":"5.0000000","yearbuilt":"1910","bldgclass":"C7","landuse":"4","version":"26v3"},
+{"bbl":"1004150067.00000000","address":"139 ORCHARD STREET","numbldgs":"2","numfloors":"17.0000000","yearbuilt":"2009","bldgclass":"H9","landuse":"5","version":"26v3"},
+{"bbl":"1004160065.00000000","address":"151 ORCHARD STREET","numbldgs":"1","numfloors":"6.0000000","yearbuilt":"1900","bldgclass":"C7","landuse":"4","version":"26v3"},
+{"bbl":"1004160066.00000000","address":"149 ORCHARD STREET","numbldgs":"1","numfloors":"6.0000000","yearbuilt":"1900","bldgclass":"C7","landuse":"4","version":"26v3"},
+{"bbl":"1004160067.00000000","address":"147 ORCHARD STREET","numbldgs":"1","numfloors":"6.0000000","yearbuilt":"1900","bldgclass":"C7","landuse":"4","version":"26v3"},
+{"bbl":"1004160068.00000000","address":"145 ORCHARD STREET","numbldgs":"1","numfloors":"6.0000000","yearbuilt":"1900","bldgclass":"C7","landuse":"4","version":"26v3"},
+{"bbl":"1004160069.00000000","address":"78 RIVINGTON STREET","numbldgs":"1","numfloors":"6.0000000","yearbuilt":"1920","bldgclass":"C7","landuse":"4","version":"26v3"}
+]}

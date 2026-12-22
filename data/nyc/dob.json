@@ -1,0 +1,7 @@
+{"id":"ic3t-wcy2","url":"https://data.cityofnewyork.us/resource/ic3t-wcy2.json?%24select=bin__%2Cexistingno_of_stories%2Ccount%28*%29+as+total&%24where=bin__+in+%28%271005497%27%2C%271088498%27%2C%271005365%27%2C%271005342%27%29+and+existingno_of_stories%3E0+group+by+bin__%2Cexistingno_of_stories&%24order=bin__%2Cexistingno_of_stories&%24limit=100","retrieved":"2026-12-22T11:33:31.557Z","modified":"Mon, 21 Dec 2026 22:35:40 GMT","rows":[
+{"bin__":"1005342","existingno_of_stories":"6","total":"2"},
+{"bin__":"1005497","existingno_of_stories":"5","total":"9"},
+{"bin__":"1088498","existingno_of_stories":"5","total":"11"},
+{"bin__":"1088498","existingno_of_stories":"16","total":"20"},
+{"bin__":"1088498","existingno_of_stories":"17","total":"9"}
+]}

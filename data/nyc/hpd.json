@@ -1,0 +1,23 @@
+{"id":"kj4p-ruqc","url":"https://data.cityofnewyork.us/resource/kj4p-ruqc.json?%24select=buildingid%2Cbin%2Cboroid%2Cblock%2Clot%2Chousenumber%2Cstreetname%2Clegalstories%2Crecordstatusid%2Crecordstatus&%24where=bin+in+%281005532%2C1005366%2C1005534%2C1005365%2C1005363%2C1005341%2C1005309%2C1066636%2C1005310%2C1005367%2C1005308%2C1005340%2C1005497%2C1005533%2C1005535%2C1005536%2C1005498%2C1005364%2C1005342%2C1088498%29&%24order=bin%2Cbuildingid&%24limit=100","retrieved":"2026-12-22T11:33:22.124Z","modified":"Wed, 02 Dec 2026 20:29:28 GMT","rows":[
+{"buildingid":"26083","bin":"1005308","boroid":"1","block":"410","lot":"10","housenumber":"138","streetname":"ORCHARD STREET","legalstories":"5","recordstatusid":"1","recordstatus":"Active"},
+{"buildingid":"27489","bin":"1005309","boroid":"1","block":"410","lot":"11","housenumber":"85","streetname":"RIVINGTON STREET","legalstories":"6","recordstatusid":"1","recordstatus":"Active"},
+{"buildingid":"27491","bin":"1005310","boroid":"1","block":"410","lot":"12","housenumber":"87","streetname":"RIVINGTON STREET","legalstories":"5","recordstatusid":"1","recordstatus":"Active"},
+{"buildingid":"26087","bin":"1005340","boroid":"1","block":"411","lot":"1","housenumber":"146","streetname":"ORCHARD STREET","legalstories":"6","recordstatusid":"1","recordstatus":"Active"},
+{"buildingid":"26089","bin":"1005341","boroid":"1","block":"411","lot":"2","housenumber":"148","streetname":"ORCHARD STREET","legalstories":"5","recordstatusid":"1","recordstatus":"Active"},
+{"buildingid":"26092","bin":"1005342","boroid":"1","block":"411","lot":"3","housenumber":"150","streetname":"ORCHARD STREET","legalstories":"5","recordstatusid":"1","recordstatus":"Active"},
+{"buildingid":"27496","bin":"1005363","boroid":"1","block":"411","lot":"34","housenumber":"94","streetname":"RIVINGTON STREET","legalstories":"6","recordstatusid":"1","recordstatus":"Active"},
+{"buildingid":"27495","bin":"1005364","boroid":"1","block":"411","lot":"36","housenumber":"92","streetname":"RIVINGTON STREET","legalstories":"5","recordstatusid":"1","recordstatus":"Active"},
+{"buildingid":"27494","bin":"1005365","boroid":"1","block":"411","lot":"37","housenumber":"90","streetname":"RIVINGTON STREET","legalstories":"5","recordstatusid":"1","recordstatus":"Active"},
+{"buildingid":"27492","bin":"1005366","boroid":"1","block":"411","lot":"38","housenumber":"88","streetname":"RIVINGTON STREET","legalstories":"5","recordstatusid":"1","recordstatus":"Active"},
+{"buildingid":"27490","bin":"1005367","boroid":"1","block":"411","lot":"39","housenumber":"86","streetname":"RIVINGTON STREET","legalstories":"6","recordstatusid":"1","recordstatus":"Active"},
+{"buildingid":"27485","bin":"1005497","boroid":"1","block":"415","lot":"67","housenumber":"79","streetname":"RIVINGTON STREET","legalstories":"5","recordstatusid":"1","recordstatus":"Active"},
+{"buildingid":"27487","bin":"1005498","boroid":"1","block":"415","lot":"63","housenumber":"81","streetname":"RIVINGTON STREET","legalstories":"5","recordstatusid":"1","recordstatus":"Active"},
+{"buildingid":"26093","bin":"1005532","boroid":"1","block":"416","lot":"65","housenumber":"151","streetname":"ORCHARD STREET","legalstories":"6","recordstatusid":"1","recordstatus":"Active"},
+{"buildingid":"26090","bin":"1005533","boroid":"1","block":"416","lot":"66","housenumber":"149","streetname":"ORCHARD STREET","legalstories":"6","recordstatusid":"1","recordstatus":"Active"},
+{"buildingid":"26088","bin":"1005534","boroid":"1","block":"416","lot":"67","housenumber":"147","streetname":"ORCHARD STREET","legalstories":"6","recordstatusid":"1","recordstatus":"Active"},
+{"buildingid":"805185","bin":"1005535","boroid":"1","block":"416","lot":"68","housenumber":"145","streetname":"ORCHARD STREET","legalstories":"6","recordstatusid":"1","recordstatus":"Active"},
+{"buildingid":"27484","bin":"1005536","boroid":"1","block":"416","lot":"69","housenumber":"78","streetname":"RIVINGTON STREET","legalstories":"6","recordstatusid":"1","recordstatus":"Active"},
+{"buildingid":"26086","bin":"1066636","boroid":"1","block":"415","lot":"65","housenumber":"143","streetname":"ORCHARD STREET","legalstories":"5","recordstatusid":"1","recordstatus":"Active"},
+{"buildingid":"26084","bin":"1088498","boroid":"1","block":"415","lot":"67","housenumber":"139","streetname":"ORCHARD STREET","legalstories":"5","recordstatusid":"2","recordstatus":"Inactive"},
+{"buildingid":"972401","bin":"1088498","boroid":"1","block":"415","lot":"67","housenumber":"139","streetname":"ORCHARD STREET","legalstories":"16","recordstatusid":"1","recordstatus":"Active"}
+]}
