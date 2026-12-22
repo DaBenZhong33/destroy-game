@@ -1,15 +1,5 @@
-export interface ApartmentPart {
-  id: string;
-  x: number;
-  y: number;
-  z: number;
-  width: number;
-  height: number;
-  depth: number;
-  color: number;
-  material: 'wood' | 'metal' | 'glass' | 'brick' | 'concrete' | 'fabric';
-  kind: 'floor' | 'wall' | 'step' | 'rail' | 'fixture' | 'furniture';
-}
+import type {Part as ApartmentPart} from '../engine/types.ts';
+export type {ApartmentPart};
 
 export const entrances = { deli: -13.5975, lobby: -15.75, laundry: -17.98 } as const;
 export const stairs = { x: entrances.lobby, start: 11, count: 20, tread: 0.32, rise: 0.19, width: 2.24 } as const;

@@ -1,0 +1,142 @@
+dialog.model-open:has(#model-panel) {
+  width: min(460px, 95%);
+  max-height: 95dvh;
+  overflow: hidden;
+  padding: 0;
+  background: #122526;
+}
+dialog.model-open > :not(#model-panel), #model-panel [hidden] { display: none; }
+#model-panel:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(95dvh - 2px);
+  color-scheme: dark;
+  --inset: 20px;
+  font-size: 14px;
+}
+#model-panel header, #model-panel footer {
+  padding: 14px var(--inset);
+  background: #172e2f;
+}
+#model-panel header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-block: 10px;
+  border-bottom: 1px solid #ffffff22;
+}
+#model-title { margin: 0; font-size: 19px; }
+#model-panel footer { border-top: 1px solid #ffffff22; }
+#model-panel button { gap: 7px; height: 42px; margin: 0; }
+#model-panel button svg { flex: none; width: 18px; height: 18px; }
+#model-panel button:disabled { opacity: .48; cursor: default; filter: none; }
+#model-panel #model-back { width: 36px; height: 36px; }
+#model-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px var(--inset) 0;
+  scrollbar-width: thin;
+  scrollbar-color: #567371 transparent;
+}
+.model-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
+#model-panel #model-recent {
+  background: #25494a;
+  color: #c6f8e9;
+  margin-bottom: 12px;
+  justify-content: flex-start;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+#model-recent span { margin-left: auto; max-width: 60%; text-overflow: ellipsis; overflow: hidden; }
+#model-choose { background: #336560; }
+#model-name {
+  color: #b6ccc8;
+  text-align: center;
+  font-size: 13px;
+  margin: 9px 0 15px;
+  overflow-wrap: anywhere;
+}
+.model-scale {
+  border-top: 1px solid #ffffff22;
+  padding-block: 15px 10px;
+}
+#model-size { float: right; color: #ffd06a; font-variant-numeric: tabular-nums; }
+#model-panel input { cursor: pointer; margin: 0; accent-color: #ffd06a; }
+#model-panel input[type=checkbox] { flex: none; width: 17px; height: 17px; }
+#model-panel select {
+  border: 1px solid #ffffff33;
+  border-radius: 4px;
+  padding: 0 5px;
+  background: #223c3d;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+#model-panel #model-length, #model-panel #model-pitch {
+  display: block;
+  width: 100%;
+  height: 36px;
+  margin-top: 4px;
+}
+.model-scale label:has(input[type=checkbox]), #model-rules label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  min-height: 36px;
+}
+#model-panel table {
+  table-layout: fixed;
+  border-spacing: 0;
+  width: 100%;
+  text-align: center;
+  font-size: 13px;
+}
+#model-panel th {
+  position: sticky;
+  top: 0;
+  padding: 8px 0;
+  background: #203536;
+  color: #bad4cf;
+  font-weight: 500;
+}
+#model-panel th:first-child { text-align: left; padding-left: 8px; }
+#model-panel th:nth-child(2) { width: 96px; }
+#model-panel th:nth-child(n+3) { width: 48px; }
+#model-rules td { padding: 4px 0; border-bottom: 1px solid #ffffff1c; }
+#model-rules td:first-child { text-align: left; overflow-wrap: anywhere; padding-right: 6px; }
+#model-rules i {
+  display: inline-block;
+  vertical-align: middle;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  border: 1px solid #ffffff38;
+  margin-right: 7px;
+}
+#model-rules span { display: inline-block; vertical-align: middle; width: calc(100% - 19px); }
+#model-rules small { display: block; color: #b6ccc8; font-size: 12px; }
+#model-rules select { width: calc(100% - 6px); height: 34px; }
+#model-rules label { justify-content: center; }
+#model-status:not(:empty), #model-city-error:not(:empty) {
+  display: block;
+  color: #c6f8e9;
+  font-size: 13px;
+  max-height: 20dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  margin: 0 0 10px;
+}
+#model-status.model-warning:not(:empty), #model-city-error:not(:empty) { color: #ffcf94; }
+#model-panel #model-start, #model-panel #model-confirm { color: #24211d; background: #ffd06a; font-weight: 600; }
+@media (max-width: 410px) {
+  #model-panel:not([hidden]) { --inset: 14px; }
+  .model-pair { gap: 8px; }
+  #model-panel button { padding-inline: 3px; gap: 5px; }
+  #model-panel th:nth-child(2) { width: 86px; }
+  #model-panel th:nth-child(n+3) { width: 40px; }
+}
+@media (max-height: 500px) {
+  #model-panel header, #model-panel footer { padding-block: 6px; }
+  #model-body { padding-top: 10px; }
+}

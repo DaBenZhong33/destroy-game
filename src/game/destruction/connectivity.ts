@@ -1,4 +1,4 @@
-import type { ApartmentPart as Part } from '../world/apartment.ts';
+import type { Part } from '../engine/types.ts';
 import { thicknessAxis } from './fracture.ts';
 
 const epsilon = 1e-7;

@@ -1,0 +1,170 @@
+import * as T from 'three/webgpu';
+import { Attachments, Blocks, Front } from '../assets/facadeGeometry.ts';
+import { tileBounds } from '../assets/facadeTextures.ts';
+import { streetHalfWidth, streetLimit } from '../gameplay/walk.ts';
+import type { ApartmentPart as Part } from './apartment.ts';
+import type { WorldState } from './state.ts';
+
+const white = new T.Color(0xffffff);
+const top = 10.58;
+type Draw = (batch: Blocks, part: Part) => void;
+type Opening = { left: number; right: number; bottom: number; top: number };
+
+// 完整件始终共用原始批次。只有被切割的盒子进入第二批；刚体运动不重建静态网格。
+export function frontage() {
+  const mounts = new Attachments();
+  const whole = new Blocks(mounts, true);
+  const fronts: Part[] = [];
+  const writers = new Map<string, Draw>();
+  const counts = new Map<string, number>();
+  function add(building: string, box: Omit<Part, 'id'|'kind'>, draw: Draw) {
+    const index = counts.get(building) ?? 0;
+    counts.set(building, index + 1);
+    const id = `front/${building}/${index}`;
+    const part: Part = { ...box, kind: 'fixture', id };
+    fronts.push(part);
+    writers.set(id, draw);
+    mounts.group(box.x, box.y, box.z, () => draw(whole, part), id);
+  }
+  function finish(scene: T.Scene, atlas: T.Texture, brick: T.Texture) {
+    whole.finish(scene, atlas, brick);
+    const changed = new T.Group();
+    changed.name = '周边楼房切口';
+    scene.add(changed);
+    let last = new Map<string, Part[] | undefined>();
+    function syncFronts(world: WorldState) {
+      const current = new Map<string, Part[] | undefined>();
+      for (const [id, boxes] of world.remnants) if (writers.has(id)) current.set(id, boxes);
+      for (const id of world.missing) if (writers.has(id)) current.set(id, undefined);
+      if (current.size === last.size && [...current].every(([id,b]) => last.has(id) && last.get(id) === b)) return;
+      last = current;
+      mounts.sync(p => current.has(p.fixture!) ? null : undefined);
+      for (const mesh of changed.children) {
+        if (mesh instanceof T.InstancedMesh) mesh.dispose();
+        if (mesh instanceof T.Mesh) {
+          mesh.geometry.dispose();
+          mesh.material.dispose();
+        }
+      }
+      changed.clear();
+      const batch = new Blocks();
+      for (const [id, boxes] of current) {
+        if (boxes) for (const b of boxes) writers.get(id)!(batch, b);
+      }
+      batch.finish(changed, atlas, brick);
+    }
+    return { fronts, syncFronts };
+  }
+  return { add, finish };
+}
+
+// 路口轮廓带有约半度的测绘偏转。碰撞和切削用短轴对齐分段，贴图仍沿测绘方向连续取样。
+export class StreetFront extends Front {
+  private readonly openings: Opening[] = [];
+  private readonly horizontal: boolean;
+  private readonly along: number;
+  private readonly inward: number;
+  private readonly id: string;
+  private readonly layer: ReturnType<typeof frontage>;
+  private readonly limit: number;
+
+  constructor(batch: Blocks, x: number, z: number, nx: number, nz: number, id: string,
+              layer: ReturnType<typeof frontage>, height: number) {
+    super(batch, x, z, nx, nz, 3);
+    this.horizontal = Math.abs(this.tx) > .9;
+    this.along = Math.sign(this.horizontal ? this.tx : this.tz);
+    this.inward = this.horizontal ? -this.along : this.along;
+    this.id = id;
+    this.layer = layer;
+    this.limit = Math.min(top, height);
+  }
+
+  reachable(occupied: (x: number, z: number) => boolean) {
+    const x = this.x + this.tx * this.length / 2, z = this.z + this.tz * this.length / 2;
+    const normal = Math.abs(this.horizontal ? z : x);
+    const nearest = Math.abs(this.horizontal ? x : z) - this.length / 2;
+    if (Math.max(Math.abs(this.tx), Math.abs(this.tz)) < .999) return false;
+    if (this.street) return normal < streetHalfWidth + 5 && nearest < streetLimit + 5;
+    if (normal > streetLimit + 4 || nearest > streetHalfWidth + 3) return false;
+    // 地块共用的侧墙藏在建筑内部，无需给每层窗户都分配碰撞体。
+    const u = this.cornerLeft ? Math.min(1, this.length/2) : Math.max(this.length-1, this.length/2);
+    return !occupied(this.x + u*this.tx - this.tz*.45, this.z + u*this.tz + this.tx*.45);
+  }
+
+  private solid(u: number, y: number, v: number, w: number, h: number, d: number,
+                paint: T.ColorRepresentation, material: Part['material'], tile?: number, roll = 0, pitch = 0) {
+    const x = this.x + this.tx * u - this.tz * v, z = this.z + this.tz * u + this.tx * v;
+    const span = Math.abs(w * Math.cos(roll)) + Math.abs(h * Math.sin(roll));
+    const depth = Math.abs(d * Math.cos(pitch)) + Math.abs(h * Math.sin(pitch));
+    const height = Math.abs(h * Math.cos(pitch) * Math.cos(roll)) + Math.abs(d * Math.sin(pitch)) + Math.abs(w * Math.sin(roll));
+    const tint = new T.Color(paint);
+    const box = { x, y, z, width: this.horizontal ? span : depth, depth: this.horizontal ? depth : span,
+      height, material, color: tint.getHex() };
+    const wall = material === 'brick';
+    this.layer.add(this.id, box, (batch, b) => {
+      const len = this.horizontal ? b.width : b.depth, thick = this.horizontal ? b.depth : b.width;
+      const du = this.along * (this.horizontal ? b.x - x : b.z - z);
+      const dv = -this.inward * (this.horizontal ? b.z - z : b.x - x);
+      const bx = x + du * this.tx - dv * this.tz, bz = z + du * this.tz + dv * this.tx;
+      const intact = len === span && b.height === height && thick === depth;
+      const body = tint.clone();
+      if (wall) body.multiplyScalar(intact ? .66 : .57 + .11 * Math.sin(b.x*31 + b.y*79 + b.z*19));
+      batch.trim.add(bx, b.y, bz, intact ? w : len, intact ? h : b.height, intact ? d : thick,
+        body, this.angle, intact ? roll : 0, intact ? pitch : 0);
+      // 只给仍处在原表面的材料贴图；凿进去后显露的芯材不重复显示招牌或窗户。
+      if ((!wall && tile === undefined) || dv + thick / 2 < depth / 2 - 1e-5) return;
+      const left = du - len / 2, right = du + len / 2, bottom = b.y - b.height / 2;
+      const px = x - (depth / 2 + .0015) * this.tz, pz = z + (depth / 2 + .0015) * this.tx;
+      let uv: number[];
+      if (tile === undefined) {
+        uv = [(u + left)/3.52, (bottom + .04)/3.6, (u + right)/3.52, (bottom + b.height + .04)/3.6];
+      } else {
+        const [tx, ty, tw, th] = tileBounds(tile);
+        const s = (offset: number) => (tx + 3 + (offset/w + .5) * (tw-6)) / 2048;
+        const t = (elevation: number) => 1 - (ty + 3 + (.5 - (elevation-y)/h) * (th-6)) / 2048;
+        uv = [s(left), t(bottom), s(right), t(bottom + b.height)];
+      }
+      (wall ? batch.walls : batch.glass).quad(px + this.tx * left, pz + this.tz * left,
+        px + this.tx * right, pz + this.tz * right, bottom, b.height, wall ? tint : white, tile, uv);
+    });
+  }
+
+  override panel(u: number, y: number, v: number, w: number, h: number, tile: number) {
+    if (y + h/2 > this.limit) return super.panel(u, y, v, w, h, tile);
+    const glass = tile < 12;
+    if (glass) this.openings.push({ left: u-w/2, right: u+w/2, bottom: y-h/2, top: y+h/2 });
+    const depth = glass ? .046 : .009;
+    this.solid(u, y, v-depth/2, w, h, depth, glass ? 0x648292 : 0x726150, glass ? 'glass' : 'wood', tile);
+  }
+
+  override box(u: number, y: number, v: number, w: number, h: number, d: number,
+               color: T.ColorRepresentation, roll = 0, pitch = 0) {
+    if (y-h/2 > this.limit) return super.box(u, y, v, w, h, d, color, roll, pitch);
+    const material = pitch > 0 ? 'fabric' : color === '#c9bba4' ? 'concrete' : h > .6 && w > 1 ? 'wood' : 'metal';
+    this.solid(u, y, v, w, h, d, color, material, undefined, roll, pitch);
+  }
+
+  // 按各排实窗高度切成水平带，避开整张玻璃后的实心砖墙。
+  masonry(fixed: Blocks, height: number, color: T.Color) {
+    const edges = [...new Set([-.04, this.limit, ...this.openings.flatMap(p => [p.bottom, p.top])])].sort((a,b) => a-b);
+    for (let i=1; i<edges.length; i++) {
+      const y = (edges[i] + edges[i-1]) / 2, h = edges[i] - edges[i-1];
+      let start = 0;
+      const fill = (end: number) => {
+        const count = Math.ceil((end-start) / 3.2);
+        if (end-start < .005 || h < .005) return;
+        const width = (end-start) / count;
+        for (let k=0; k<count; k++) this.solid(start + (k+.5)*width, y, -.14, width, h, .28, color, 'brick');
+      };
+      for (const p of this.openings.filter(p => p.bottom < y && p.top > y).sort((a,b) => a.left-b.left)) {
+        fill(p.left);
+        start = Math.max(start, p.right);
+      }
+      fill(this.length);
+    }
+    if (height > this.limit) {
+      fixed.walls.quad(this.x, this.z, this.x + this.tx*this.length, this.z + this.tz*this.length,
+        this.limit, height-this.limit, color, undefined, [0, (this.limit+.04)/3.6, this.length/3.52, (height+.04)/3.6]);
+    }
+  }
+}

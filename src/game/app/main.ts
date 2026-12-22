@@ -3,25 +3,16 @@ import { createTools } from '../rendering/tools';
 import { projection } from '../rendering/changes';
 import { actions } from '../ui/actions';
 import { cast, type Mark } from '../destruction/damage';
-import { partition } from '../destruction/structure';
 import { collapse } from '../destruction/collapse';
-import source from '../city/orchard.json';
-import { district } from '../city/district';
-import { buildFacades } from '../city/facades';
-import { buildStreets } from '../city/streets';
-import { buildParked } from '../assets/parked';
-import { buildTrees } from '../assets/trees';
 import { daylight } from '../rendering/daylight';
-import { buildApartment } from '../world/apartment';
-import { buildShell } from '../world/shell';
-import { installWindows } from '../world/windows';
-import { buildRooms } from '../rendering/rooms';
-import { buildEnvelope } from '../rendering/shell';
+import { orchard, workshop } from '../world/scenes';
+import { recentModel, installModel } from '../persistence/workshop';
+import { installImporter } from '../ui/importer';
 import { locomotion } from '../gameplay/locomotion';
 import { setupGrip } from '../gameplay/grab';
 import { fixedClock } from './clock';
 import { strokes } from '../gameplay/stroke';
-import { blueprint, WorldState } from '../world/state';
+import { WorldState } from '../world/state';
 import { controls } from '../ui/controls';
 import { viewport } from '../core/viewport';
 import { initialize } from '../rendering/renderer';
@@ -39,18 +30,22 @@ async function start() {
   const camera = new PerspectiveCamera(66, 1, .04, 300);
   const sun = daylight(scene, renderer);
   if (low) renderer.shadowMap.enabled = false;
-  const city = district(source);
-  const facade = buildFacades(scene, city.buildings);
-  const objects = [...buildStreets(scene, city), ...buildParked(scene), ...buildTrees(scene)];
-  const rooms = buildApartment(), shell = buildShell();
-  const exterior = installWindows(partition(shell));
-  const world = new WorldState(blueprint(city, objects, [...partition(rooms),...exterior,...facade.fixtures,
-    {id:'120/tower',kind:'fixture',material:'metal',x:-11.05,y:10.33,z:11.2,
-      width:2.76,height:5.16,depth:2.76,color:0x956646}]));
-  buildRooms(scene, rooms);
-  buildEnvelope(scene, exterior);
-  const { parts } = world.blueprint;
-  const walk = locomotion(city, objects, parts, world.missing);
+  const recent = await recentModel().catch(()=>undefined);
+  const model = options.has('model') ? recent : undefined;
+  const {aspect,fov} = viewport(innerWidth,innerHeight,devicePixelRatio);
+  const {initial,facade} = model ? workshop(scene,model.asset,aspect,fov) : orchard(scene);
+  if (model) {
+    document.title = '模型工坊 · '+model.asset.name;
+    canvas.setAttribute('aria-label',document.title);
+    document.querySelector('#area')!.textContent = '模型工坊';
+    document.querySelector('dialog p')!.textContent = model.asset.name;
+    document.querySelector('#home')!.lastChild!.textContent = '返回起点';
+    sun.position.set(9,16,10);
+    Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10,far:42});
+    sun.shadow.camera.updateProjectionMatrix();
+  }
+  const world = new WorldState(initial);
+  const walk = locomotion(initial.city, initial.objects, initial.parts, world.missing,initial.yard?.limit);
   const view = projection(scene, world, facade);
   const grip = await setupGrip(scene, world, view.effects.impact);
   const building = collapse(world,view,grip);
@@ -58,7 +53,7 @@ async function start() {
   const stable = () => world.sign.sleeping && rubble.stable() && player.grounded && walk.safe(player);
   const tools = createTools(renderer, canvas);
   const dir = new Vector3();
-  const stroke = strokes(tools.start, area => tools.swing(building.strike(camera.position,dir,area)));
+  const stroke = strokes(tools.start, (area,single) => tools.swing(building.strike(camera.position,dir,area,single)));
   const action = actions(canvas,()=>{ stroke.reset(); tools.reset(); });
   const buttons = action.state;
   const pause = document.querySelector('dialog')!;
@@ -82,12 +77,13 @@ async function start() {
   }
   apply(null);
   const saves = await installSaves({
+    model:model?.id,
     stable,
     validPart: id => view.parts.has(id),
     release: () => { action.cancel(); grip.release(); },
     capture: () => {
       const {x, y, z, yaw, pitch} = player;
-      return {version: 2, scene: 'orchard-1', player: {x, y, z, yaw, pitch},
+      return {version: 2, scene: model ? 'workshop' : 'orchard-1', model:model?.id, player: {x, y, z, yaw, pitch},
         cuts: [...world.cuts].flatMap(([id,list])=>list.map(c=>({id,...c}))),
         stress:[...world.supports.stress],failed:[...world.supports.failed],rubble:rubble.save(),
         retained:[...world.supports.retained].map(([id,boxes])=>({id,
@@ -96,6 +92,16 @@ async function start() {
     },
     apply,
   });
+  function switchScene(active:boolean) {
+    if (active) options.set('model','');
+    else options.delete('model');
+    location.hash = options.toString();
+    location.reload();
+  }
+  installImporter(model?.asset.name,async asset=>{
+    if (asset) await installModel(asset);
+    switchScene(!!asset);
+  },recent && {name:recent.asset.name,resume:()=>switchScene(true)});
   window.addEventListener('keydown', e => {
     if (e.code === 'KeyR' && !e.repeat && !pause.open) void saves.rebuild();
   });
@@ -147,7 +153,7 @@ async function start() {
       if (changed || moving) {
         walk.rubble(world.debris);
         saves.changed();
-        world.change('building:120');
+        if (!model) world.change('building:120');
         redraw = true;
       }
       buttons.pressed = false;

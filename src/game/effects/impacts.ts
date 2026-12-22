@@ -35,29 +35,28 @@ function nearest(part: ApartmentPart, point: Point) {
   return { axis, sign, center, half };
 }
 
-export function createImpacts(scene: T.Scene) {
+export function createImpacts(scene: T.Scene, streetHeight:(x:number,z:number)=>number = ()=>.15) {
   const sound = impulseAudio();
   const shards = glassShards(scene);
-  const blocks = voxels(scene);
+  const blocks = voxels(scene, streetHeight);
   const chips = Array.from({length: 384}, () => ({
     pos: new T.Vector3(), speed: new T.Vector3(), life: 0, age: 0, size: 0,
-    color: new T.Color(), flat: false, angle: 0, spin: 0,
+    color: new T.Color(), flat: false, angle: 0, spin: 0, spark:false,
   }));
-  const stone = new T.DodecahedronGeometry(1);
-  const vertex = stone.getAttribute('position');
-  for (let i = 0; i < vertex.count; i++) {
-    const x = vertex.getX(i), y = vertex.getY(i), z = vertex.getZ(i);
-    const s = .81 + .26 * Math.sin(x * 11 + y * 5 + z * 7);
-    vertex.setXYZ(i, x * s, y * s, z * s);
-  }
-  stone.computeVertexNormals();
-  const debris = new T.InstancedMesh(stone, new T.MeshLambertMaterial({flatShading: true}), chips.length);
+  const stone = new T.BoxGeometry();
+  const debris = new T.InstancedMesh(stone, new T.MeshLambertMaterial(), chips.length);
+  const sparks = new T.InstancedMesh(stone, new T.MeshBasicMaterial({toneMapped:false}), chips.length);
+  const forward = new T.Vector3(0,0,1), travel = new T.Vector3();
   debris.name = '局部碎屑';
-  debris.frustumCulled = false;
-  debris.setColorAt(0, chips[0].color);
-  debris.instanceColor!.setUsage(T.DynamicDrawUsage);
-  debris.count = 0;
-  scene.add(debris);
+  sparks.name = '金属火花';
+  for (const mesh of [debris,sparks]) {
+    mesh.frustumCulled = false;
+    mesh.setColorAt(0, chips[0].color);
+    mesh.instanceColor!.setUsage(T.DynamicDrawUsage);
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    mesh.count = 0;
+    scene.add(mesh);
+  }
   const cloud = dustTexture();
   const pale = new T.Color(0xe7ddce);
   const dust = Array.from({ length: 40 }, () => {
@@ -91,31 +90,43 @@ export function createImpacts(scene: T.Scene) {
       chip.spin = 7 + Math.random() * 18;
       chip.color.setHex(tint).multiplyScalar(0.67 + Math.random() * 0.71);
       chip.flat = flat;
+      chip.spark = part.material==='metal' && !ground && i%2===0;
+      if (chip.spark) {
+        chip.life = .08 + Math.random()*.16;
+        chip.size = .008 + Math.random()*.008;
+        chip.speed.setComponent(axis, sign*(.3+Math.random()*.9));
+        chip.speed.y -= 1.2;
+      }
     }
   }
 
-  function burst(part: ApartmentPart, point: Point, dir?:T.Vector3, area=false) {
-    if (part.material === 'glass') shards.split(part, point);
+  function burst(part: ApartmentPart, point: Point, dir?:T.Vector3, area=false, single=false) {
+    if (single) {
+      if (part.material==='metal') scatter(part,point,.25,false);
+    } else if (part.material === 'glass') shards.split(part, point);
     else scatter(part, point, 1, false);
-    if (dir && (part.material==='brick' || part.material==='concrete')) {
-      const size = area ? 1.12 : .43;
-      for(let i=0;i<(area?6:3);i++) {
+    const wood = part.material==='wood';
+    if (dir && (part.material==='brick' || part.material==='concrete' || wood)) {
+      const size = single ? .12 : area ? 1.12 : wood ? .26 : .43;
+      const count = single ? 1 : area ? 6 : wood ? 2 : 3;
+      for(let i=0;i<count;i++) {
         const puff = dust[dustIndex++ % dust.length];
         const angle = (i+Math.random())*2.4;
-        puff.sprite.position.set(...point).addScaledVector(dir,-.1);
+        puff.sprite.position.set(...point).addScaledVector(dir,-.06);
         puff.speed.set(Math.sin(angle)*size,(.5+Math.random())*size,Math.cos(angle)*size)
-          .addScaledVector(dir,-.38);
+          .addScaledVector(dir,-.26);
+        puff.sprite.position.addScaledVector(puff.speed,.19);
         puff.age = 0;
         puff.life = .24+size*.46+Math.random()*.15;
         puff.size = size*(.77+Math.random()*.47);
-        puff.density = .36;
+        puff.density = single ? .15 : wood ? .22 : .31;
         puff.roll = Math.random()*1.3-.65;
         puff.sprite.material.rotation = angle;
-        puff.sprite.material.color.setHex(part.material==='brick'?0xc9896b:0xb3b4ae).lerp(pale,.46);
+        puff.sprite.material.color.setHex(wood?0xc79d62:part.material==='brick'?0xc9896b:0xb3b4ae).lerp(pale,.46);
       }
     }
-    vibration = Math.max(vibration, part.material === 'glass' ? .002 : area ? .009 : .005);
-    sound.play(part.material, area ? 1 : .78, false);
+    vibration = Math.max(vibration, single ? .001 : part.material === 'glass' ? .002 : area ? .009 : .005);
+    sound.play(part.material, single ? .44 : area ? 1 : .78, false);
   }
 
   function impact(part: ApartmentPart, point: Point, speed: number) {
@@ -161,7 +172,7 @@ export function createImpacts(scene: T.Scene) {
     for (const source of sources) source.life -= dt;
     shards.tick(dt);
     blocks.tick(dt);
-    let count = 0;
+    debris.count = sparks.count = 0;
     for (const chip of chips) {
       if (chip.age >= chip.life) continue;
       chip.age += dt;
@@ -170,7 +181,7 @@ export function createImpacts(scene: T.Scene) {
         chip.angle += chip.spin * dt;
         chip.speed.y -= 9.81 * dt;
         chip.pos.addScaledVector(chip.speed, dt);
-        const surface = .15 + chip.size * .37;
+        const surface = (chip.pos.y<.25 ? streetHeight(chip.pos.x,chip.pos.z) : 0) + chip.size * .37;
         if (chip.pos.y < surface && chip.speed.y < 0) {
           chip.pos.y = surface;
           chip.speed.multiplyScalar(.54);
@@ -179,17 +190,24 @@ export function createImpacts(scene: T.Scene) {
         }
       }
       helper.position.copy(chip.pos);
-      helper.rotation.set(chip.angle, chip.angle * .74, chip.angle * .56);
-      const size = chip.size * Math.min(1, (chip.life - chip.age) * 1.5);
-      helper.scale.set(size, size * .6, size * (chip.flat ? .12 : .76));
+      if (chip.spark) {
+        const heat = 1-chip.age/chip.life;
+        chip.color.setRGB(1,.24+.73*heat,.015+.51*heat*heat);
+        helper.quaternion.setFromUnitVectors(forward,travel.copy(chip.speed).normalize());
+        helper.scale.set(chip.size*heat,chip.size*heat,chip.size*heat*8);
+      } else {
+        helper.rotation.set(chip.angle, chip.angle * .74, chip.angle * .56);
+        const size = chip.size * Math.min(1, (chip.life - chip.age) * 1.5);
+        helper.scale.set(size, size * .75, size * (chip.flat ? .16 : .86));
+      }
       helper.updateMatrix();
-      debris.setMatrixAt(count, helper.matrix);
-      debris.setColorAt(count++, chip.color);
+      const mesh = chip.spark ? sparks : debris;
+      mesh.setMatrixAt(mesh.count, helper.matrix);
+      mesh.setColorAt(mesh.count++, chip.color);
     }
-    debris.count = count;
-    if (count) {
-      debris.instanceMatrix.needsUpdate = true;
-      debris.instanceColor!.needsUpdate = true;
+    for (const mesh of [debris,sparks]) if (mesh.count) {
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.instanceColor!.needsUpdate = true;
     }
     for (const puff of dust) {
       const sprite = puff.sprite;
@@ -218,7 +236,7 @@ export function createImpacts(scene: T.Scene) {
     shards.reset();
     sound.reset();
     for (const source of sources) source.life = 0;
-    debris.count = chipIndex = dustIndex = nextSource = vibration = phase = 0;
+    sparks.count = debris.count = chipIndex = dustIndex = nextSource = vibration = phase = 0;
   }
   function shake() {
     if (reducedMotion.matches || vibration < .00005) return 0;

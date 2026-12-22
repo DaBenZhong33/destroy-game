@@ -1,0 +1,44 @@
+import type {Material, Mesh} from 'three/webgpu';
+
+export type MaterialId = 'wood' | 'metal' | 'glass' | 'brick' | 'concrete' | 'fabric';
+export type MeshRule = {
+  material: MaterialId;
+  color: number;
+  anchor?: boolean;
+  protected?: boolean;
+};
+export type Region = {
+  min: [number,number,number];
+  max: [number,number,number];
+  set: Partial<MeshRule>;
+};
+export type BakeOptions = {
+  name: string;
+  length: number;
+  pitch: number;
+  solid: boolean;
+  foundation: boolean;
+  regions?: Region[];
+  resolve: (mesh: Mesh, material: Material) => MeshRule;
+};
+
+// 资源仅含整数格、材质和规则，不保留 Three 对象、地图编号或预制断裂面。
+export type VoxelBox = MeshRule & {x:number; y:number; z:number; w:number; h:number; d:number};
+export type VoxelAsset = {
+  name: string;
+  pitch: number;
+  size: [number,number,number];
+  boxes: VoxelBox[];
+};
+
+export interface Part extends MeshRule {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  width: number;
+  height: number;
+  depth: number;
+  kind: 'floor' | 'wall' | 'step' | 'rail' | 'fixture' | 'furniture' | 'voxel';
+  grid?: {group:string; pitch:number};
+}

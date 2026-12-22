@@ -5,6 +5,8 @@ import {carve, chiselCut, type Cut} from '../destruction/fracture.ts';
 import {connected} from '../destruction/connectivity.ts';
 import {fragments} from '../destruction/fragments.ts';
 import {structural} from '../destruction/structure.ts';
+import {clusters, roadside, voxelized} from '../destruction/assemblies.ts';
+import {materials} from '../engine/materials.ts';
 import type {WorldState} from '../world/state.ts';
 import type {ApartmentPart as Part} from '../world/apartment.ts';
 import type {DebrisSave} from '../persistence/snapshot.ts';
@@ -109,7 +111,8 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     for (const b of boxes) {
       const c = physics.createCollider(R.ColliderDesc.cuboid(b.width*.493,b.height*.493,b.depth*.493)
         .setTranslation(b.x-center.x,b.y-center.y,b.z-center.z)
-        .setFriction(.65).setMass(structural(b) ? b.width*b.height*b.depth*320 : Math.max(.6,b.width*b.height*b.depth*105))
+        .setFriction(.65).setMass(b.grid ? b.width*b.height*b.depth*materials[b.material].density :
+          structural(b) ? b.width*b.height*b.depth*320 : Math.max(.6,b.width*b.height*b.depth*105))
         .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),body);
       owners.set(c.handle, d);
     }
@@ -199,6 +202,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
   }
   function split(d: Debris, point: Vector3, speed: number, energy: number) {
     const box = d.boxes[0];
+    if (box.grid) return false;
     if (!structural(box)) {
       const threshold = {glass:6, wood:95, fabric:160, metal:350, concrete:220, brick:150}[box.material];
       if (d.level > 0 || d.boxes.length > 1 || energy < threshold) return false;
@@ -234,9 +238,10 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     if (nearest && box) return {piece: nearest, box, distance: range, point: from.clone().addScaledVector(ray,range)};
   }
   function chisel({piece: d, point, box}: NonNullable<ReturnType<typeof hit>>, dir: Vector3, area: boolean,
-                  emit: (part: Part, cut: Cut, x: number, y: number, z: number, cell: Cell) => void) {
+                  emit: (part: Part, cut: Cut, x: number, y: number, z: number, cell: Cell) => void, single = false) {
     const original = parts.get(box.id)!;
-    if (!structural(original) || d.level === 4) {
+    if (original.protected) return;
+    if ((!single && !voxelized(original) && !world.cuts?.has(box.id)) || d.level === 4) {
       wakeAround(d);
       const push = dir.clone().normalize().multiplyScalar(d.mass * (area ? 4.2 : 2.3));
       d.body.applyImpulse(push,true);
@@ -245,20 +250,24 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     }
     // 碰撞劈开的残块仍在原件局部坐标上切割；变换仅用于投射工具和散块。
     const local = point.clone().applyMatrix4(d.inverse);
-    const cut = area ? {x:local.x,y:local.y,z:local.z,radius:1.16}
-      : chiselCut(original, local, dir.clone().transformDirection(d.inverse));
+    const cut: Cut = area ? {x:local.x,y:local.y,z:local.z,radius:1.16,axis:'y',depth:1.16}
+      : chiselCut(original, local, dir.clone().transformDirection(d.inverse),single,box);
     const worldCut = {...cut, x:point.x,y:point.y,z:point.z};
     const chip = new Vector3();
     let changed = false;
-    const boxes = carve(original,[cut],.1,(x,y,z,cell) => {
-      changed = true;
-      chip.set(x,y,z).applyMatrix4(d.matrix);
-      emit(original,worldCut,chip.x,chip.y,chip.z,{...cell,matrix:d.matrix});
-    },d.boxes);
+    const boxes = d.boxes.flatMap(b=>{
+      if (single && b!==box) return [b];
+      const source = parts.get(b.id)!;
+      return carve(source,[cut],.1,(x,y,z,cell) => {
+        changed = true;
+        chip.set(x,y,z).applyMatrix4(d.matrix);
+        emit(source,worldCut,chip.x,chip.y,chip.z,{...cell,matrix:d.matrix});
+      },[b]);
+    });
     if (!changed) return;
 
     wakeAround(d);
-    replace(d,connected(boxes),d.level);
+    replace(d,roadside(box.id) ? clusters(boxes) : connected(boxes),d.level);
   }
   function before(target?: Vector3) {
     let active = false;

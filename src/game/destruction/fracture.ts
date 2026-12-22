@@ -1,8 +1,9 @@
-import type { ApartmentPart } from '../world/apartment.ts';
+import type { Part as ApartmentPart } from '../engine/types.ts';
+import {materials} from '../engine/materials.ts';
 import type { Point } from './damage.ts';
 
 type Axis = keyof Point;
-export type Cut = Point & { radius: number; depth?: number; axis?: Axis; released?: true };
+export type Cut = Point & { radius: number; depth?: number; axis?: Axis; released?: true; single?: true };
 const size = { x: 'width', y: 'height', z: 'depth' } as const;
 
 export function thicknessAxis(part: ApartmentPart): Axis {
@@ -11,10 +12,29 @@ export function thicknessAxis(part: ApartmentPart): Axis {
   return part.width < part.depth ? 'x' : 'z';
 }
 
-export function chiselCut(part: ApartmentPart, {x,y,z}: Point, dir: Point): Cut {
-  const axis = part.kind === 'step' && Math.abs(dir.y) > Math.abs(dir.z) ? 'y' : thicknessAxis(part);
-  const concrete = part.material === 'concrete';
-  return {x,y,z,axis, radius: concrete ? .235 : .295, depth: concrete ? .064 : .092};
+export function chiselCut(part: ApartmentPart, point: Point, dir: Point, single = false, hit = part): Cut {
+  let axis = thicknessAxis(part);
+  let alignment = 0;
+  // 只在射线真正进入的面上选法线，斜着敲坑壁也能向侧面扩孔。
+  for (const a of ['x','y','z'] as const) {
+    if (Math.abs(dir[a]) > alignment && Math.abs(point[a] - hit[a] + Math.sign(dir[a])*hit[size[a]]/2) < 1e-5) {
+      axis = a;
+      alignment = Math.abs(dir[a]);
+    }
+  }
+  if (single) {
+    const inside = (a: Axis) => {
+      const r = hit[size[a]]/2 - 1e-6;
+      return Math.min(hit[a]+r, Math.max(hit[a]-r, point[a]+dir[a]*1e-6));
+    };
+    return {x:inside('x'),y:inside('y'),z:inside('z'),radius:.075,axis,depth:.05,single:true};
+  }
+  const {radius,depth} = materials[part.material];
+  if (part.grid) {
+    const {pitch} = part.grid;
+    return {x:point.x,y:point.y,z:point.z,axis,radius:Math.max(radius,pitch*1.5),depth:Math.max(depth,pitch*.8)};
+  }
+  return {x:point.x,y:point.y,z:point.z,axis,radius,depth};
 }
 
 // 以世界坐标扰动边缘，同一击跨分区、读档重算时保持一致。
@@ -26,7 +46,8 @@ function edge(angle: number, phase: number) {
 type Emit = (x:number,y:number,z:number,cell: Pick<ApartmentPart,'width'|'height'|'depth'>) => void;
 export function carve(part: ApartmentPart, cuts: readonly Cut[], resolution = .1,
                       removed?: Emit, initial?: readonly ApartmentPart[]): ApartmentPart[] {
-  if (!cuts.length) return initial ? [...initial] : [part];
+  if (!cuts.length || part.protected) return initial ? [...initial] : [part];
+  if (part.grid) resolution = part.grid.pitch;
   if (!Number.isFinite(resolution) || resolution <= 0) throw new RangeError('切割精度必须为正数');
   const n = thicknessAxis(part);
   // 动态残骸的旧断边可能不在网格线上。只在各实心盒内部切割，不回填原缺口。
@@ -42,11 +63,23 @@ function carveBox(part: ApartmentPart, n: Axis, cuts: readonly Cut[], resolution
   const du = width / cols, dv = height / rows;
   // 每列用位掩码保存厚度方向的空格。共振和旧版切口仍整列贯穿。
   const thickness = part[size[n]], front = part[n] - thickness / 2;
-  const layers = cuts.some(c=>c.depth) ? Math.min(30,Math.max(1,Math.round(thickness/.05))) : 1;
+  const layers = cuts.some(c=>c.depth) ? Math.min(30,Math.max(1,Math.round(thickness/(part.grid?.pitch ?? .05)))) : 1;
   const dn = thickness / layers, empty = (1 << layers) - 1;
   const cell = {width:n==='x'?dn:du,height:n==='y'?dn:dv,depth:n==='z'?dn:n==='y'?dv:du};
   let grid: Uint32Array | undefined;
   for (const [ordinal,c] of cuts.entries()) {
+    if (c.single) {
+      const i = Math.floor((c[u]-left)/du), j = Math.floor((c[v]-bottom)/dv), k = Math.floor((c[n]-front)/dn);
+      if (i<0 || i>=cols || j<0 || j>=rows || k<0 || k>=layers) continue;
+      const index = j*cols+i;
+      grid ??= new Uint32Array(cols*rows);
+      if (removed && ordinal===cuts.length-1 && !(grid[index] & (1<<k))) {
+        const x=left+(i+.5)*du, y=bottom+(j+.5)*dv, z=front+(k+.5)*dn;
+        removed(n==='x'?z:x,n==='y'?z:y,n==='z'?z:n==='y'?y:x,cell);
+      }
+      grid[index] |= 1<<k;
+      continue;
+    }
     const normal = Math.max(0, Math.abs(c[n] - part[n]) - part[size[n]] / 2);
     const r2 = c.radius ** 2 - (c.depth ? 0 : normal ** 2);
     if (!(r2 > 0) || !(c.radius > 0)) continue;

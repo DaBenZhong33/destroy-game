@@ -1,6 +1,8 @@
 import { Color, type Scene } from 'three/webgpu';
-import { Attachments, Blocks, Front } from '../assets/facadeGeometry';
-import { shops } from '../assets/facadeTextures';
+import { Attachments, Blocks, Front } from '../assets/facadeGeometry.ts';
+import { brickTexture, frontageTexture, shops } from '../assets/facadeTextures.ts';
+import { frontage, StreetFront } from '../world/frontage.ts';
+import { prepare } from '../gameplay/walk.ts';
 import type { Building } from './types';
 
 const bricks = ['#cc8062', '#c9b89d', '#c17354', '#dfb67e', '#be776c', '#ba9c7e', '#ad6650', '#e1daca'];
@@ -193,6 +195,9 @@ function decorate(f: Front, top: number, seed: number, main: boolean, primary: b
 export function buildFacades(scene: Scene, buildings: readonly Building[]) {
   const motion = new Attachments();
   const fixed = new Blocks(), moving = new Blocks(motion);
+  const local = frontage();
+  const lots = buildings.map(prepare);
+  const occupied = (x: number, z: number) => lots.some(hit => hit(x, z, 0));
   for (const building of buildings) {
     const { id, height, rings } = building;
     const main = id === '120', seed = hash(id);
@@ -210,12 +215,22 @@ export function buildFacades(scene: Scene, buildings: readonly Building[]) {
       for (const [i, [x, z]] of path.entries()) {
         const [nx, nz] = path[(i + 1) % path.length];
         if (Math.hypot(nx - x, nz - z) < 0.001) continue;
+        if (!main && index === 0) {
+          const face = new StreetFront(batch, x, z, nx, nz, id, local, height);
+          if (face.reachable(occupied)) {
+            fronts.push(face);
+            continue;
+          }
+        }
         if (!main) batch.walls.quad(x, z, nx, nz, -0.04, height + 0.04, color);
         if (index === 0) fronts.push(new Front(batch, x, z, nx, nz));
       }
     }
     const primary = fronts.filter(f => f.street).sort((a, b) => b.length - a.length)[0];
-    for (const f of fronts) decorate(f, height, seed, main, f === primary);
+    for (const f of fronts) {
+      decorate(f, height, seed, main, f === primary);
+      if (f instanceof StreetFront) f.masonry(fixed, height, color);
+    }
     if (primary && (main || (seed % 5 === 0 && primary.length > 8 && height > 12))) {
       const ring = rings[0];
       const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]);
@@ -225,6 +240,8 @@ export function buildFacades(scene: Scene, buildings: readonly Building[]) {
       else waterTower(batch, x, height, z);
     }
   }
-  moving.finish(scene, fixed.finish(scene));
-  return motion;
+  const atlas = frontageTexture(), brick = brickTexture();
+  fixed.finish(scene, atlas, brick);
+  moving.finish(scene, atlas);
+  return Object.assign(motion, local.finish(scene, atlas, brick));
 }

@@ -1,7 +1,9 @@
-import type { ApartmentPart } from '../world/apartment.ts';
+import type { Part as ApartmentPart } from '../engine/types.ts';
+import {materials} from '../engine/materials.ts';
 
 export const hardness: Record<ApartmentPart['material'], number> = {
-  fabric: 1, glass: 2, wood: 3, brick: 4, concrete: 5, metal: 6,
+  fabric: materials.fabric.hardness, glass: materials.glass.hardness, wood: materials.wood.hardness,
+  brick: materials.brick.hardness, concrete: materials.concrete.hardness, metal: materials.metal.hardness,
 };
 export type Mark = { id: string; amount: number; point: [number, number, number] };
 export type Point = { x: number; y: number; z: number };
@@ -15,15 +17,21 @@ export function cast(parts: readonly ApartmentPart[], missing: ReadonlySet<strin
   const norm = Math.hypot(dir.x, dir.y, dir.z);
   if (!norm || !Number.isFinite(norm) || !(range > 0)) return;
   let distance = range / norm;
+  const halfX = dir.x*distance*.5, halfY = dir.y*distance*.5, halfZ = dir.z*distance*.5;
+  const cx = origin.x+halfX, cy = origin.y+halfY, cz = origin.z+halfZ;
   let part: ApartmentPart | undefined;
   // 将射线与三个轴向区间依次求交；平行于薄窗时避免除零。
   next: for (const p of parts) {
+    // 用整段工具射线的包围盒排掉远处街区，避免逐轴求交、查询已拆编号。
+    if (Math.abs(p.x-cx)>Math.abs(halfX)+p.width/2+1e-7 ||
+        Math.abs(p.z-cz)>Math.abs(halfZ)+p.depth/2+1e-7 ||
+        Math.abs(p.y-cy)>Math.abs(halfY)+p.height/2+1e-7) continue;
     if (missing.has(p.id)) continue;
     let near = 0, far = distance;
     for (const axis of axes) {
       const r = p[dimension[axis]] / 2, delta = p[axis] - origin[axis], v = dir[axis];
       if (!v) {
-        if (Math.abs(delta) > r) continue next;
+        if (Math.abs(delta) > r+1e-8) continue next;
         continue;
       }
       const a = (delta - r) / v, b = (delta + r) / v;

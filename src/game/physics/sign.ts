@@ -5,6 +5,7 @@ import { district } from '../city/district.ts';
 import type { Obstacle } from '../city/types.ts';
 import { streetLimit, streetHalfWidth } from '../gameplay/walk.ts';
 import type { ApartmentPart } from '../world/apartment.ts';
+import {assemblies, road, bedrock} from '../destruction/assemblies.ts';
 
 interface Point { x: number; y: number; z: number }
 export interface SignPose extends Point {
@@ -25,8 +26,10 @@ const still = { x: 0, y: 0, z: 0 };
 let ready: Promise<void> | undefined;
 
 // 用与画面相同的地块和人行道边界生成静态表面；主楼只使用可移除分件。
-function street(world: R.World, objects: readonly Obstacle[]) {
+function street(world: R.World, objects: readonly Obstacle[], parts:readonly ApartmentPart[]) {
   const city = district(orchard);
+  const groups = assemblies(parts);
+  const dug = parts.some(p=>road(p.id));
   const vertices: number[] = [], triangles: number[] = [];
   function extrude(rings: number[][][], height: number) {
     const offset = vertices.length / 3;
@@ -47,15 +50,15 @@ function street(world: R.World, objects: readonly Obstacle[]) {
       triangles.push(offset + top[i] * 2, offset + top[i + 2] * 2, offset + top[i + 1] * 2);
     }
   }
-  for (const s of city.sidewalks) extrude(s.rings, .15);
+  if (!dug) for (const s of city.sidewalks) extrude(s.rings, .15);
   for (const b of city.buildings) {
-    if (b.id !== '120' && b.rings[0].some(([x, z]) => Math.abs(x) < 48 && Math.abs(z) < 48)) {
+    if (b.id !== '120' && !groups.has('front/'+b.id) && b.rings[0].some(([x, z]) => Math.abs(x) < 48 && Math.abs(z) < 48)) {
       extrude(b.rings, b.height);
     }
   }
-  world.createCollider(R.ColliderDesc.trimesh(new Float32Array(vertices), new Uint32Array(triangles)));
+  if (triangles.length) world.createCollider(R.ColliderDesc.trimesh(new Float32Array(vertices), new Uint32Array(triangles)));
   const edge = streetLimit, half = streetHalfWidth;
-  world.createCollider(R.ColliderDesc.cuboid(edge, .5, edge).setTranslation(0, -.5, 0));
+  world.createCollider(R.ColliderDesc.cuboid(edge, .5, edge).setTranslation(0, (dug ? bedrock : 0)-.5, 0));
   function barrier(x0: number, x1: number, z0: number, z1: number) {
     world.createCollider(R.ColliderDesc.cuboid((x1 - x0) / 2, 40, (z1 - z0) / 2)
       .setTranslation((x0 + x1) / 2, 40, (z0 + z1) / 2));
@@ -72,17 +75,24 @@ function street(world: R.World, objects: readonly Obstacle[]) {
   barrier(-edge, west, half, edge);
   barrier(west, -half, south, edge);
   for (const o of objects) {
+    if (groups.has('prop/'+o.id)) continue;
     const h = o.id.startsWith('car:') ? 1.6 : o.id === 'hydrant' ? .9 : o.id === 'mailbox' ? 1.28 : 3;
     world.createCollider(R.ColliderDesc.cuboid(o.halfX, h / 2, o.halfZ).setTranslation(o.x, h / 2, o.z));
   }
 }
 
-export async function createSignPhysics(parts: readonly ApartmentPart[], objects: readonly Obstacle[]) {
+export async function createSignPhysics(parts: readonly ApartmentPart[], objects: readonly Obstacle[], limit?:number) {
   await (ready ??= R.init());
   const world = new R.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = 1 / 60;
   world.numSolverIterations = 10;
-  street(world, objects);
+  if (limit) {
+    world.createCollider(R.ColliderDesc.cuboid(limit,.5,limit).setTranslation(0,-.5,0));
+    for (const side of [-1,1]) {
+      world.createCollider(R.ColliderDesc.cuboid(.2,12,limit).setTranslation(side*(limit+.2),12,0));
+      world.createCollider(R.ColliderDesc.cuboid(limit,12,.2).setTranslation(0,12,side*(limit+.2)));
+    }
+  } else street(world, objects, parts);
   const colliders = new Map<string, R.Collider[]>();
   const installed = new Map<string, readonly ApartmentPart[]>();
   const ids = new Map<number, string>();

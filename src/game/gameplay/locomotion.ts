@@ -2,6 +2,7 @@ import type { City, Obstacle } from '../city/types.ts';
 import type { ApartmentPart } from '../world/apartment.ts';
 import type { Matrix4 } from 'three/webgpu';
 import { inStreet, prepare, type Player } from './walk.ts';
+import {assemblies, road, bedrock} from '../destruction/assemblies.ts';
 
 const radius = .30, height = 1.8, maxStep = .21, epsilon = 1e-6;
 
@@ -34,8 +35,12 @@ function column(p: Rotated, dx: number, dz: number, span: {low: number; high: nu
   return true;
 }
 
-export function locomotion(city: City, objects: Obstacle[], parts: readonly ApartmentPart[], missing: ReadonlySet<string> = new Set()) {
-  const neighbors = city.buildings.filter(b => b.id !== '120').map(prepare);
+export function locomotion(city: City, objects: Obstacle[], parts: readonly ApartmentPart[], missing: ReadonlySet<string> = new Set(),
+                           limit?:number) {
+  const groups = assemblies(parts);
+  const neighbors = city.buildings.filter(b => b.id !== '120' && !groups.has('front/'+b.id)).map(prepare);
+  const obstacles = objects.filter(o => !groups.has('prop/'+o.id));
+  const dug = parts.some(p=>road(p.id));
   const sidewalks = city.sidewalks.map(prepare);
   const apartment = city.buildings.find(b => b.id === '120');
   const interior = apartment && prepare(apartment);
@@ -80,7 +85,7 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
   }
 
   function clearance(x: number, z: number, feet: number, step: number) {
-    let floor = sidewalks.some(hit => hit(x, z, radius)) ? .15 : 0;
+    let floor = dug ? bedrock : sidewalks.some(hit => hit(x, z, radius)) ? .15 : 0;
     let ceiling = Infinity;
     const local = cells.get(key(Math.floor(x / 2), Math.floor(z / 2)));
     if (local) for (const p of local) {
@@ -104,8 +109,9 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
   }
 
   function allowed(x: number, z: number) {
+    if (limit) return Math.max(Math.abs(x),Math.abs(z)) <= limit-radius;
     return (inStreet(x, z) || interior?.(x, z, 0)) && !neighbors.some(hit => hit(x, z, .38)) &&
-      !objects.some(o => Math.abs(o.x - x) < o.halfX + .27 && Math.abs(o.z - z) < o.halfZ + .27);
+      !obstacles.some(o => Math.abs(o.x - x) < o.halfX + .27 && Math.abs(o.z - z) < o.halfZ + .27);
   }
   function safe({x, y, z}: Pick<Player, 'x' | 'y' | 'z'>) {
     if (!allowed(x, z)) return false;

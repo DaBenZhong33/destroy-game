@@ -10,6 +10,30 @@ const cut = {x: -2, y: 1.6, z: 2.9, radius: .21};
 const area = boxes => boxes.reduce((sum, b) => sum + b.width * b.height, 0);
 const ray = (boxes, x) => cast(boxes, new Set(), {x, y: 1.6, z: 1}, {x: 0, y: 0, z: 1}, 4);
 
+test('平行射线击中两个体素的公共边，不漏到背墙',()=>{
+  const surface = [1.5,1.7].map(y=>({...wall,y,height:.2}));
+  assert.equal(ray([...surface,{...wall,z:4}],-2).part.z,3);
+});
+
+test('精凿每击只取走准星下的一格，凿穿后保留四邻，重放与切削结果相同',()=>{
+  const cuts = [], removed = [], dir = {x:0,y:0,z:1};
+  let boxes = [wall];
+  const eye = {x:-2.04,y:1.64,z:1};
+  for (let i=0;i<4;i++) {
+    const {part,point} = cast(boxes,new Set(),eye,dir,4);
+    cuts.push(chiselCut(wall,point,dir,true,part));
+    boxes = carve(wall,cuts,.1,(x,y,z,cell)=>removed.push({x,y,z,cell}));
+    assert.equal(removed.length,i+1);
+    const {width,height,depth} = removed[i].cell;
+    assert.ok(Math.abs(width*height*depth-.0005)<1e-9);
+  }
+  assert.equal(cast(boxes,new Set(),eye,dir,4),undefined);
+  for (const [dx,dy] of [[.1,0],[-.1,0],[0,.1],[0,-.1]]) {
+    assert.ok(cast(boxes,new Set(),{...eye,x:eye.x+dx,y:eye.y+dy},dir,4));
+  }
+  assert.deepEqual(carve(wall,JSON.parse(JSON.stringify(cuts))),boxes);
+});
+
 test('砖墙首击留背面，反向落锤和坑底追击可打通，重放不重复发射', () => {
   const dir = {x:0,y:0,z:1};
   const first = chiselCut(wall,cut,dir);

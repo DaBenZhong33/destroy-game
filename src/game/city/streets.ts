@@ -1,6 +1,12 @@
 import * as THREE from 'three/webgpu';
-import { coverTexture, oneWayTexture, pavement, signTexture } from '../assets/streetTextures';
+import { difference, type Geom } from 'polyclip-ts';
+import { coverTexture, oneWayTexture, pavement, signTexture } from '../assets/streetTextures.ts';
 import type { City, Obstacle } from './types';
+import type { ApartmentPart } from '../world/apartment.ts';
+import { propBoxes } from '../world/props.ts';
+import { roadOutline, roadTiles, roads, type Stamp } from './road.ts';
+import { streetLimit } from '../gameplay/walk.ts';
+export { roadView } from './road.ts';
 
 const halfTurn = Math.PI / 2;
 const steel = 0x717575;
@@ -9,21 +15,45 @@ const yellow = 0xe69811;
 
 // 保留标准几何与实例变换，路缘、灯杆和接头不分别提交绘制。
 class Instances {
-  private readonly parts: { matrix: THREE.Matrix4; color: number }[] = [];
+  private readonly parts: { matrix: THREE.Matrix4; color: number; propId?: string }[] = [];
+  prop?: ReturnType<typeof propBoxes>;
 
-  constructor(private geometry: THREE.BufferGeometry, private material: THREE.Material) {}
+  private readonly geometry: THREE.BufferGeometry;
+  private readonly material: THREE.Material;
+
+  constructor(geometry: THREE.BufferGeometry, material: THREE.Material) {
+    this.geometry = geometry;
+    this.material = material;
+  }
 
   add(x: number, y: number, z: number, width: number, height: number, depth: number,
-      color: number, yaw = 0, tilt = 0) {
+      color: number, yaw = 0, tilt = 0, blockColor = color) {
     const matrix = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(tilt, yaw, 0, 'YXZ'));
     matrix.scale(new THREE.Vector3(width, height, depth)).setPosition(x, y, z);
-    this.parts.push({ matrix, color });
+    this.parts.push({ matrix, color, propId: this.prop?.id });
+    if (!this.prop || this.geometry instanceof THREE.PlaneGeometry) return;
+    // 柱体缩放给的是半径；倾斜的支臂分段包围，避免堵住三角形空隙。
+    if (this.geometry instanceof THREE.CylinderGeometry) {
+      width *= 2;
+      depth *= 2;
+    }
+    const count = tilt && tilt !== halfTurn ? 5 : 1;
+    const cosine = Math.cos(tilt), sine = Math.sin(tilt);
+    const swapped = Math.abs(Math.sin(yaw)) > .5;
+    const h = height / count * cosine + depth * sine;
+    const d = height / count * sine + depth * cosine;
+    for (let i = 0; i < count; i++) {
+      const offset = ((i + .5) / count - .5) * height;
+      this.prop.box(x + Math.sin(yaw) * offset * sine, y + offset * cosine, z + Math.cos(yaw) * offset * sine,
+        swapped ? d : width, h, swapped ? width : d, blockColor);
+    }
   }
 
   draw(scene: THREE.Scene, name: string, castsShadow = true) {
     if (!this.parts.length) return;
     const mesh = new THREE.InstancedMesh(this.geometry, this.material, this.parts.length);
     mesh.name = name;
+    if (this.parts.some(p => p.propId)) mesh.userData.propIds = this.parts.map(p => p.propId);
     const tint = new THREE.Color();
     this.parts.forEach(({ matrix, color }, i) => {
       mesh.setMatrixAt(i, matrix);
@@ -35,16 +65,30 @@ class Instances {
   }
 }
 
-function makeGround(scene: THREE.Scene, city: City) {
+function makeGround(scene: THREE.Scene, city: City, props?: ApartmentPart[]) {
   const asphalt = pavement('asphalt');
-  asphalt.repeat.set(40, 40);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(320, 320), new THREE.MeshLambertMaterial({ map: asphalt }));
+  asphalt.repeat.set(1/8, 1/8);
+  const outer = new THREE.Shape([[-160,-160],[160,-160],[160,160],[-160,160]].map(([x,z]) => new THREE.Vector2(x,z)));
+  if (props) {
+    props.push(...roadTiles(city));
+    outer.holes.push(new THREE.Path(roadOutline.map(([x,z]) => new THREE.Vector2(x,-z))));
+    const bed = new THREE.Mesh(new THREE.PlaneGeometry(2*streetLimit,2*streetLimit),
+      new THREE.MeshLambertMaterial({map:asphalt,color:0x6e625d}));
+    const uv = bed.geometry.attributes.uv;
+    for (let i=0; i<uv.count; i++) uv.setXY(i,uv.getX(i)*2*streetLimit,uv.getY(i)*2*streetLimit);
+    bed.rotation.x = -halfTurn;
+    bed.position.y = -.3;
+    bed.receiveShadow = true;
+    scene.add(bed);
+  }
+  const ground = new THREE.Mesh(new THREE.ShapeGeometry(outer), new THREE.MeshLambertMaterial({ map: asphalt }));
   ground.name = '沥青路面';
   ground.rotation.x = -halfTurn;
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const shapes = city.sidewalks.map(({ rings }) => {
+  const distant = city.sidewalks.flatMap(({rings}) => props ? difference(rings as Geom,[roadOutline]) : [rings]);
+  const shapes = distant.map(rings => {
     const paths = rings.map(ring => ring.map(([x, z]) => new THREE.Vector2(x, -z)));
     const shape = new THREE.Shape(paths[0]);
     shape.holes = paths.slice(1).map(points => new THREE.Path(points));
@@ -58,6 +102,7 @@ function makeGround(scene: THREE.Scene, city: City) {
   sidewalk.name = '人行道';
   sidewalk.receiveShadow = true;
   scene.add(sidewalk);
+  return {asphalt,concrete};
 }
 
 // 在给定的街道断面上，寻找道路中心到指定一侧的第一条路缘。
@@ -76,24 +121,54 @@ function curbAt(city: City, alongX: boolean, distance: number, side: number) {
   return closest;
 }
 
-export function buildStreets(scene: THREE.Scene, city: City): Obstacle[] {
-  makeGround(scene, city);
+export function buildStreets(scene: THREE.Scene, city: City, props?: ApartmentPart[]): Obstacle[] {
+  const ground = makeGround(scene, city, props);
   const obstacles: Obstacle[] = [];
   const enamel = new THREE.MeshLambertMaterial();
   const boxes = new Instances(new THREE.BoxGeometry(), enamel);
   const posts = new Instances(new THREE.CylinderGeometry(1, 1, 1, 16), enamel);
   const lamps = new Instances(new THREE.CylinderGeometry(1, 1, 1, 16), new THREE.MeshBasicMaterial());
-  const paint = new Instances(new THREE.PlaneGeometry(), new THREE.MeshLambertMaterial({ map: pavement('paint') }));
-  const covers = new Instances(new THREE.CircleGeometry(1, 40), new THREE.MeshLambertMaterial({ map: coverTexture() }));
+  const stripe = pavement('paint'), lid = coverTexture();
+  const paint = new Instances(new THREE.PlaneGeometry(), new THREE.MeshLambertMaterial({ map: stripe }));
+  const covers = new Instances(new THREE.CircleGeometry(1, 40), new THREE.MeshLambertMaterial({ map: lid }));
+  const road = {...ground, paint:stripe, cover:lid, stamps:[] as Stamp[]};
+  if (props) {
+    roads.set(scene,road);
+    const ctx = (lid.image as HTMLCanvasElement).getContext('2d')!;
+    ctx.resetTransform();
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.beginPath();
+    ctx.arc(192,192,192,0,Math.PI*2);
+    ctx.fill();
+  }
+  function mark(x:number,z:number,w:number,d:number,alongX:boolean) {
+    if (props) road.stamps.push({x,z,width:alongX?w:d,depth:alongX?d:w,turn:!alongX,cover:false});
+    else paint.add(x,.006,z,w,d,1,0xffffff,alongX ? 0 : halfTurn,-halfTurn);
+  }
   const blades = ['Rivington', 'Orchard'].map(name =>
     new Instances(new THREE.PlaneGeometry(), new THREE.MeshLambertMaterial({ map: signTexture(name) })));
   const arrows = [false, true].map(right =>
     new Instances(new THREE.PlaneGeometry(), new THREE.MeshLambertMaterial({ map: oneWayTexture(right) })));
 
+  function fixture(id: string, x: number, z: number, halfX: number, halfZ: number) {
+    obstacles.push({ id, x, z, halfX, halfZ });
+    // 远景灯柱在可行走范围及工具射程外，不参加物理模拟。
+    const prop = props && Math.max(Math.abs(x), Math.abs(z)) <= 50 ? propBoxes(props, id) : undefined;
+    for (const group of [boxes, posts, lamps, ...blades, ...arrows]) group.prop = prop;
+  }
+
   for (const { points } of city.curbs) {
     for (let i = 1; i < points.length; i++) {
-      const [x, z] = points[i - 1];
-      const dx = points[i][0] - x, dz = points[i][1] - z;
+      let [x,z] = points[i-1], [u,v] = points[i];
+      if (props) {
+        const a = Math.max(Math.abs(x),Math.abs(z)), b = Math.max(Math.abs(u),Math.abs(v));
+        if (a <= streetLimit && b <= streetLimit) continue;
+        if (Math.min(a,b) < streetLimit) {
+          const f = (streetLimit-a)/(b-a), px=x+(u-x)*f, pz=z+(v-z)*f;
+          if (a < 42) { x=px; z=pz; } else { u=px; v=pz; }
+        }
+      }
+      const dx = u - x, dz = v - z;
       const length = Math.hypot(dx, dz);
       if (length < .002) continue;
       boxes.add(x + dx / 2, .08, z + dz / 2, length + .008, .16, .18, 0xb9b5aa, -Math.atan2(dz, dx));
@@ -101,12 +176,12 @@ export function buildStreets(scene: THREE.Scene, city: City): Obstacle[] {
   }
 
   function post(x: number, z: number, top: number, radius: number) {
-    posts.add(x, (top + .15) / 2, z, radius, top - .15, radius, steel);
+    fixture(`pole:${x.toFixed(3)}:${z.toFixed(3)}`, x, z, radius * 1.95, radius * 1.95);
+    posts.add(x, (top + .73) / 2, z, radius, top - .73, radius, steel);
     posts.add(x, .23, z, radius * 1.95, .16, radius * 1.95, 0x4b5050);
-    posts.add(x, .47, z, radius * 1.45, .4, radius * 1.45, 0x676d6d);
+    posts.add(x, .49, z, radius * 1.45, .36, radius * 1.45, 0x676d6d);
     posts.add(x, .7, z, radius * 1.6, .06, radius * 1.6, steel);
     posts.add(x, top, z, radius * 1.15, .06, radius * 1.15, 0x5d615e);
-    obstacles.push({ id: `pole:${x.toFixed(3)}:${z.toFixed(3)}`, x, z, halfX: radius * 1.95, halfZ: radius * 1.95 });
   }
 
   function streetSigns(x: number, z: number) {
@@ -114,14 +189,14 @@ export function buildStreets(scene: THREE.Scene, city: City): Obstacle[] {
     posts.add(x, 3.247, z, .074, .047, .074, steel);
     blades.forEach((blade, i) => {
       const y = 3.45 - .41 * i, angle = i * halfTurn;
-      boxes.add(x, y, z, 1.82, .385, .038, 0x93a69e, angle);
+      boxes.add(x, y, z, 1.82, .385, .038, 0x93a69e, angle, 0, 0x076340);
       for (const side of [-1, 1]) {
         blade.add(x + side * Math.sin(angle) * .022, y, z + side * Math.cos(angle) * .022,
           1.81, .375, 1, 0xffffff, side === 1 ? angle : angle + Math.PI);
       }
     });
     const angle = x < 0 ? 0 : halfTurn;
-    boxes.add(x, 2.53, z, 1.14, .365, .12, steel, angle);
+    boxes.add(x, 2.53, z, 1.14, .365, .12, steel, angle, 0, 0x111517);
     for (const side of [-1, 1]) {
       const right = (angle === halfTurn) === (side === 1);
       arrows[Number(right)].add(x + side * Math.sin(angle) * .063, 2.53, z + side * Math.cos(angle) * .063,
@@ -160,6 +235,7 @@ export function buildStreets(scene: THREE.Scene, city: City): Obstacle[] {
   }
 
   function hydrant(x: number, z: number) {
+    fixture('hydrant', x, z, .23, .2);
     const body = 0x34373a, cap = 0xba4825;
     posts.add(x, .57, z, .143, .8, .143, body);
     for (const y of [.19, .45, .88]) posts.add(x, y, z, .178, .065, .178, 0x262b2e);
@@ -176,10 +252,10 @@ export function buildStreets(scene: THREE.Scene, city: City): Obstacle[] {
       posts.add(x + dx * .225, .68, z + dz * .225, .107, .052, .107, cap, angle, halfTurn);
       boxes.add(x + dx * .26, .68, z + dz * .26, .064, .064, .047, body, angle);
     }
-    obstacles.push({ id: 'hydrant', x, z, halfX: .23, halfZ: .2 });
   }
 
   function mailbox(x: number, z: number) {
+    fixture('mailbox', x, z, .28, .26);
     const blue = 0x20528b;
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       boxes.add(x + sx * .235, .34, z + sz * .18, .058, .38, .061, blue);
@@ -190,11 +266,11 @@ export function buildStreets(scene: THREE.Scene, city: City): Obstacle[] {
     boxes.add(x, 1.17, z + .269, .46, .04, .079, 0x426b96);
     boxes.add(x, .888, z + .239, .266, .152, .015, 0xe6dfca);
     boxes.add(x, .907, z + .25, .234, .071, .01, 0x39629b);
-    obstacles.push({ id: 'mailbox', x, z, halfX: .28, halfZ: .26 });
   }
 
   for (const [x, z] of [[1.9, -1.3], [-2.5, 12], [-23, .7], [28, -1.75], [.9, -32]]) {
-    covers.add(x, .009, z, .385, .385, 1, 0xffffff, 0, -halfTurn);
+    if (props) road.stamps.push({x,z,width:.77,depth:.77,turn:false,cover:true});
+    else covers.add(x, .009, z, .385, .385, 1, 0xffffff, 0, -halfTurn);
   }
   for (const alongX of [true, false]) {
     const point = (along: number, across: number): [number, number] => alongX ? [along, across] : [across, along];
@@ -206,11 +282,11 @@ export function buildStreets(scene: THREE.Scene, city: City): Obstacle[] {
       const count = Math.floor((b - a) / .9);
       for (let i = 0; i < count; i++) {
         const [x, z] = point(center, (a + b) / 2 + (i - (count - 1) / 2) * .9);
-        paint.add(x, .006, z, 2.67, .48, 1, 0xffffff, alongX ? 0 : halfTurn, -halfTurn);
+        mark(x,z,2.67,.48,alongX);
       }
       if (sign > 0) {
         const [x, z] = point(center + 2.1, (a + b) / 2);
-        paint.add(x, .006, z, .32, b - a - .7, 1, 0xffffff, alongX ? 0 : halfTurn, -halfTurn);
+        mark(x,z,.32,b-a-.7,alongX);
       }
       for (const side of [-1, 1]) {
         const corner = sign * (sign < 0 && side > 0 ? 7.25 : 6.65);

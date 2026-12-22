@@ -1,5 +1,6 @@
 import { inStreet } from '../gameplay/walk.ts';
 import type { Cut } from '../destruction/fracture.ts';
+import { bedrock } from '../destruction/assemblies.ts';
 
 type Pose = { x: number; y: number; z: number; qx: number; qy: number; qz: number; qw: number };
 
@@ -10,7 +11,8 @@ export type DebrisSave = Pose & {
 
 export type SaveSnapshot = {
   version: 2;
-  scene: 'orchard-1';
+  scene: 'orchard-1' | 'workshop';
+  model?: string;
   player: { x: number; y: number; z: number; yaw: number; pitch: number };
   damage: { id: string; amount: number; point: [number, number, number] }[];
   cuts: (Cut & {id: string})[];
@@ -25,16 +27,22 @@ const record = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const within = (v: unknown, min: number, max: number): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+// 街边整根装饰条的另一端可伸出可步行区。
+function localBounds(id:string, box: Record<string,unknown>) {
+  const limit = id.startsWith('front/') ? 55 : 45;
+  return within(box.x,-limit,limit) && within(box.y,-1,16) && within(box.z,-limit,limit);
+}
 
 function rotation(v: Record<string, unknown>) {
   return within(v.qx, -1, 1) && within(v.qy, -1, 1) && within(v.qz, -1, 1) && within(v.qw, -1, 1) &&
     Math.abs(Math.hypot(v.qx, v.qy, v.qz, v.qw) - 1) < .001;
 }
 
-export function validateSnapshot(value: unknown, validPart: (id: string) => boolean): value is SaveSnapshot {
-  if (!record(value) || value.version !== 2 || value.scene !== 'orchard-1') return false;
+export function validateSnapshot(value: unknown, validPart: (id: string) => boolean, model?:string): value is SaveSnapshot {
+  if (!record(value) || value.version !== 2 || value.scene !== (model ? 'workshop' : 'orchard-1') ||
+      value.model !== model) return false;
   const { player: p, damage, cuts, failed, stress, rubble, sign: s, retained } = value;
-  if (!record(p) || !within(p.x, -42, 42) || !within(p.z, -42, 42) || !within(p.y, -.1, 12) ||
+  if (!record(p) || !within(p.x, -42, 42) || !within(p.z, -42, 42) || !within(p.y, bedrock-.01, 12) ||
       !within(p.pitch, -Math.PI / 2, Math.PI / 2) || !Number.isFinite(p.yaw)) return false;
   if (!Array.isArray(damage) || damage.length > 10000) return false;
   const seen = new Set<string>();
@@ -47,8 +55,9 @@ export function validateSnapshot(value: unknown, validPart: (id: string) => bool
   if (!Array.isArray(cuts) || cuts.length > 10000) return false;
   for (const c of cuts) {
     if (!record(c) || typeof c.id !== 'string' || !validPart(c.id) || !within(c.radius, Number.MIN_VALUE, 8) ||
-        !within(c.x, -45, 45) || !within(c.y, -1, 16) || !within(c.z, -45, 45)) return false;
+        !localBounds(c.id,c)) return false;
     if (c.released !== undefined && c.released !== true) return false;
+    if (c.single !== undefined && (c.single !== true || c.depth === undefined)) return false;
     if (c.axis !== undefined || c.depth !== undefined) {
       if (!within(c.depth,.001,8) || (c.axis !== 'x' && c.axis !== 'y' && c.axis !== 'z')) return false;
     }
@@ -69,7 +78,7 @@ export function validateSnapshot(value: unknown, validPart: (id: string) => bool
       count+=entry.boxes.length;
       if (count>12000) return false;
       for (const b of entry.boxes) {
-        if (!record(b) || !within(b.x,-45,45) || !within(b.y,-1,16) || !within(b.z,-45,45) ||
+        if (!record(b) || !localBounds(entry.id,b) ||
             !within(b.width,Number.MIN_VALUE,20) || !within(b.height,Number.MIN_VALUE,20) ||
             !within(b.depth,Number.MIN_VALUE,20)) return false;
       }
@@ -83,7 +92,7 @@ export function validateSnapshot(value: unknown, validPart: (id: string) => bool
     if (count > 12000) return false;
     for (const b of r.boxes) {
       if (!record(b) || typeof b.id !== 'string' || !validPart(b.id) ||
-          !within(b.x, -45, 45) || !within(b.y, -1, 16) || !within(b.z, -45, 45) ||
+          !localBounds(b.id,b) ||
           !within(b.width, Number.MIN_VALUE, 20) || !within(b.height, Number.MIN_VALUE, 20) ||
           !within(b.depth, Number.MIN_VALUE, 20)) return false;
     }

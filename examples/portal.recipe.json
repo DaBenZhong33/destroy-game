@@ -1,0 +1,17 @@
+{
+  "length": 4,
+  "pitch": 0.1,
+  "solid": true,
+  "foundation": false,
+  "byMesh": {
+    "Left": { "material": "brick", "color": 12607552 },
+    "Right": { "material": "brick", "color": 12607552 },
+    "Beam": { "material": "wood", "color": 13535037 }
+  },
+  "regions": [
+    {
+      "min": [0, 0, 0], "max": [40, 2, 8],
+      "set": { "anchor": true, "protected": true, "material": "concrete", "color": 9147042 }
+    }
+  ]
+}

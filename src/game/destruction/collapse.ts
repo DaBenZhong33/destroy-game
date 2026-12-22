@@ -12,6 +12,8 @@ import {mounts} from './mounts.ts';
 import {fragments} from './fragments.ts';
 import {openWindows} from '../world/windows.ts';
 import {cell, foundation, structural} from './structure.ts';
+import {assemblies, assemblyId, road, roadside, unanchored, voxelized} from './assemblies.ts';
+import {instances, unsupportedComponents} from '../engine/instance.ts';
 
 const volume = (parts: Part[]) => parts.reduce((v,p) => v+p.width*p.height*p.depth,0);
 export function collapse(world: WorldState, view: ReturnType<typeof projection>, grip: Awaited<ReturnType<typeof setupGrip>>) {
@@ -20,12 +22,20 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
   const {rubble} = grip;
   const {effects} = view;
   const rest = new Vector3();
-  const checkSupport = parts.some(foundation);
-  const detached = mounts(parts);
+  const models = instances(parts);
+  const house = parts.filter(p=>!p.grid && !roadside(p.id) && !road(p.id));
+  const checkSupport = house.some(foundation);
+  const detached = mounts(house);
+  const street = assemblies(parts);
+  const terrain = parts.filter(p=>road(p.id));
+  const bases = [...street].filter(([id])=>id.startsWith('prop/')).map(([id,group])=>({
+    id, feet:group.filter(b=>b.y-b.height/2<=.19),
+  }));
+  const changedGroups = new Map<string,Vector3>();
   const removed: Part[] = [];
   let changedStructure=false;
   const frames = new Map<Part, Part[]>();
-  for (const p of parts) {
+  for (const p of house) {
     const boxes = openWindows(p);
     if (boxes[0] !== p) frames.set(p,boxes);
   }
@@ -44,6 +54,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
   }
   function restore(save: SaveSnapshot | null) {
     removed.length=0;
+    changedGroups.clear();
     changedStructure=false;
     lastImpact.clear();
     secondary = 0;
@@ -83,9 +94,12 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     }
     grip.restore(save?.sign);
     if (save) rubble.reset(save.rubble);
+    else for (const [id,group] of models) releaseGroup(id,rest,group);
+    removed.length=0;
     refresh();
   }
   function carvePanel(p: Part, cut: Cut, dir:Vector3, eye?:Vector3) {
+    if (p.protected) return;
     const list = cuts.get(p.id) ?? [];
     const before = remnants.get(p.id) ?? [p];
     // 旧切口重放会再次包含已脱落的岛。只对上一帧仍在墙上的材料发射、生成刚体。
@@ -96,9 +110,10 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     const carved = carve(p,partial?[cut]:[...list,cut],.1,(x,y,z,cell)=>{
       if (present(x,y,z)) effects.blocks.emit(p,cut,dir,x,y,z,{...cell,eye});
     },partial?before:undefined).flatMap(openWindows);
-    const {fixed:boxes,loose} = foundation(p) ? {fixed:carved,loose:[]} : separate(p,carved);
+    const {fixed:boxes,loose} = p.grid || foundation(p) || roadside(p.id) || road(p.id)
+      ? {fixed:carved,loose:[]} : separate(p,carved);
     const loss = volume(before) - volume(boxes);
-    if (loss < .00001) return;
+    if (loss < 1e-9) return;
     for (const group of loose) {
       const b = group[0];
       if (!present(b.x,b.y,b.z)) continue;
@@ -111,7 +126,13 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     cuts.set(p.id,[...list,loose.length ? {...cut,released:true} : cut]);
     remnants.set(p.id,boxes);
     if (partial) supports.retained.set(p.id,boxes);
-    changedStructure = true;
+    if (structural(p)) changedStructure = true;
+    if (p.grid) changedGroups.set(p.grid.group,dir);
+    if (roadside(p.id)) changedGroups.set(assemblyId(p.id),dir);
+    if (road(p.id)) for (const {id,feet} of bases) {
+      if (feet.some(b=>Math.abs(b.x-cut.x)<b.width/2+cut.radius*1.15 &&
+          Math.abs(b.z-cut.z)<b.depth/2+cut.radius*1.15)) changedGroups.set(id,dir);
+    }
     removed.push(p);
     marks.delete(p.id);
     if (!boxes.length) remove(p);
@@ -137,7 +158,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
   function apply(event: Mark, dir=new Vector3(0,-1,0), eye?:Vector3) {
     const p = view.parts.get(event.id)!;
     if (missing.has(p.id)) return;
-    if (structural(p)) {
+    if (voxelized(p) || cuts.has(p.id)) {
       const [x,y,z] = event.point;
       carvePanel(p,chiselCut(p,{x,y,z},dir),dir,eye);
       effects.burst(p,event.point,dir);
@@ -158,21 +179,41 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     }
     dirty = true;
   }
-  function strike(from: Vector3, dir: Vector3, area: boolean) {
+  function strike(from: Vector3, dir: Vector3, area: boolean, single = false) {
     const range = area ? 8 : 3;
     const hit = cast(world.surfaces,missing,from,dir,range);
     const loose = rubble.hit(from,dir,hit?.distance ?? range);
     if (loose) {
-      effects.burst(loose.box,loose.point.toArray(),dir,area);
-      rubble.chisel(loose,dir,area,(part,cut,x,y,z,cell)=>effects.blocks.emit(part,cut,dir,x,y,z,{...cell,eye:from}));
+      if (loose.box.protected) return false;
+      effects.burst(loose.box,loose.point.toArray(),dir,area,single);
+      rubble.chisel(loose,dir,area,(part,cut,x,y,z,cell)=>effects.blocks.emit(part,cut,dir,x,y,z,{...cell,eye:from}),single);
       dirty = true;
       return true;
     }
     if (!hit) return false;
     const {x,y,z} = hit.point;
-    const p = hit.part;
+    const p = view.parts.get(hit.part.id)!;
+    if (p.protected) return false;
     if (!area) {
-      apply({id:p.id,amount:1,point:[x,y,z]},dir,from);
+      if (!single && !voxelized(p) && !cuts.has(p.id)) {
+        apply({id:p.id,amount:1,point:[x,y,z]},dir,from);
+        return true;
+      }
+      const cut = chiselCut(p,hit.point,dir,single,hit.part);
+      carvePanel(p,cut,dir,from);
+      if (!single) {
+        // 同一次挥锤在相邻分区和同一装配件上共用落点，不穿透背后的独立物体。
+        const group = p.grid ? models.get(p.grid.group)! :
+          roadside(p.id) ? street.get(assemblyId(p.id))! : road(p.id) ? terrain : house;
+        for (const b of group) {
+          if (b === p || missing.has(b.id) || !voxelized(b)) continue;
+          if (Math.abs(b.x-x)>b.width/2+cut.radius*1.15 || Math.abs(b.y-y)>b.height/2+cut.radius*1.15 ||
+              Math.abs(b.z-z)>b.depth/2+cut.radius*1.15) continue;
+          if (structural(p) && (!structural(b) || p.kind!==b.kind)) continue;
+          carvePanel(b,cut,dir,from);
+        }
+      }
+      effects.burst(p,[x,y,z],dir,false,single);
       return true;
     }
     const cut = {x,y,z,radius:1.16};
@@ -183,9 +224,10 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       const dz = Math.max(0,Math.abs(b.z-z)-b.depth/2);
       const dist = Math.hypot(dx,dy,dz);
       if (dist > 1.32) continue;
-      if (structural(b)) {
+      if (voxelized(b) || cuts.has(b.id)) {
         if (b.kind === 'floor' && p.kind !== 'floor' && dy > .32) continue;
-        carvePanel(b,cut,dir,from);
+        if (road(b.id) && !road(p.id) && dy>.32) continue;
+        carvePanel(b,structural(b) ? cut : {...cut,axis:'y',depth:cut.radius},dir,from);
       } else if (dist < 1.08) {
         const trim = b.id.startsWith('decor/') || b.id.startsWith('shell/window/');
         const amount = trim && dist<.78 ? hardness[b.material] : Math.max(1,4.5-2.4*dist);
@@ -196,8 +238,10 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
         ]},dir,from);
       }
     }
-    if (structural(p)) {
+    if (voxelized(p) || cuts.has(p.id)) {
       effects.burst(p,[x,y,z],dir,true);
+    }
+    if (structural(p)) {
       for (let i=0;i<4 && world.debris.size < 250;i++) {
         const a = i*1.71 + x, dx = Math.cos(a)*.48, dy = Math.sin(a)*.48;
         const chip = {...p, width:.17+.18*Math.abs(dx),height:.13+.21*Math.abs(dy),depth:.15,
@@ -210,7 +254,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
   // 每构件取本步最重一击，过滤擦碰与同一落点的接触抖动。
   function crush({id,point,speed,mass}: {id:string;point:[number,number,number];speed:number;mass:number}) {
     const p = view.parts.get(id);
-    if (!p || missing.has(id) || foundation(p) || world.tick - (lastImpact.get(id) ?? -Infinity) < 18) return;
+    if (!p || p.protected || missing.has(id) || foundation(p) || road(id) || world.tick - (lastImpact.get(id) ?? -Infinity) < 18) return;
     const energy = .5 * mass * speed * speed;
     const threshold = p.material === 'glass' ? 45 : structural(p) ? (p.material === 'brick' ? 950 : 1750) : 310;
     if (energy < threshold) return;
@@ -229,7 +273,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     secondary++;
   }
   function release() {
-    const falling = unsupported(parts,missing,remnants);
+    const falling = unsupported(house,missing,remnants);
     for (const {part,boxes} of falling) {
       const before = remnants.get(part.id) ?? [part];
       const keep = before.filter(b=>!boxes.includes(b));
@@ -247,7 +291,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     for (const p of detached(missing,remnants)) {
       remove(p);
       supports.retained.set(p.id,[]);
-      rubble.spawn([p],0,rest,rest);
+      rubble.spawn(remnants.get(p.id) ?? [p],0,rest,rest);
     }
     if (world.sign?.detached===false && changedStructure) {
       const held = parts.some(p=>p.id.startsWith('shell/front@') && !missing.has(p.id) &&
@@ -256,10 +300,41 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       if (!held) grip.unmount();
     }
   }
+  function releaseGroup(id: string,dir:Vector3,members:Part[]) {
+    const current = members.flatMap(p=>missing.has(p.id) ? [] : remnants.get(p.id) ?? [p]);
+    const groups = members[0].grid ? unsupportedComponents(current) : unanchored(id,current,terrain.length ? b=>{
+      const bottom = b.y-b.height/2;
+      for (const dx of [-.47,0,.47]) for (const dz of [-.47,0,.47])
+        if (world.ground(b.x+dx*b.width,b.z+dz*b.depth) >= bottom-.04) return true;
+      return false;
+    } : undefined);
+    if (!groups.length) return;
+    const loose = new Set(groups.flat());
+    for (const p of members) {
+      if (missing.has(p.id)) continue;
+      const before = remnants.get(p.id) ?? [p];
+      const keep = before.filter(b=>!loose.has(b));
+      if (keep.length === before.length) continue;
+      supports.retained.set(p.id,keep);
+      remnants.set(p.id,keep);
+      if (!keep.length) remove(p);
+      else grip.replace(p.id,keep);
+    }
+    // 先撤掉所有静态碰撞体，再按连通组创建刚体，保留每块的材质和局部位置。
+    for (const boxes of groups) {
+      if (id.startsWith('prop/tree:') || id.startsWith('prop/pole:')) {
+        const push = new Vector3(dir.x,0,dir.z).multiplyScalar(1.3);
+        const spin = new Vector3(push.z,0,-push.x).multiplyScalar(.46);
+        rubble.spawn(boxes,0,push,spin);
+      } else rubble.spawn(boxes,0,rest,rest);
+    }
+  }
   function step() {
     if (!dirty) return false;
     if (checkSupport && changedStructure) release();
-    if (removed.length) dropAttachments();
+    if (removed.some(p=>!p.grid && !roadside(p.id) && !road(p.id))) dropAttachments();
+    for (const [id,dir] of changedGroups) releaseGroup(id,dir,models.get(id) ?? street.get(id)!);
+    changedGroups.clear();
     changedStructure = false;
     if (removed.length && world.debris.size) rubble.wakeAt(removed);
     removed.length=0;

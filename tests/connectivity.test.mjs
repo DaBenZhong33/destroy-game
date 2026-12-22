@@ -67,15 +67,16 @@ test('整圈凿穿只掉一次，继续敲旁边和重开都不把切下的墙�
   }
   const center = b=>Math.abs(b.x-panel.x)<=b.width/2 && Math.abs(b.y-panel.y)<=b.height/2;
   trace();
-  trace();
   assert.ok(world.surfaces.some(center));
   assert.ok(!pieces.some(chunk=>chunk.some(center)));
-  const hits = world.cuts.get(panel.id).length;
   trace();
-  assert.equal(world.cuts.get(panel.id).length,hits+1);
   assert.equal(pieces.filter(chunk=>chunk.some(center)).length,1);
   assert.ok(!world.surfaces.some(center));
   const count = pieces.length;
+  const hits = world.cuts.get(panel.id).length;
+  trace();
+  assert.equal(world.cuts.get(panel.id).length,hits);
+  assert.equal(pieces.length,count);
   hammer(1.2,1.2);
   const saved = world.surfaces;
   building.restore({damage:[],cuts:world.cuts.get(panel.id).map(c=>({...c,id:panel.id})),

@@ -1,10 +1,12 @@
 import { createElement, Download, History, RotateCcw, Save, Undo2, Upload, X, type IconNode } from 'lucide';
 import { openDatabase, readSlots, writeSlots, type Changes } from './database.ts';
 import { validateSnapshot, type SaveSnapshot } from './snapshot.ts';
+import { workshopDb } from './workshop.ts';
 
 export { validateSnapshot, type SaveSnapshot };
 
 export interface SaveHooks {
+  model?: string;
   capture(): SaveSnapshot;
   apply(snapshot: SaveSnapshot | null): void;
   release(): void;
@@ -73,7 +75,8 @@ export async function installSaves(hooks: SaveHooks) {
   let waiting: ((stable: boolean) => void) | undefined;
   const transient = '本地存储不可用，仅本次有效，请导出文件。';
   const failed = '写入失败，已保留原存档。可导出文件。';
-  const valid = (value: unknown) => validateSnapshot(value, hooks.validPart);
+  if (hooks.model) ui.reset.lastChild!.textContent = '重建模型';
+  const valid = (value: unknown) => validateSnapshot(value, hooks.validPart, hooks.model);
   function buttons() {
     ui.restore.disabled = busy || !slots.manual;
     ui.undo.disabled = busy || !slots.before;
@@ -84,7 +87,7 @@ export async function installSaves(hooks: SaveHooks) {
   buttons();
   ui.message.textContent = '自动续玩已开启';
   try {
-    db = await openDatabase();
+    db = await openDatabase(hooks.model ? workshopDb : undefined);
     const data = await readSlots(db);
     for (const key of ['manual', 'before', 'auto'] as const) {
       const snapshot = data[key];
@@ -105,7 +108,7 @@ export async function installSaves(hooks: SaveHooks) {
   buttons();
 
   async function commit(changes: Changes) {
-    if (db) await writeSlots(db, changes);
+    if (db) await writeSlots(db, changes, hooks.model);
     Object.assign(slots, changes);
   }
   function capture() {
@@ -173,7 +176,7 @@ export async function installSaves(hooks: SaveHooks) {
         hooks.apply(structuredClone(snapshot));
       }
       dirty = false;
-      const result = { backup: '已备份当前进度', rebuild: '街区已重建', restore: '已恢复进度' }[action];
+      const result = { backup: '已备份当前进度', rebuild: hooks.model ? '模型已重建' : '街区已重建', restore: '已恢复进度' }[action];
       ui.notify(db ? result : result + '。' + transient);
     } catch {
       ui.notify(failed);

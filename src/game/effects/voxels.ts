@@ -8,11 +8,23 @@ type Cell = Pick<ApartmentPart,'width'|'height'|'depth'> & {
   eye?: {x:number; y:number; z:number};
 };
 
+// 小块首次停稳时把最近的一个面贴平地面，保留绕竖轴的朝向。
+const up = new T.Vector3(0,1,0), normal = new T.Vector3(), align = new T.Quaternion();
+function settle(rotation:T.Quaternion) {
+  normal.copy(up).applyQuaternion(align.copy(rotation).invert());
+  const x=Math.abs(normal.x), y=Math.abs(normal.y), z=Math.abs(normal.z);
+  const axis = x > y ? x > z ? 0 : 2 : y > z ? 1 : 2;
+  const sign = Math.sign(normal.getComponent(axis));
+  normal.setScalar(0).setComponent(axis,sign).applyQuaternion(rotation);
+  rotation.premultiply(align.setFromUnitVectors(normal,up));
+}
+
 // 只为本次由实心变为空的格子分配实例。弹跳和滚动是局部特效，大块仍由 Rapier 接管。
-export function voxels(scene:T.Scene) {
+export function voxels(scene:T.Scene, streetHeight:(x:number,z:number)=>number = ()=>.15) {
   const pool = Array.from({length:3200},()=>({
     position:new T.Vector3(), velocity:new T.Vector3(), tint:new T.Color(), scale:new T.Vector3(),
     rotation:new T.Quaternion(), axis:new T.Vector3(), expires:0, spin:0, floor:0, fresh:false,
+    street:false, bounce:0,
   }));
   const geometry = new T.BoxGeometry();
   const color = [];
@@ -22,6 +34,7 @@ export function voxels(scene:T.Scene) {
   }
   geometry.setAttribute('color',new T.Float32BufferAttribute(color,3));
   const mesh = new T.InstancedMesh(geometry,new T.MeshLambertMaterial({vertexColors:true}),pool.length);
+  mesh.receiveShadow = true;
   mesh.setColorAt(0,new T.Color());
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   mesh.instanceColor!.setUsage(T.DynamicDrawUsage);
@@ -34,6 +47,8 @@ export function voxels(scene:T.Scene) {
   const subdivisions = (length:number) => Math.min(5,Math.max(1,Math.ceil(length/.135)));
   let next=0, total=0, time=0, wake=Infinity;
   function emit(p:ApartmentPart, cut:Cut, dir:T.Vector3, x:number,y:number,z:number, cell?:Cell) {
+    // 大范围共振一次挖走数千格，仅抽样发射临时散块，保留可见的坑底和边缘。
+    if (cut.radius>1 && cut.depth && Math.random()>.14) return;
     if (cell) size.set(cell.width,cell.height,cell.depth);
     else {
       const normal = p.kind==='floor' ? 'y' : p.width<p.depth && p.kind!=='step' ? 'x':'z';
@@ -43,8 +58,11 @@ export function voxels(scene:T.Scene) {
     if (cell?.matrix) frame.setFromRotationMatrix(cell.matrix);
     else frame.identity();
     // 整列切通时只细分长边；逐层凿掉的小格保持一个实例。格心已是世界坐标。
-    const nx=subdivisions(size.x), ny=subdivisions(size.y), nz=subdivisions(size.z);
+    const nx=p.grid ? 1 : subdivisions(size.x), ny=p.grid ? 1 : subdivisions(size.y), nz=p.grid ? 1 : subdivisions(size.z);
     const dx=size.x/nx, dy=size.y/ny, dz=size.z/nz;
+    const wood = p.material==='wood', metal = p.material==='metal';
+    const upper = y>4 && p.kind!=='floor' && !cell?.matrix &&
+      (p.id?.startsWith('120/') || p.id?.startsWith('shell/'));
     wake=time;
     for (let i=0;i<nx;i++) for (let j=0;j<ny;j++) for (let k=0;k<nz;k++) {
       const b = pool[mesh.count < pool.length ? mesh.count++ : next++ % pool.length];
@@ -55,16 +73,24 @@ export function voxels(scene:T.Scene) {
       b.rotation.copy(frame);
       b.scale.set(dx,dy,dz).multiplyScalar(.82+Math.random()*.16);
       b.tint.setHex(p.color).multiplyScalar(.56+Math.random()*.66);
-      if (p.material==='brick') b.tint.lerp(brick,.3+Math.random()*.4);
+      if (p.material==='brick') b.tint.lerp(brick,.48+Math.random()*.32);
       b.velocity.subVectors(b.position,cut);
       const falloff = Math.min(1,b.velocity.length()/cut.radius);
-      const strength = (.68+cut.radius*.55)*(1.25-falloff*.55);
+      const strength = (.68+cut.radius*.55)*(1.25-falloff*.55)*(wood ? 1.16 : metal ? .78 : 1);
       const forward = !cut.depth && b.velocity.dot(dir) > .05;
       b.velocity.multiplyScalar(2.7).addScaledVector(dir,forward ? 1.4 : -.7-Math.random());
       b.velocity.x+=(Math.random()-.5)*2.8;
       b.velocity.y+=.35+Math.random()*1.9;
       b.velocity.z+=(Math.random()-.5)*2.8;
       b.velocity.multiplyScalar(strength);
+      // 单格凿出的碎块从孔口弹回，避免随机初速把唯一的碎块送进墙里。
+      if (cut.single) {
+        const side = Math.random()<.5 ? -.74 : .74;
+        b.velocity.copy(dir).multiplyScalar(-1.75);
+        b.velocity.x += dir.z*side;
+        b.velocity.z -= dir.x*side;
+        b.velocity.y += .74;
+      }
       // 水平速度按指数衰减，反向位移上界为初速除以阻尼；留出镜头前的净空。
       const eye=cell?.eye;
       if (eye) away.set(b.position.x-eye.x,0,b.position.z-eye.z);
@@ -73,9 +99,11 @@ export function voxels(scene:T.Scene) {
       const closing=-b.velocity.dot(away.normalize());
       if (closing>limit) b.velocity.addScaledVector(away,closing-limit);
       b.axis.set(Math.random()-.5,Math.random()-.5,Math.random()-.5).normalize();
-      b.spin=4+Math.random()*11;
-      b.expires=time+7+Math.random()*5;
-      b.floor=cell?.floor ?? (y>4 && p.kind!=='floor' && !cell?.matrix ? 3.95 : .15);
+      b.spin=(4+Math.random()*11)*(wood ? 1.3 : metal ? .66 : 1);
+      b.bounce=metal ? .32 : wood ? .24 : .19;
+      b.expires=time+(cut.radius>1 && cut.depth ? 2+Math.random()*3 : 7+Math.random()*5);
+      b.street=cell?.floor===undefined && !upper;
+      b.floor=cell?.floor ?? (upper ? 3.95 : 0);
     }
   }
   function tick(dt:number) {
@@ -104,12 +132,23 @@ export function voxels(scene:T.Scene) {
         b.rotation.premultiply(turn.setFromAxisAngle(b.axis,b.spin*dt));
       }
       matrix.compose(b.position,b.rotation,size.copy(b.scale).multiplyScalar(Math.min(1,remaining)));
-      const e=matrix.elements, ground=b.floor+.5*(Math.abs(e[1])+Math.abs(e[5])+Math.abs(e[9]));
-      if (!b.spin || b.position.y<=ground && b.velocity.y<0) {
-        b.position.y=e[13]=ground;
-        b.velocity.multiplyScalar(.43);
-        b.velocity.y*=-.44;
-        b.spin=b.velocity.y>.52 ? b.spin*.4 : 0;
+      const e=matrix.elements;
+      const bottom=b.position.y-.5*(Math.abs(e[1])+Math.abs(e[5])+Math.abs(e[9]));
+      if (b.street && b.spin && b.velocity.y<0 && bottom<=.15) {
+        b.floor=streetHeight(b.position.x,b.position.z);
+      }
+      if (!b.spin || bottom<=b.floor && b.velocity.y<0) {
+        if (b.spin) {
+          b.velocity.x*=.51;
+          b.velocity.z*=.51;
+          b.velocity.y*=-b.bounce;
+          b.spin=b.velocity.y>.52 ? b.spin*.4 : 0;
+          if (!b.spin) {
+            settle(b.rotation);
+            matrix.compose(b.position,b.rotation,size);
+          }
+        }
+        b.position.y=e[13]=b.floor+.5*(Math.abs(e[1])+Math.abs(e[5])+Math.abs(e[9]));
       }
       mesh.setMatrixAt(i,matrix);
       moved=true;

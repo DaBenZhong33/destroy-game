@@ -1,5 +1,7 @@
 import * as T from 'three/webgpu';
+import { attribute, materialColor, mix, texture } from 'three/tsl';
 import { brickTexture } from '../assets/facadeTextures';
+import { thicknessAxis } from '../destruction/fracture';
 import { structural } from '../destruction/structure';
 import type { ApartmentPart as Part } from '../world/apartment';
 import { roomSurfaces } from './rooms';
@@ -10,6 +12,37 @@ const unit = new T.BoxGeometry();
 const p = unit.attributes.position, n = unit.attributes.normal, indices = unit.index!;
 const identity = new T.Matrix4();
 const capacity = 128;
+const cells = 16;
+
+// 每格的骨料、崩边和细小凹坑固定在断面坐标中，合并盒体或移动残骸时纹理不会跳动。
+function coreTexture() {
+  const pixels = 16, width = cells * pixels;
+  const data = new Uint8ClampedArray(width * width * 4);
+  let seed = 317;
+  const rand = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
+  for (let row = 0; row < cells; row++) for (let col = 0; col < cells; col++) {
+    const shade = 145 + rand() * 85;
+    for (let y = 0; y < pixels; y++) for (let x = 0; x < pixels; x++) {
+      const j = ((row * pixels + y) * width + col * pixels + x) * 4;
+      const edge = x === pixels-1 || y === 0 ? .55 : x === 0 || y === pixels-1 ? 1.25 : 1;
+      const grit = rand() < .07 ? 145 : 48;
+      const value = shade * edge + (rand() - .5) * grit;
+      data[j] = data[j+1] = data[j+2] = value;
+      data[j+3] = 255;
+    }
+  }
+  const map = new T.DataTexture(new Uint8Array(data.buffer), width, width);
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.generateMipmaps = true;
+  map.minFilter = T.LinearMipmapLinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+
+function gridScale(length: number, depth: boolean) {
+  const count = Math.max(1, Math.round(length / (depth ? .05 : .1)));
+  return (depth ? Math.min(30,count) : count) / (length * cells);
+}
 
 function finish(box: Part): Finish {
   if (box.id.startsWith('shell/')) return box.material === 'brick' ? 'brick' : 'plain';
@@ -27,7 +60,7 @@ function page(scene: T.Scene, material: T.Material, style: Finish) {
     return data;
   }
   const position = attribute('position', 3), normal = attribute('normal', 3);
-  const uv = attribute('uv', 2), color = attribute('color', 3);
+  const uv = attribute('uv', 2), color = attribute('color', 3), broken = attribute('broken', 1);
   const elements = new Uint16Array(capacity * indices.count);
   for (let i = 0; i < elements.length; i++) {
     elements[i] = Math.floor(i / indices.count) * p.count + indices.getX(i % indices.count);
@@ -48,19 +81,35 @@ function page(scene: T.Scene, material: T.Material, style: Finish) {
     (poses[slot] ??= new T.Matrix4()).copy(matrix);
     const slab = original.kind === 'floor' || original.id.startsWith('shell/threshold');
     const paint = style === 'brick' ? 0xd07854 : original.id.startsWith('shell/') ? 0xb6afa4 : box.color;
+    const axis = thicknessAxis(original);
+    const sx = gridScale(original.width,axis === 'x'), sy = gridScale(original.height,axis === 'y');
+    const sz = gridScale(original.depth,axis === 'z');
     for (let i = 0; i < p.count; i++) {
       const j = slot * p.count + i;
       const x = box.x + p.getX(i) * box.width, y = box.y + p.getY(i) * box.height;
       const z = box.z + p.getZ(i) * box.depth;
       if (changed) {
         const nx = n.getX(i), ny = n.getY(i), nz = n.getZ(i);
+        const inside = nx ? Math.abs(x-original.x) < original.width/2-.0001
+          : ny ? Math.abs(y-original.y) < original.height/2-.0001
+          : Math.abs(z-original.z) < original.depth/2-.0001;
+        broken.setX(j, Number(inside));
         // 以原墙厚度判断断面，窄于墙厚的碎条不能把断面当作外皮。
         const face = slab ? ny && ny*(y-original.y) >= original.height/2-.0001
           : original.width < original.depth ? nx && nx*(x-original.x) >= original.width/2-.0001
           : nz && nz*(z-original.z) >= original.depth/2-.0001;
         tint.setHex(paint);
         let u = .23, v = .26;
-        if (!face) {
+        if (inside) {
+          const gx = (x-original.x+original.width/2)*sx, gy = (y-original.y+original.height/2)*sy;
+          const gz = (z-original.z+original.depth/2)*sz;
+          u = nx ? gz : gx;
+          v = ny ? gz : gy;
+          const inset = axis === 'x' ? original.width/2-Math.abs(x-original.x)
+            : axis === 'y' ? original.height/2-Math.abs(y-original.y) : original.depth/2-Math.abs(z-original.z);
+          tint.setHex(box.material === 'concrete' ? 0xa8a196 : 0xcd825c)
+            .multiplyScalar(1.14 - Math.min(.64,Math.max(0,inset)*6));
+        } else if (!face) {
           tint.setHex(box.material === 'concrete' ? 0x948d82 : style === 'brick' ? 0xc07c65 : 0xb46d4c);
           if (style === 'wall') {
             const along = nx ? z-original.z : x-original.x;
@@ -79,7 +128,7 @@ function page(scene: T.Scene, material: T.Material, style: Finish) {
           u = .25 + .44*(nx ? -nx * (z - original.z) / original.depth : nz * (x - original.x) / original.width);
           v = .5 + (y - original.y) / original.height;
         }
-        if (style === 'brick') {
+        if (!inside && style === 'brick') {
           u = (nx ? z : x) / 3.52;
           v = (ny ? z : y) / 3.6;
         }
@@ -91,7 +140,7 @@ function page(scene: T.Scene, material: T.Material, style: Finish) {
       position.setXYZ(j, point.x, point.y, point.z);
       normal.setXYZ(j, direction.x, direction.y, direction.z);
     }
-    if (changed) color.needsUpdate = uv.needsUpdate = true;
+    if (changed) broken.needsUpdate = color.needsUpdate = uv.needsUpdate = true;
     position.needsUpdate = normal.needsUpdate = true;
   }
   function flush(count: number) {
@@ -104,6 +153,7 @@ function page(scene: T.Scene, material: T.Material, style: Finish) {
 
 export function masonry(scene: T.Scene, parts: readonly Part[]) {
   const maps = {brick: brickTexture(), ...roomSurfaces(), plain: null};
+  const core = texture(coreTexture());
   const originals = new Map(parts.filter(structural).map(box => [box.id, box]));
   const batches = new Map<Finish, {material: T.Material; pages: ReturnType<typeof page>[]; count: number}>();
   function add(box: Part, matrix: T.Matrix4) {
@@ -113,10 +163,11 @@ export function masonry(scene: T.Scene, parts: readonly Part[]) {
     let batch = batches.get(style);
     if (!batch) {
       // 楼板边缘和街侧砖皮共面，外皮优先；分离后仍能看见完整的楼板断面。
-      const material = new T.MeshLambertMaterial({
+      const material = new T.MeshLambertNodeMaterial({
         map: maps[style], vertexColors: true,
         polygonOffset: style === 'brick', polygonOffsetUnits: -3,
       });
+      material.colorNode = mix(materialColor, core, attribute('broken', 'float'));
       batch = {material, pages: [], count: 0};
       batches.set(style, batch);
     }

@@ -7,19 +7,19 @@ import type { WorldState } from '../world/state';
 
 export async function setupGrip(scene: Scene, world: WorldState, impact: Parameters<typeof createRubble>[2]) {
   const {parts, objects} = world.blueprint;
-  const physics = await createSignPhysics(parts, objects);
+  const physics = await createSignPhysics(parts, objects,world.blueprint.yard?.limit);
   const rubble = createRubble(world,physics.world,impact);
-  const sign = createBlade(scene);
+  const sign = world.blueprint.yard ? undefined : createBlade(scene);
   const initial = physics.snapshot();
   let started = -1;
   const target = new Vector3();
   function sync() {
     world.sign = physics.snapshot();
-    sign.sync(world.sign);
+    sign?.sync(world.sign);
   }
   sync();
   function pick(origin: Vector3, dir: Vector3) {
-    const d = sign.distance(origin, dir);
+    const d = sign?.distance(origin, dir) ?? Infinity;
     const range = cast(world.surfaces,world.missing,origin,dir,6)?.distance ?? 6;
     const hit = rubble.hit(origin,dir,Math.min(range,d));
     if (hit) return hit.piece.span <= 2.85 ? hit.piece : undefined;

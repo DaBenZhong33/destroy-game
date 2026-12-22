@@ -1,0 +1,104 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Scene, Raycaster, Vector3} from 'three/webgpu';
+import {district} from '../src/game/city/district.ts';
+import raw from '../src/game/city/orchard.json' with {type:'json'};
+import {buildStreets, roadView} from '../src/game/city/streets.ts';
+import {buildParked} from '../src/game/assets/parked.ts';
+import {buildTrees} from '../src/game/assets/trees.ts';
+import {assemblies, unanchored} from '../src/game/destruction/assemblies.ts';
+import {cast} from '../src/game/destruction/damage.ts';
+import {carve} from '../src/game/destruction/fracture.ts';
+
+// 保留实际几何和实例矩阵；单元测试跳过画布贴图绘制。
+function street() {
+  const scene = new Scene(), props = [];
+  const noop = () => {};
+  globalThis.document = {createElement() {
+    const canvas = {getContext: () => ctx};
+    const ctx = new Proxy({canvas, createImageData: () => ({data: []})}, {
+      get: (target, key) => target[key] ?? noop,
+    });
+    return canvas;
+  }};
+  try {
+    const objects = [...buildStreets(scene, district(raw), props), ...buildParked(scene, props), ...buildTrees(scene, props)];
+    return {scene, objects, props, groups: assemblies(props)};
+  } finally {
+    delete globalThis.document;
+  }
+}
+const {scene, objects, props, groups} = street();
+
+test('近景街具都有独立可隐藏的实例和落地的实体，子件编号唯一', () => {
+  const owners = new Set();
+  scene.traverse(({userData, count}) => {
+    if (userData.propId) owners.add(userData.propId);
+    if (userData.propIds) {
+      assert.equal(userData.propIds.length, count);
+      for (const id of userData.propIds) if (id) owners.add(id);
+    }
+  });
+  assert.equal(new Set(props.map(p => p.id)).size, props.length);
+  assert.ok(props.every(p => p.kind === 'fixture' && Math.min(p.width,p.height,p.depth) > 0));
+  for (const {id, x, z} of objects) {
+    if (Math.max(Math.abs(x), Math.abs(z)) > 42) continue;
+    assert.ok(owners.has(id), id);
+    const key = 'prop/' + id, boxes = groups.get(key);
+    assert.ok(boxes?.length > 1, id);
+    assert.equal(unanchored(key, boxes).length, 0, id);
+  }
+});
+
+test('横断灯柱或树干只释放上半部，路牌和树冠不悬空', () => {
+  for (const [id, boxes] of groups) {
+    if (!/^prop\/(tree|pole):/.test(id)) continue;
+    const trunk = boxes.find(b => Math.abs(b.y - 1.45) <= b.height/2);
+    const cut = {x: trunk.x, y: 1.45, z: trunk.z, radius: .45};
+    const carved = boxes.flatMap(b => carve(b, [cut]));
+    const falling = unanchored(id, carved).flat();
+    assert.ok(falling.length > 1 && falling.length < carved.length, id);
+    assert.ok(falling.every(b => b.y > 1.45), id);
+    assert.ok(carved.every(b => b.y < 1.45 || falling.includes(b)), id);
+  }
+});
+
+test('两种停车朝向都能在击穿车窗后射中另一侧车窗', () => {
+  for (const {id, x, z} of objects.filter(o => o.id.startsWith('car:'))) {
+    const upright = id === 'car:suv', dx = upright ? 1 : 0, dz = upright ? 0 : 1;
+    const eye = {x: x - 2*dx - .48*dz, y: 1.22, z: z - 2*dz - .48*dx};
+    const boxes = groups.get('prop/' + id);
+    const hit = missing => cast(boxes, missing, eye, {x: dx, y: 0, z: dz}, 3);
+    const front = hit(new Set()), back = hit(new Set([front.part.id]));
+    assert.equal(front.part.material, 'glass');
+    assert.equal(back.part.material, 'glass');
+    assert.ok(back.distance - front.distance > 1.4);
+  }
+});
+
+test('可拆路面铺满街道，不与首层和门槛重叠，井盖、标线和格栅随切口及重建同步', () => {
+  const tiles = props.filter(p => p.id.startsWith('road/'));
+  const area = tiles.reduce((sum,p) => sum + p.width*p.depth,0);
+  assert.ok(Math.abs(area - (84*18*2 - 18*18 - 15*(9-6.98) - (9-7.65)*(19.7-9))) < 1e-6);
+  assert.ok(tiles.every(p => Math.abs(p.y-p.height/2+.3)<1e-6));
+  const down = {x:0,y:-1,z:0};
+  for (const z of [7.2,8.5]) assert.equal(cast(tiles,new Set(),{x:-15,y:2,z},down,3),undefined);
+  const world = {blueprint:{parts:tiles},missing:new Set(),remnants:new Map()};
+  const sync = roadView(scene,world);
+  sync();
+  for (const [name,x,z] of [['井盖',1.9,-1.3],['地面标线',10.9,.2],['树池与铸铁格栅',-14.5,-3.97]]) {
+    const decal = scene.getObjectByName(name);
+    const ray = new Raycaster(new Vector3(x,2,z),new Vector3(0,-1,0));
+    const visible = () => ray.intersectObject(decal).length > 0;
+    assert.equal(visible(),true,name);
+    for (const p of tiles) {
+      const boxes = carve(p,[{x,y:.05,z,radius:.33}]);
+      if (boxes[0] !== p) world.remnants.set(p.id,boxes);
+    }
+    sync();
+    assert.equal(visible(),false,name);
+    world.remnants.clear();
+    sync();
+    assert.equal(visible(),true,name);
+  }
+});

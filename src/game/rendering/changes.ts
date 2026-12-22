@@ -8,15 +8,22 @@ import { masonry } from './masonry';
 import { fragments } from './fragments';
 import { glassDamage } from './cracks';
 import type {buildFacades} from '../city/facades';
+import {roadView} from '../city/streets';
+import {assemblies, road, roadside} from '../destruction/assemblies';
+import {modelView} from './models';
 
 function distance(point: Point, p: Part) {
   return Math.max(0, Math.abs(point.x-p.x)-p.width/2)**2 +
     Math.max(0, Math.abs(point.y-p.y)-p.height/2)**2 + Math.max(0, Math.abs(point.z-p.z)-p.depth/2)**2;
 }
 
-export function projection(scene: T.Scene, world: WorldState, facade: ReturnType<typeof buildFacades>) {
+export function projection(scene: T.Scene, world: WorldState, facade?: ReturnType<typeof buildFacades>) {
   const parts = new Map(world.blueprint.parts.map(p => [p.id, p]));
-  const walls = masonry(scene, world.blueprint.parts);
+  const walls = facade && masonry(scene, world.blueprint.parts);
+  const models = world.blueprint.parts.some(p=>p.grid) ? modelView(scene,world) : undefined;
+  const street = assemblies(world.blueprint.parts.filter(p=>p.id.startsWith('prop/')));
+  const damaged = new Set<string>();
+  const pavement = roadView(scene,world);
   const pieces = fragments(scene,parts);
   const replaced = new Set<string>();
   const syncGlass = glassDamage(scene,world.blueprint.parts);
@@ -66,7 +73,23 @@ export function projection(scene: T.Scene, world: WorldState, facade: ReturnType
     return pose(point,p);
   }
   scene.traverse(mesh => {
-    if (mesh instanceof T.InstancedMesh && mesh.userData.partIds) {
+    if (mesh.userData.propId) {
+      attachments.push(()=>{ mesh.visible = !damaged.has(mesh.userData.propId); });
+    } else if (mesh instanceof T.InstancedMesh && mesh.userData.propIds) {
+      mesh.userData.propIds.forEach((id:string|undefined,index:number)=>{
+        if (!id) return;
+        const matrix = new T.Matrix4();
+        mesh.getMatrixAt(index,matrix);
+        let visible = true;
+        attachments.push(()=>{
+          const show = !damaged.has(id);
+          if (visible === show) return;
+          visible = show;
+          mesh.setMatrixAt(index,show ? matrix : hidden);
+          mesh.instanceMatrix.needsUpdate = true;
+        });
+      });
+    } else if (mesh instanceof T.InstancedMesh && mesh.userData.partIds) {
       mesh.frustumCulled = false;
       mesh.userData.partIds.forEach((id: string, index: number) => {
         const matrix = new T.Matrix4();
@@ -88,14 +111,22 @@ export function projection(scene: T.Scene, world: WorldState, facade: ReturnType
       attachments.push(() => { mesh.visible = !replaced.has(part.id); });
     }
   });
-  const effects = createImpacts(scene);
+  const effects = createImpacts(scene,(x,z)=>world.ground(x,z));
   function sync() {
     const start = performance.now();
     replaced.clear();
     for (const id of world.missing) replaced.add(id);
+    damaged.clear();
+    for (const [id,members] of street) {
+      if (!members.some(p=>world.missing.has(p.id) || world.remnants.has(p.id))) continue;
+      damaged.add(id.slice(5));
+      for (const p of members) if (!world.missing.has(p.id)) {
+        for (const box of world.remnants.get(p.id) ?? [p]) pieces.add(box);
+      }
+    }
     fixed.clear();
     for (const [id,boxes] of world.remnants) {
-      if (world.missing.has(id)) continue;
+      if (world.missing.has(id) || roadside(id) || road(id) || parts.get(id)?.grid) continue;
       if (structural(parts.get(id)!)) {
         if (boxes.length) fixed.set(id,boxes);
       } else {
@@ -105,6 +136,7 @@ export function projection(scene: T.Scene, world: WorldState, facade: ReturnType
     }
     moving.clear();
     for (const d of world.debris) for (const box of d.boxes) {
+      if (box.grid) continue;
       if (!structural(box)) {
         replaced.add(box.id);
         pieces.add(box,d.matrix);
@@ -114,11 +146,14 @@ export function projection(scene: T.Scene, world: WorldState, facade: ReturnType
       if (!moving.has(box.id)) moving.set(box.id,[]);
       moving.get(box.id)!.push({box,matrix:d.matrix});
     }
-    walls.sync(world.surfaces, world.debris);
+    walls?.sync(world.surfaces, world.debris);
+    models?.();
     pieces.flush();
     syncGlass(world.marks,replaced);
     for (const update of attachments) update();
-    facade.sync(owner);
+    facade?.sync(owner);
+    facade?.syncFronts(world);
+    pavement();
     world.meshMs = performance.now() - start;
   }
   return {sync, effects, parts};

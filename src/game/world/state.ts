@@ -1,14 +1,17 @@
 import type { City, Obstacle } from '../city/types.ts';
 import { spawn } from '../gameplay/walk.ts';
+import type {Player} from '../gameplay/walk.ts';
 import type { Mark } from '../destruction/damage.ts';
 import type { SignPose } from '../physics/sign.ts';
 import type { ApartmentPart } from './apartment.ts';
 import { connections, Supports, type Sections } from '../destruction/structure.ts';
 import type { Cut } from '../destruction/fracture.ts';
 import type { Debris } from '../physics/rubble.ts';
+import { roadside, road, bedrock } from '../destruction/assemblies.ts';
 
 export type EntityId = `${'building' | 'sidewalk' | 'curb' | 'street'}:${string}`;
 export interface WorldBlueprint {
+  readonly yard?: {limit:number;home:Player};
   readonly city: City;
   readonly objects: Obstacle[];
   readonly entities: readonly EntityId[];
@@ -24,7 +27,7 @@ function freeze<T>(node: T): T {
   return node;
 }
 
-export function blueprint(city: City, objects: Obstacle[], parts: ApartmentPart[] = []): WorldBlueprint {
+export function blueprint(city: City, objects: Obstacle[], parts: ApartmentPart[] = [], yard?:WorldBlueprint['yard']): WorldBlueprint {
   const entities: EntityId[] = [];
   for (const b of city.buildings) entities.push(`building:${b.id}`);
   for (const s of city.sidewalks) entities.push(`sidewalk:${s.id}`);
@@ -32,7 +35,8 @@ export function blueprint(city: City, objects: Obstacle[], parts: ApartmentPart[
   for (const o of objects) entities.push(`street:${o.id}`);
   if (new Set(entities).size !== entities.length) throw new Error('重复场景编号');
   if (new Set(parts.map(p => p.id)).size !== parts.length) throw new Error('重复部件编号');
-  return freeze({ city, objects, parts, sections: connections(parts), entities: entities.sort() });
+  const building = parts.filter(p=>!p.grid && !roadside(p.id) && !road(p.id));
+  return freeze({ city, objects, parts, yard, sections: connections(building), entities: entities.sort() });
 }
 
 export class WorldState {
@@ -49,12 +53,37 @@ export class WorldState {
   tick = 0;
   generation = 0;
   readonly blueprint: WorldBlueprint;
+  private readonly terrain = new Map<number,ApartmentPart[]>();
   private readonly revisions = new Map<EntityId, number>();
 
   constructor(initial: WorldBlueprint) {
     this.blueprint = initial;
+    this.home();
     this.supports = new Supports(initial.sections);
     this.surfaces = initial.parts;
+    for (const p of initial.parts) {
+      if (!road(p.id) && !p.id.startsWith('120/slab/ground')) continue;
+      for (let i=Math.floor(p.x-p.width/2);i<=p.x+p.width/2;i++) {
+        for (let j=Math.floor(p.z-p.depth/2);j<=p.z+p.depth/2;j++) {
+          const key = i*256+j;
+          if (!this.terrain.has(key)) this.terrain.set(key,[]);
+          this.terrain.get(key)!.push(p);
+        }
+      }
+    }
+  }
+  ground(x:number,z:number) {
+    const local = this.terrain.get(Math.floor(x)*256+Math.floor(z));
+    if (!local) return 0;
+    let y = bedrock;
+    for (const p of local) {
+      if (this.missing.has(p.id)) continue;
+      for (const b of this.remnants.get(p.id) ?? [p]) {
+        if (Math.abs(b.x-x)<=b.width/2+1e-6 && Math.abs(b.z-z)<=b.depth/2+1e-6)
+          y = Math.max(y,b.y+b.height/2);
+      }
+    }
+    return y;
   }
   change(id: EntityId) {
     this.revisions.set(id, (this.revisions.get(id) ?? 0) + 1);
@@ -64,7 +93,7 @@ export class WorldState {
     return () => generation === this.generation && this.revisions.get(id) === version;
   }
   home() {
-    Object.assign(this.player, spawn());
+    Object.assign(this.player, this.blueprint.yard?.home ?? spawn());
   }
   reset() {
     this.marks.clear();

@@ -1,6 +1,8 @@
 import * as T from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Obstacle } from '../city/types';
+import type { ApartmentPart } from '../world/apartment.ts';
+import { propBoxes } from '../world/props.ts';
 
 const black = 0x20242a, rubber = 0x17191b, chrome = 0xb8c0bf;
 const halfPi = Math.PI / 2;
@@ -81,7 +83,7 @@ function wheel(body: Body, x: number, side: number, radius: number) {
   disc(.035, .991, .009, black);
 }
 
-function vehicle(taxi: boolean) {
+function vehicle(taxi: boolean, props: ApartmentPart[] | undefined, x: number, z: number, yaw: number) {
   const body = new Body();
   const color = taxi ? 0xffae05 : 0x7893a1;
   const radius = taxi ? .345 : .39, level = taxi ? .93 : 1.055;
@@ -89,6 +91,68 @@ function vehicle(taxi: boolean) {
   const roofRear = taxi ? -.98 : -1.93, roofFront = taxi ? .55 : .63;
   const group = new T.Group();
   group.name = taxi ? '黄色出租车' : '银蓝越野车';
+  group.position.set(x, 0, z);
+  group.rotation.y = yaw;
+  group.userData.propId = taxi ? 'car:taxi' : 'car:suv';
+  if (props) {
+    const {box} = propBoxes(props, group.userData.propId, x, z, yaw);
+    // 底盘、前后舱、两侧门板分别可拆。座舱不填实，能从一扇车窗击中另一侧。
+    box(0, .317, 0, 4.52, .18, 1.4, black);
+    box(0, .232, 0, 2.03, .093, 1.85, taxi ? 0x393732 : black);
+    for (const end of [-1, 1]) {
+      const hood = end === 1 ? level - .09 : level;
+      box(end * 1.705, (.407 + hood)/2, 0, 1.19, hood - .407, 1.4, color);
+      box(end * 2.35, .375, 0, .18, .165, 1.79, black);
+      box(end * 2.45, .42, 0, .025, .164, .326, 0xf7ac31);
+      box(end * 2.35, .458 + (hood - .53)/2, 0, .1, hood - .53, .87, end === 1 ? black : color);
+      box(end * .56, .54, 0, .52, .27, 1.3, 0x393e44, 'fabric');
+      box(end * .56 - .2, .829, 0, .12, .31, 1.28, 0x2d3238, 'fabric');
+    }
+    for (const side of [-1, 1]) {
+      const doorEdge = 1.47 - radius - .04;
+      for (const [left, right] of [[-doorEdge, -.14], [-.14, doorEdge]]) {
+        box((left + right)/2, (.278 + level)/2, side * .81, right - left, level - .278, .22, color);
+      }
+      box(1.01, level + .073, side * .947, .159, .123, .31, color);
+      for (const handle of [-.82, .045]) box(handle, level - .119, side * .94, .16, .037, .042, black);
+      for (const end of [-1, 1]) {
+        const axle = end * 1.47;
+        box(axle, radius, side * .812, radius * 2, radius, .224, rubber);
+        for (const band of [-1, 1]) {
+          box(axle, radius * (1 + band * .75), side * .812, radius * 1.38, radius * .5, .224, rubber);
+        }
+        box(axle, radius, side * .95, radius * 1.22, radius * 1.22, .052, chrome);
+        box(axle, radius, side * .983, .14, .14, .02, 0x353c42);
+        const hood = end === 1 ? level - .09 : level;
+        box(axle, (2 * radius + hood) / 2, side * .808, radius * 2 + .08, hood - 2 * radius, .216, color);
+        const edge = 1.47 + radius + .04;
+        box(end * (edge + 2.3)/2, (.29 + hood)/2, side * .81, 2.3 - edge, hood - .29, .22, color);
+        box(end * 2.35, level - .251, side * .657, .1, .16, .43, end === 1 ? 0xe1edf0 : 0xb21c16, 'glass');
+      }
+      box(-.165, (level + top)/2, side * .8, .12, top - level, .115, black);
+      if (!taxi) box(-.67, top + .075, side * .59, 2.33, .056, .065, black);
+    }
+    // 挡风玻璃逐层向内收，前后立柱保持与顶棚和车身相接。
+    const h = (top - .047 - level) / 4;
+    for (let i = 0; i < 4; i++) {
+      const t = (i + .5) / 4, y = level + (i + .5) * h, half = .864 - .135*t;
+      const a = rear + (roofRear - rear)*t, b = front + (roofFront - front)*t;
+      for (const end of [a,b]) {
+        box(end, y, 0, .18, h, 2 * half - .2, 0x517483, 'glass');
+        for (const side of [-1, 1]) box(end, y, side * (half - .05), .205, h, .1, color);
+      }
+      for (const side of [-1, 1]) {
+        for (const [left, right] of [[a + .1025, -.225], [-.105, b - .1025]]) {
+          box((left + right)/2, y, side * (half - .026), right - left, h, .052, 0x416272, 'glass');
+        }
+      }
+    }
+    box((roofRear + roofFront)/2, top, 0, roofFront - roofRear + .13, .094, 1.55, color);
+    if (taxi) {
+      box(-.135, top + .085, 0, .79, .076, .322, black);
+      box(-.135, top + .21, 0, .746, .174, .281, 0xffde80);
+    }
+  }
   body.part('车身与轮拱', () => {
     const shape = new T.Shape();
     shape.moveTo(-2.36, .29);
@@ -214,13 +278,10 @@ function taxiDecals(group: T.Group, top: number) {
   }
 }
 
-export function buildParked(scene: T.Scene): Obstacle[] {
+export function buildParked(scene: T.Scene, props?: ApartmentPart[]): Obstacle[] {
   // 市政路缘在两处车位分别为 z=4.44、x=-3.24，留出后视镜和路缘的净距。
-  const cab = vehicle(true), suv = vehicle(false);
-  cab.position.set(-17.4, 0, 3.11);
-  cab.rotation.y = Math.PI;
-  suv.position.set(-1.925, 0, 16);
-  suv.rotation.y = halfPi;
+  const cab = vehicle(true, props, -17.4, 3.11, Math.PI);
+  const suv = vehicle(false, props, -1.925, 16, halfPi);
   const surface = document.createElement('canvas');
   surface.width = 256;
   surface.height = 128;
@@ -239,7 +300,7 @@ export function buildParked(scene: T.Scene): Obstacle[] {
   }
   scene.add(cab, suv);
   return [
-    { id: 'car:taxi', x: cab.position.x, z: cab.position.z, halfX: 2.47, halfZ: .99 },
-    { id: 'car:suv', x: suv.position.x, z: suv.position.z, halfX: .99, halfZ: 2.47 },
+    { id: cab.userData.propId, x: cab.position.x, z: cab.position.z, halfX: 2.47, halfZ: .99 },
+    { id: suv.userData.propId, x: suv.position.x, z: suv.position.z, halfX: .99, halfZ: 2.47 },
   ];
 }

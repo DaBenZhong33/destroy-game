@@ -1,9 +1,10 @@
 export function actions(canvas: HTMLCanvasElement, onCancel:()=>void) {
   const dialog = document.querySelector('dialog')!;
   const use = document.querySelector<HTMLElement>('#use')!;
-  const state = {tool: 0, pressed: false, active: false};
-  function press() {
+  const state = {tool: 0, pressed: false, active: false, single: false};
+  function press(single = false) {
     if (dialog.open) return;
+    state.single = single;
     state.pressed = state.active = true;
   }
   const stop = () => { state.active = false; };
@@ -21,9 +22,11 @@ export function actions(canvas: HTMLCanvasElement, onCancel:()=>void) {
   }
   canvas.addEventListener('wheel', e => select(state.tool + Math.sign(e.deltaY)));
   canvas.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'mouse' && e.button === 0) press();
+    if (e.pointerType !== 'mouse') return;
+    if (e.button === 0) press();
+    else if (e.button === 2 && state.tool === 0) press(true);
   });
-  window.addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.button === 0) stop(); });
+  window.addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.button === (state.single ? 2 : 0)) stop(); });
   use.addEventListener('pointerdown', e => { use.setPointerCapture(e.pointerId); press(); });
   use.addEventListener('lostpointercapture', stop);
   use.addEventListener('pointercancel', cancel);
