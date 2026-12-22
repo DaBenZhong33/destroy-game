@@ -2,6 +2,4 @@
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
 # 构建产物内含第三方着色器源码，保留其行尾空白。
-/纽约街角.html linguist-generated=true whitespace=-blank-at-eol
-
 /纽约街角-预览.html linguist-generated=true whitespace=-blank-at-eol

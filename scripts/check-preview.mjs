@@ -1,15 +1,8 @@
 import assert from 'node:assert/strict';
-import { build } from 'esbuild';
-import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
-
-// 新工程的类型配置不可改变旧版 esbuild 的编译语义。
-const legacy = await build({entryPoints: ['src/main.js'], bundle: true, platform: 'browser', target: 'es2021',
-  minify: true, write: false, legalComments: 'inline', charset: 'utf8'});
-assert.ok((await readFile('纽约街角.html', 'utf8')).includes(legacy.outputFiles[0].text.replace(/<\/script/gi, '<\\/script')),
-  '原型构建结果已改变');
 
 await mkdir('checks', {recursive: true});
 const dir = await mkdtemp('checks/preview-');

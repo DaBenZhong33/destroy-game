@@ -1,8 +1,0 @@
-{
-  "cloth": {"label":"织物","hardness":1,"fragments":4,"dimensions":[1.2,0.18,0.84]},
-  "glass": {"label":"玻璃","hardness":2,"fragments":16,"dimensions":[0.83,1.12,0.09]},
-  "wood":  {"label":"木材","hardness":3,"fragments":11,"dimensions":[1.55,0.34,0.45]},
-  "brick": {"label":"砖块","hardness":4,"fragments":12,"dimensions":[1.05,0.52,0.75]},
-  "stone": {"label":"混凝土","hardness":5,"fragments":12,"dimensions":[1.12,0.84,0.94]},
-  "metal": {"label":"金属","hardness":6,"fragments":7,"dimensions":[1.38,0.22,0.74]}
-}
