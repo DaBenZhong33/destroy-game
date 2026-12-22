@@ -8,6 +8,7 @@ import { connections, Supports, type Sections } from '../destruction/structure.t
 import type { Cut } from '../destruction/fracture.ts';
 import type { Debris } from '../physics/rubble.ts';
 import { roadside, road, bedrock } from '../destruction/assemblies.ts';
+import {SurfaceIndex} from './surfaces.ts';
 
 export type EntityId = `${'building' | 'sidewalk' | 'curb' | 'street'}:${string}`;
 export interface WorldBlueprint {
@@ -48,6 +49,8 @@ export class WorldState {
   readonly supports: Supports;
   readonly debris = new Set<Debris>();
   surfaces: readonly ApartmentPart[];
+  readonly surfaceIndex: SurfaceIndex;
+  surfaceRevision = 0;
   meshMs = 0;
   readonly player = spawn();
   tick = 0;
@@ -61,6 +64,7 @@ export class WorldState {
     this.home();
     this.supports = new Supports(initial.sections);
     this.surfaces = initial.parts;
+    this.surfaceIndex = new SurfaceIndex(initial.parts,this.missing,this.remnants);
     for (const p of initial.parts) {
       if (!road(p.id) && p.kind!=='floor' && p.kind!=='step' && !p.id.startsWith('shell/threshold')) continue;
       for (let i=Math.floor(p.x-p.width/2);i<=p.x+p.width/2;i++) {
@@ -107,7 +111,14 @@ export class WorldState {
   home() {
     Object.assign(this.player, this.blueprint.yard?.home ?? spawn());
   }
+  refreshSurfaces(ids:Iterable<string>) {
+    this.surfaceRevision++;
+    this.surfaceIndex.invalidate(ids);
+    this.surfaces=this.surfaceIndex.snapshot();
+  }
   reset() {
+    this.surfaceIndex.invalidate(this.missing);
+    this.surfaceIndex.invalidate(this.remnants.keys());
     this.marks.clear();
     this.missing.clear();
     this.cuts.clear();

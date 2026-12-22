@@ -3,8 +3,9 @@ import type { ApartmentPart } from '../world/apartment.ts';
 import type { Matrix4 } from 'three/webgpu';
 import { inStreet, prepare, type Player } from './walk.ts';
 import {assemblies, road, bedrock} from '../destruction/assemblies.ts';
+import {playerRadius as radius, SurfaceIndex} from '../world/surfaces.ts';
 
-const radius = .30, height = 1.8, maxStep = .21, epsilon = 1e-6;
+const height = 1.8, maxStep = .21, epsilon = 1e-6;
 
 type Piece = {boxes: readonly ApartmentPart[]; matrix: Matrix4};
 type Rotated = {x: number; y: number; z: number; w: number; h: number; d: number; box: ApartmentPart; m: Matrix4['elements']};
@@ -36,7 +37,7 @@ function column(p: Rotated, dx: number, dz: number, span: {low: number; high: nu
 }
 
 export function locomotion(city: City, objects: Obstacle[], parts: readonly ApartmentPart[], missing: ReadonlySet<string> = new Set(),
-                           limit?:number) {
+                           limit?:number, index=new SurfaceIndex(parts)) {
   const groups = assemblies(parts);
   const neighbors = city.buildings.filter(b => b.id !== '120' && !groups.has('front/'+b.id)).map(prepare);
   const obstacles = objects.filter(o => !groups.has('prop/'+o.id));
@@ -45,23 +46,9 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
   const apartment = city.buildings.find(b => b.id === '120');
   const interior = apartment && prepare(apartment);
 
-  // 静态分件按角色半宽扩张后放入 2 米格，脚下和头顶共用一次查询。
-  const cells = new Map<number, ApartmentPart[]>();
-  const key = (i: number, j: number) => i * 256 + j;
   function refresh(remaining: readonly ApartmentPart[]) {
-    cells.clear();
-    for (const part of remaining) {
-      const w = part.width / 2 + radius, d = part.depth / 2 + radius;
-      for (let i = Math.floor((part.x - w) / 2); i <= Math.floor((part.x + w) / 2); i++) {
-        for (let j = Math.floor((part.z - d) / 2); j <= Math.floor((part.z + d) / 2); j++) {
-          const id = key(i, j);
-          if (!cells.has(id)) cells.set(id, []);
-          cells.get(id)!.push(part);
-        }
-      }
-    }
+    index = new SurfaceIndex(remaining);
   }
-  refresh(parts);
 
   const fragments: Rotated[] = [], span = {low: 0, high: 0};
   function rubble(pieces: Iterable<Piece>) {
@@ -87,7 +74,7 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
   function clearance(x: number, z: number, feet: number, step: number) {
     let floor = dug ? bedrock : sidewalks.some(hit => hit(x, z, radius)) ? .15 : 0;
     let ceiling = Infinity;
-    const local = cells.get(key(Math.floor(x / 2), Math.floor(z / 2)));
+    const local = index.at(x,z);
     if (local) for (const p of local) {
       if (missing.has(p.id)) continue;
       if (Math.abs(x - p.x) >= p.width / 2 + radius || Math.abs(z - p.z) >= p.depth / 2 + radius) continue;

@@ -209,6 +209,10 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
   function wakeAround(piece: Debris) {
     wakeStack([envelope(piece)]);
   }
+  function wakeBlade(matrix: Matrix4) {
+    const {width,height,depth} = bladePart;
+    wakeStack([new Box3().setFromCenterAndSize(vector(bladePart),new Vector3(width,height,depth)).applyMatrix4(matrix)]);
+  }
   function remove(d: Debris) {
     if (d === held) held = undefined;
     for (let i = 0; i < d.body.numColliders(); i++) owners.delete(d.body.collider(i).handle);
@@ -311,7 +315,8 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
   function before(target?: Vector3) {
     let active = false;
     for (const d of debris) {
-      if (d.body.isFixed() || d.body.isSleeping()) {
+      if (d.body.isFixed()) continue;
+      if (d.body.isSleeping()) {
         d.velocity.setScalar(0);
         d.spin.setScalar(0);
         continue;
@@ -362,8 +367,8 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
   }
   function after() {
     for (const d of debris) {
-      d.age++;
       if (d.body.isFixed()) continue;
+      d.age++;
       sync(d);
       if (d === held || d.body.isSleeping()) continue;
       const v = d.body.linvel(), w = d.body.angvel();
@@ -413,7 +418,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     const zero = new Vector3();
     for (const r of saved) spawn(r.boxes.map(b => ({...sourceSlice(parts.get(b.id)!,b),...b})),r.level,zero,zero,undefined,r);
   }
-  return { spawn, hit, chisel, pulse, before, contact, after, wakeAt, save, reset, stats,
+  return { spawn, hit, chisel, pulse, before, contact, after, wakeAt, wakeBlade, save, reset, stats,
     get held() {return !!held;},
     grab(d: Debris) {
       held = d;

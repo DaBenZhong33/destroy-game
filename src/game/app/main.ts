@@ -45,7 +45,7 @@ async function start() {
     sun.shadow.camera.updateProjectionMatrix();
   }
   const world = new WorldState(initial);
-  const walk = locomotion(initial.city, initial.objects, initial.parts, world.missing,initial.yard?.limit);
+  const walk = locomotion(initial.city, initial.objects, initial.parts, world.missing,initial.yard?.limit,world.surfaceIndex);
   const view = projection(scene, world, facade);
   const grip = await setupGrip(scene, world, view.effects.impact,view.effects.blocks.emit);
   const building = collapse(world,view,grip);
@@ -72,7 +72,6 @@ async function start() {
   function apply(snapshot: SaveSnapshot | null) {
     action.select(0);
     building.restore(snapshot);
-    walk.refresh(world.surfaces);
     walk.rubble(world.debris);
     if (snapshot) {
       if (walk.safe(snapshot.player)) {
@@ -113,14 +112,17 @@ async function start() {
   window.addEventListener('keydown', e => {
     if (e.code === 'KeyR' && !e.repeat && !pause.open) void saves.rebuild();
   });
-  if (options.has('check')) Object.assign(window, { preview: Object.assign(world, {
+  const checking = options.has('check');
+  const timings = {physics:0,damage:0,effects:0,render:0};
+  if (checking) Object.assign(window, { preview: Object.assign(world, {
     target(tool = buttons.tool) {
       const hit = resolveTarget(world,rubble,camera.position,dir,tool);
       return hit ? {kind:hit.kind,id:hit.part.id,point:hit.point,distance:hit.distance,allowed:hit.allowed} : null;
     },
     rebuild: saves.rebuild, stats: () => ({bodies: Number(world.sign.detached)+world.debris.size,
       meshMs: world.meshMs, ...rubble.stats, secondary:building.secondary, voxels:view.effects.blocks.count(), stable:stable(), held:rubble.held,
-      active:[...world.debris].filter(d=>!d.body.isFixed() && !d.body.isSleeping()).length}),
+      timings, activeVoxels:view.effects.blocks.active(),
+      active:Number(!world.sign.sleeping)+[...world.debris].filter(d=>!d.body.isFixed() && !d.body.isSleeping()).length}),
   }) });
 
   function resize() {
@@ -139,6 +141,7 @@ async function start() {
     last = now;
     if (pause.open) action.cancel();
     let redraw = false;
+    if (checking) timings.physics=timings.damage=timings.effects=0;
     if (!pause.open || !stable()) clock(elapsed, dt => {
       if (!pause.open) input(dt, walk);
       else walk(player, 0, 0, 0, false, dt);
@@ -146,22 +149,31 @@ async function start() {
       camera.position.set(player.x, eye + 1.64, player.z);
       camera.getWorldDirection(dir);
       const before = world.sign;
+      let start = checking ? performance.now() : 0;
       const {hits:contacts,moving,collisions} = grip.step(camera.position, dir, buttons.tool === 2 && buttons.pressed, buttons.tool === 2 && buttons.active);
       if (before !== world.sign) sun.shadow.needsUpdate = true;
+      if (checking) {
+        timings.physics+=performance.now()-start;
+        start=performance.now();
+      }
       for (const {id,speed,point} of contacts) building.apply({id,amount:speed*.65,point});
       for (const collision of collisions) building.crush(collision);
       // 先提交当步碰撞造成的断口，再从最新的实心盒判定本步落锤。
       const impacted = building.step();
       if (!pause.open) stroke.update(world.tick,buttons);
       const changed = building.step() || impacted;
-      if (changed) walk.refresh(world.surfaces);
       if (changed || moving) {
         walk.rubble(world.debris);
         if (!model) world.change('building:120');
         redraw = true;
       }
       buttons.pressed = false;
+      if (checking) {
+        timings.damage+=performance.now()-start;
+        start=performance.now();
+      }
       view.effects.tick(dt);
+      if (checking) timings.effects+=performance.now()-start;
       world.tick++;
     });
     if (redraw) {
@@ -175,7 +187,9 @@ async function start() {
     camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
     camera.getWorldDirection(dir);
     camera.rotation.x += view.effects.shake();
+    const renderStart = checking ? performance.now() : 0;
     renderer.render(scene, camera);
+    if (checking) timings.render=performance.now()-renderStart;
     const target = resolveTarget(world,rubble,camera.position,dir,buttons.tool);
     tools.draw(buttons.tool, buttons.active, !!target?.allowed, world.sign.held || rubble.held);
     requestAnimationFrame(frame);

@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu';
 import type {ApartmentPart as Part} from '../world/apartment';
+import type {Track} from './motion';
 
 const capacity = 128;
 
@@ -16,7 +17,7 @@ function canopy() {
   map.needsUpdate = true;
   return map;
 }
-function batch(scene: T.Scene, glass: boolean, leaves: boolean) {
+function batch(scene: T.Scene, glass: boolean, leaves: boolean, track?: Track) {
   const geometry = new T.BoxGeometry();
   const colors = [];
   for (const f of [1,.88,1.08,.58,.93,.82]) for (let i=0;i<4;i++)
@@ -27,9 +28,17 @@ function batch(scene: T.Scene, glass: boolean, leaves: boolean) {
       map:leaves ? canopy() : null, alphaTest:leaves ? .5 : 0});
   const pages: T.InstancedMesh[] = [];
   const color = new T.Color(), matrix = new T.Matrix4();
+  const boxes: Part[] = [], poses: (T.Matrix4 | undefined)[] = [];
   let count = 0;
+  function write(index: number, local: T.Matrix4, pose?: T.Matrix4) {
+    const mesh = pages[Math.floor(index/capacity)];
+    mesh.setMatrixAt(index%capacity,pose ? matrix.multiplyMatrices(pose,local) : local);
+    mesh.instanceMatrix.needsUpdate = true;
+    if (pose) (poses[index] ??= new T.Matrix4()).copy(pose);
+    else poses[index] = undefined;
+  }
   function add(box: Part, local: T.Matrix4, pose?: T.Matrix4) {
-    const page = Math.floor(count / capacity), slot = count++ % capacity;
+    const index = count++, page = Math.floor(index/capacity), slot = index%capacity;
     let mesh = pages[page];
     if (!mesh) {
       mesh = new T.InstancedMesh(geometry, material, capacity);
@@ -39,21 +48,28 @@ function batch(scene: T.Scene, glass: boolean, leaves: boolean) {
       scene.add(mesh);
       pages.push(mesh);
     }
-    mesh.setMatrixAt(slot, pose ? matrix.multiplyMatrices(pose, local) : local);
-    mesh.setColorAt(slot, color.setHex(box.color));
+    if (pose && track) track(pose,()=>write(index,local,pose));
+    if (boxes[index] === box) {
+      if (pose ? poses[index]?.equals(pose) : !poses[index]) return;
+    } else {
+      boxes[index] = box;
+      mesh.setColorAt(slot,color.setHex(box.color));
+      mesh.instanceColor!.needsUpdate = true;
+    }
+    write(index,local,pose);
   }
   function flush() {
+    boxes.length = poses.length = count;
     for (const mesh of pages) {
       mesh.count = Math.min(count, capacity);
       mesh.visible = mesh.count > 0;
-      if (mesh.visible) mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true;
       count -= mesh.count;
     }
   }
   return {add, flush};
 }
 
-export function fragments(scene: T.Scene) {
+export function fragments(scene: T.Scene, track?: Track) {
   const batches = new Map<number,ReturnType<typeof batch>>();
   const cache = new WeakMap<Part,T.Matrix4>();
   function add(box: Part, pose?: T.Matrix4) {
@@ -61,7 +77,7 @@ export function fragments(scene: T.Scene) {
     const leaves = box.material==='fabric' && box.id.startsWith('prop/tree:');
     const key = Number(leaves)*2 + Number(glass);
     let group = batches.get(key);
-    if (!group) batches.set(key, group = batch(scene,glass,leaves));
+    if (!group) batches.set(key, group = batch(scene,glass,leaves,track));
     let local = cache.get(box);
     if (!local) {
       local = new T.Matrix4().makeScale(box.width,box.height,box.depth);

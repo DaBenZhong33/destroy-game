@@ -11,6 +11,7 @@ import {roadView} from '../city/streets';
 import {assemblies, road, roadside} from '../destruction/assemblies';
 import {modelView} from './models';
 import {shopSigns} from './signs';
+import {motionBindings} from './motion';
 
 function distance(point: Point, p: Part) {
   return Math.max(0, Math.abs(point.x-p.x)-p.width/2)**2 +
@@ -19,13 +20,15 @@ function distance(point: Point, p: Part) {
 
 export function projection(scene: T.Scene, world: WorldState, facade?: ReturnType<typeof buildFacades>) {
   const parts = new Map(world.blueprint.parts.map(p => [p.id, p]));
+  const motion = motionBindings();
+  const structure = world.blueprint.parts.filter(structural);
   const signs = facade && shopSigns(scene,world,parts,facade.signs,facade.frontSigns,facade.atlas);
   const walls = facade && masonry(scene, world.blueprint.parts);
   const models = world.blueprint.parts.some(p=>p.grid) ? modelView(scene,world) : undefined;
   const street = assemblies(world.blueprint.parts.filter(p=>p.id.startsWith('prop/')));
   const damaged = new Set<string>();
   const pavement = roadView(scene,world);
-  const pieces = fragments(scene);
+  const pieces = fragments(scene,motion.track);
   const replaced = new Set<string>();
   const hidden = new T.Matrix4().makeScale(0, 0, 0);
   const temp = new T.Matrix4();
@@ -97,13 +100,17 @@ export function projection(scene: T.Scene, world: WorldState, facade?: ReturnTyp
         const point = new T.Vector3().setFromMatrixPosition(matrix);
         const p = parts.get(id) ?? find(point,world.blueprint.parts.filter(b => baseId(b.id) === id));
         const previous = matrix.clone();
-        attachments.push(() => {
-          const m = pose(point,p);
+        const write = (m: T.Matrix4 | null | undefined) => {
           const next = m === null ? hidden : m ? temp.multiplyMatrices(m,matrix) : matrix;
           if (previous.equals(next)) return;
           previous.copy(next);
           mesh.setMatrixAt(index,next);
           mesh.instanceMatrix.needsUpdate = true;
+        };
+        attachments.push(() => {
+          const m = pose(point,p);
+          write(m);
+          if (m) motion.track(m,()=>write(m));
         });
       });
     } else if (mesh.userData.partId) {
@@ -112,8 +119,16 @@ export function projection(scene: T.Scene, world: WorldState, facade?: ReturnTyp
     }
   });
   const effects = createImpacts(scene,world.ground.bind(world),()=>world.surfaces);
+  let facadeMoved = false;
+  const flagFacade = () => { facadeMoved = true; };
   function sync() {
     const start = performance.now();
+    facadeMoved = false;
+    if (motion.move(world)) {
+      if (facadeMoved) facade?.sync(owner);
+      world.meshMs = performance.now() - start;
+      return;
+    }
     replaced.clear();
     for (const id of world.missing) replaced.add(id);
     damaged.clear();
@@ -136,6 +151,7 @@ export function projection(scene: T.Scene, world: WorldState, facade?: ReturnTyp
       }
     }
     moving.clear();
+    const supports = new Set<T.Matrix4>();
     for (const d of world.debris) for (const box of d.boxes) {
       if (box.grid) continue;
       if (!structural(box)) {
@@ -144,16 +160,19 @@ export function projection(scene: T.Scene, world: WorldState, facade?: ReturnTyp
         continue;
       }
       if (d.level === 4) continue;
+      supports.add(d.matrix);
       if (!moving.has(box.id)) moving.set(box.id,[]);
       moving.get(box.id)!.push({box,matrix:d.matrix});
     }
-    walls?.sync(world.surfaces, world.debris);
-    models?.();
+    for (const matrix of supports) motion.track(matrix,flagFacade);
+    walls?.sync(structure.flatMap(p=>world.missing.has(p.id) ? [] : world.remnants.get(p.id) ?? [p]),
+      world.debris,motion.track);
+    models?.(motion.track);
     pieces.flush();
     for (const update of attachments) update();
     facade?.sync(owner);
     facade?.syncFronts(world);
-    signs?.();
+    signs?.(motion.track);
     pavement();
     world.meshMs = performance.now() - start;
   }

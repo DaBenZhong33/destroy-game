@@ -23,13 +23,14 @@ export async function setupGrip(scene: Scene, world: WorldState, impact: Paramet
   sync();
   function detach() {
     world.missing.add(id);
-    world.surfaces = world.surfaces.filter(b=>b.id!==id);
+    world.refreshSurfaces([id]);
     physics.remove(id);
   }
   // 完整侧招可整块提起。首次切削已脱落的灯牌时，按当前姿态和速度交给通用残骸系统。
   function fragmentBlade() {
     const boxes = world.remnants.get(id) ?? [bladePart];
     const transform = sign!.transform();
+    if (world.sign.detached) rubble.wakeBlade(transform);
     const {velocity,spin} = physics.takeBlade();
     if (!world.missing.has(id)) detach();
     world.supports.retained.set(id,[]);
@@ -58,7 +59,10 @@ export async function setupGrip(scene: Scene, world: WorldState, impact: Paramet
     if (pressed) {
       const picked = resolveTarget(world,rubble,origin,dir,2);
       if (picked?.allowed && picked.kind !== 'debris') {
-        if (world.sign.detached) physics.grab();
+        if (world.sign.detached) {
+          rubble.wakeBlade(sign!.transform());
+          physics.grab();
+        }
         else detachMounted(true);
         started = world.tick;
         sync();

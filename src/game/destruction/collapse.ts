@@ -34,6 +34,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     id, feet:group.filter(b=>b.y-b.height/2<=.19),
   }));
   const changedGroups = new Map<string,Vector3>();
+  const changedParts = new Set<string>();
   const removed: Part[] = [];
   let changedStructure=false;
   const frames = new Map<Part, Part[]>();
@@ -45,15 +46,17 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
   const lastImpact = new Map<string,number>();
   let secondary = 0;
   let dirty = false;
-  function refresh() {
-    world.surfaces = parts.flatMap(p => missing.has(p.id) ? [] : remnants.get(p.id) ?? [p]);
-    dirty = false;
-  }
   function remove(p: Part) {
     missing.add(p.id);
+    changedParts.add(p.id);
     removed.push(p);
     grip.remove(p.id);
     dirty = true;
+  }
+  function replace(p: Part,boxes: Part[]) {
+    if (!boxes.length) return remove(p);
+    changedParts.add(p.id);
+    grip.replace(p.id,boxes);
   }
   function restore(save: SaveSnapshot | null) {
     removed.length=0;
@@ -99,7 +102,9 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     if (save) rubble.reset(save.rubble);
     else for (const [id,group] of models) releaseGroup(id,rest,group);
     removed.length=0;
-    refresh();
+    changedParts.clear();
+    world.refreshSurfaces([...missing,...remnants.keys()]);
+    dirty = false;
   }
   function carvePanel(p: Part, cut: Cut, dir:Vector3, eye?:Vector3) {
     if (p.protected) return;
@@ -138,8 +143,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     }
     removed.push(p);
     marks.delete(p.id);
-    if (!boxes.length) remove(p);
-    else grip.replace(p.id,boxes);
+    replace(p,boxes);
     dirty = true;
     return true;
   }
@@ -182,7 +186,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       carvePanel(p,chiselCut(p,hit.point,dir,true,hit.part),dir,from);
     }
     if (area || (!single && hit.kind==='fixed')) {
-      const group = area ? parts : p.grid ? models.get(p.grid.group)! :
+      const group = area ? world.surfaceIndex.nearby(hit.point,2) : p.grid ? models.get(p.grid.group)! :
         roadside(p.id) ? street.get(assemblyId(p.id))! : road(p.id) ? terrain : house;
       for (const b of group) {
         if ((b===p && hit.kind==='fixed') || b.protected || missing.has(b.id)) continue;
@@ -224,8 +228,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       supports.retained.set(part.id,keep);
       supports.failed.add(cell(part));
       remnants.set(part.id,keep);
-      if (!keep.length) remove(part);
-      else grip.replace(part.id,keep);
+      replace(part,keep);
       removed.push(...boxes);
     }
     // 所有失托的固定盒先撤走。没有人为的外抛和初始自旋。
@@ -261,8 +264,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       if (keep.length === before.length) continue;
       supports.retained.set(p.id,keep);
       remnants.set(p.id,keep);
-      if (!keep.length) remove(p);
-      else grip.replace(p.id,keep);
+      replace(p,keep);
     }
     // 先撤掉所有静态碰撞体，再按连通组创建刚体，保留每块的材质和局部位置。
     for (const boxes of groups) {
@@ -282,7 +284,9 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     changedStructure = false;
     if (removed.length && world.debris.size) rubble.wakeAt(removed);
     removed.length=0;
-    refresh();
+    if (changedParts.size) world.refreshSurfaces(changedParts);
+    changedParts.clear();
+    dirty = false;
     return true;
   }
   return {strike, apply, crush, step,restore, get secondary() {return secondary;}};

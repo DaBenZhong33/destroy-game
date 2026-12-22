@@ -107,16 +107,28 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
     const prior = installed.get(id);
     if (prior && boxes.length === prior.length && boxes.every((p,i)=>p===prior[i])) return;
     installed.set(id,boxes);
-    for (const collider of colliders.get(id) ?? []) {
-      surfaces.delete(collider.handle);
-      world.removeCollider(collider, true);
-    }
+    // 相同位置和尺寸的盒可保留接触缓存，避免一次精凿唤醒整面墙的邻居。
+    const previous = colliders.get(id) ?? [];
+    const key = (p:ApartmentPart)=>[p.x,p.y,p.z,p.width,p.height,p.depth].join(',');
+    const reuse = new Map<string,R.Collider>();
+    if (boxes.length && prior) previous.forEach((c,i)=>reuse.set(key(prior[i]),c));
+    const kept = new Set<R.Collider>();
     colliders.set(id, boxes.map(p => {
-      const collider = world.createCollider(R.ColliderDesc.cuboid(p.width / 2, p.height / 2, p.depth / 2)
+      const signature = reuse.size ? key(p) : '';
+      const existing = reuse.get(signature);
+      if (existing) {
+        kept.add(existing);
+        reuse.delete(signature);
+      }
+      const collider = existing ?? world.createCollider(R.ColliderDesc.cuboid(p.width / 2, p.height / 2, p.depth / 2)
         .setTranslation(p.x, p.y, p.z).setFriction(.6));
       surfaces.set(collider.handle, p);
       return collider;
     }));
+    for (const collider of previous) if (!kept.has(collider)) {
+      surfaces.delete(collider.handle);
+      world.removeCollider(collider, true);
+    }
   }
   for (const p of parts) replace(p.id, [p]);
   let body: R.RigidBody | undefined;

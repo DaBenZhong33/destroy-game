@@ -2,6 +2,7 @@ import * as T from 'three/webgpu';
 import { attribute, normalGeometry, positionGeometry, texture, varying, vec2 } from 'three/tsl';
 import type { Part } from '../engine/types';
 import type { WorldState } from '../world/state';
+import type {Track} from './motion';
 
 type Finish = 'matte' | 'metal' | 'glass';
 const repeat = 16, capacity = 512;
@@ -62,7 +63,7 @@ function page(scene: T.Scene, style: Finish, material: T.Material) {
   scene.add(mesh);
   const boxes: Part[] = [], matrix = new T.Matrix4(), tint = new T.Color();
   const poses: (T.Matrix4 | undefined)[] = [];
-  let changed = false, moved = false;
+  let changed = false;
 
   function write(slot: number, p: Part, origin: T.Vector3, pose?: T.Matrix4) {
     const update = boxes[slot]!==p;
@@ -82,13 +83,12 @@ function page(scene: T.Scene, style: Finish, material: T.Material) {
       changed = true;
     }
     mesh.setMatrixAt(slot,matrix);
-    moved = true;
+    mesh.instanceMatrix.needsUpdate = true;
   }
   function flush(count: number) {
     mesh.count = boxes.length = poses.length = count;
     if (changed) size.needsUpdate = center.needsUpdate = color.needsUpdate = true;
-    if (moved) mesh.instanceMatrix.needsUpdate = true;
-    changed = moved = false;
+    changed = false;
   }
   function dispose() {
     scene.remove(mesh);
@@ -98,7 +98,7 @@ function page(scene: T.Scene, style: Finish, material: T.Material) {
   return {write,flush,dispose};
 }
 
-export function modelView(scene: T.Scene, world: WorldState): () => void {
+export function modelView(scene: T.Scene, world: WorldState): (track?:Track) => void {
   const origins = new Map<string,T.Vector3>();
   for (const p of world.blueprint.parts) if (p.grid && !origins.has(p.grid.group)) {
     origins.set(p.grid.group,new T.Vector3(p.x-p.width/2,p.y-p.height/2,p.z-p.depth/2));
@@ -106,7 +106,7 @@ export function modelView(scene: T.Scene, world: WorldState): () => void {
   if (!origins.size) return () => {};
   const batches = new Map<Finish,{material:T.Material; pages:ReturnType<typeof page>[]; count:number}>();
   let map: T.DataTexture | undefined;
-  function add(p: Part, pose?: T.Matrix4) {
+  function add(p: Part, pose?: T.Matrix4, track?:Track) {
     if (!p.grid) return;
     const style = p.material==='glass' || p.material==='metal' ? p.material : 'matte';
     let group = batches.get(style);
@@ -116,11 +116,18 @@ export function modelView(scene: T.Scene, world: WorldState): () => void {
     }
     const i = group.count++, index = Math.floor(i/capacity);
     const target = group.pages[index] ??= page(scene,style,group.material);
-    target.write(i%capacity,p,origins.get(p.grid.group)!,pose);
+    const origin = origins.get(p.grid.group)!;
+    target.write(i%capacity,p,origin,pose);
+    if (pose) track?.(pose,()=>target.write(i%capacity,p,origin,pose));
   }
-  return () => {
-    for (const p of world.surfaces) add(p);
-    for (const body of world.debris) for (const p of body.boxes) add(p,body.matrix);
+  return track => {
+    for (const p of world.blueprint.parts) {
+      if (world.missing.has(p.id)) continue;
+      const remaining = world.remnants.get(p.id);
+      if (remaining) for (const box of remaining) add(box);
+      else add(p);
+    }
+    for (const body of world.debris) for (const p of body.boxes) add(p,body.matrix,track);
     for (const [style,group] of batches) {
       const {pages,count} = group;
       while (pages.length > Math.ceil(count/capacity)) pages.pop()!.dispose();

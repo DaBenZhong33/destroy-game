@@ -4,6 +4,7 @@ import {tileBounds} from '../assets/facadeTextures.ts';
 import type {ApartmentPart as Part} from '../world/apartment.ts';
 import {bladePart} from '../world/blade.ts';
 import type {WorldState} from '../world/state.ts';
+import type {Track} from './motion';
 
 const white = new T.Color(0xffffff);
 
@@ -50,7 +51,7 @@ export function shopSigns(scene:T.Scene, world:WorldState, parts:ReadonlyMap<str
   type Print = ReturnType<Surfaces['add']>;
   const cache = new Map<Part[],Print>();
   const used = new Set<Part[]>();
-  function show(boxes:Part[], pose?:T.Matrix4) {
+  function show(boxes:Part[], pose?:T.Matrix4, track?:Track) {
     used.add(boxes);
     if (!cache.has(boxes)) {
       const batch = new Surfaces();
@@ -63,11 +64,15 @@ export function shopSigns(scene:T.Scene, world:WorldState, parts:ReadonlyMap<str
     const mesh = cache.get(boxes);
     if (mesh && pose) {
       mesh.matrixAutoUpdate = false;
-      mesh.matrix.copy(pose);
-      mesh.matrixWorldNeedsUpdate = true;
+      const update = () => {
+        mesh.matrix.copy(pose);
+        mesh.matrixWorldNeedsUpdate = true;
+      };
+      update();
+      track?.(pose,update);
     }
   }
-  return () => {
+  return (track?:Track) => {
     used.clear();
     // 周边楼房的固定切口已经由 syncFronts 绘制，脱落后才交给这里。
     for (const id of fixed) {
@@ -75,7 +80,7 @@ export function shopSigns(scene:T.Scene, world:WorldState, parts:ReadonlyMap<str
       if (boxes?.length && !world.missing.has(id)) show(boxes);
     }
     for (const d of world.debris) {
-      if (d.boxes.some(b=>faces.has(b.id))) show(d.boxes,d.matrix);
+      if (d.boxes.some(b=>faces.has(b.id))) show(d.boxes,d.matrix,track);
     }
     for (const [boxes,mesh] of cache) if (!used.has(boxes)) {
       cache.delete(boxes);

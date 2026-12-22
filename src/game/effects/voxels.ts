@@ -51,7 +51,11 @@ export function voxels(scene:T.Scene, height:SurfaceHeight = (_,__,___,up)=>up ?
   let lastSurfaces = surfaces?.();
   function emit(p:ApartmentPart, cut:Cut, dir:T.Vector3, x:number,y:number,z:number, cell?:Cell) {
     // 大范围共振一次挖走数千格，仅抽样发射临时散块，保留可见的坑底和边缘。
-    if (cut.radius>1 && cut.depth && Math.random()>.14) return;
+    if (cut.radius>1 && cut.depth) {
+      // 只控制临时特效密度；精凿、物理残骸和实际被挖掉的格子不受实例池压力影响。
+      const load = mesh.count / pool.length;
+      if (Math.random() > (load>.85 ? .035 : load>.6 ? .075 : .14)) return;
+    }
     if (cell) size.set(cell.width,cell.height,cell.depth);
     else {
       const normal = p.kind==='floor' ? 'y' : p.width<p.depth && p.kind!=='step' ? 'x':'z';
@@ -182,5 +186,5 @@ export function voxels(scene:T.Scene, height:SurfaceHeight = (_,__,___,up)=>up ?
     next=mesh.count=total=time=0;
     wake=Infinity;
   }
-  return {emit,tick,reset,count:()=>total};
+  return {emit,tick,reset,count:()=>total,active:()=>mesh.count};
 }

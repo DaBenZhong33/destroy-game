@@ -5,6 +5,7 @@ import { thicknessAxis } from '../destruction/fracture';
 import { structural } from '../destruction/structure';
 import type { ApartmentPart as Part } from '../world/apartment';
 import { roomSurfaces } from './rooms';
+import type {Track} from './motion';
 
 type Finish = 'brick' | 'wall' | 'wood' | 'tile' | 'plain';
 type Moving = {boxes: readonly Part[]; matrix: T.Matrix4};
@@ -156,7 +157,7 @@ export function masonry(scene: T.Scene, parts: readonly Part[]) {
   const core = texture(coreTexture());
   const originals = new Map(parts.filter(structural).map(box => [box.id, box]));
   const batches = new Map<Finish, {material: T.Material; pages: ReturnType<typeof page>[]; count: number}>();
-  function add(box: Part, matrix: T.Matrix4) {
+  function add(box: Part, matrix: T.Matrix4, track?: Track) {
     if (!structural(box)) return;
     const original = originals.get(box.id) ?? box;
     const style = finish(original);
@@ -174,10 +175,11 @@ export function masonry(scene: T.Scene, parts: readonly Part[]) {
     const slot = batch.count++, index = Math.floor(slot / capacity);
     const target = batch.pages[index] ??= page(scene, batch.material, style);
     target.write(slot % capacity, box, original, matrix);
+    track?.(matrix,()=>target.write(slot % capacity,box,original,matrix));
   }
-  function sync(fixed: readonly Part[], moving: Iterable<Moving>) {
+  function sync(fixed: readonly Part[], moving: Iterable<Moving>, track?: Track) {
     for (const box of fixed) add(box, identity);
-    for (const body of moving) for (const box of body.boxes) add(box, body.matrix);
+    for (const body of moving) for (const box of body.boxes) add(box, body.matrix,track);
     for (const batch of batches.values()) {
       for (const target of batch.pages) {
         const count = Math.min(capacity, batch.count);

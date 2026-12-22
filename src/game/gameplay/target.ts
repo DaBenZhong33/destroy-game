@@ -25,7 +25,8 @@ export function resolveTarget(world: WorldState, rubble: Pick<ReturnType<typeof 
   const range = ranges[tool];
   const dir = direction.clone().normalize();
   if (!range || !dir.lengthSq()) return;
-  const fixed = cast(world.surfaces,world.missing,origin,dir,range);
+  const boxes = world.surfaceIndex?.along(origin,dir,range) ?? world.surfaces;
+  const fixed = cast(boxes,world.missing,origin,dir,range);
   const loose = rubble.hit(origin,dir,range);
   let blade;
   if (world.sign?.detached) {
