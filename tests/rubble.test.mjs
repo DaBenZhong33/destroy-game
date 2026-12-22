@@ -309,6 +309,28 @@ test('多层多盒残骸十次恢复后位置、旋转、碰撞、阻尼及缺�
   assert.equal([...debris].filter(d=>d.body.isDynamic()).length,5);
 });
 
+test('大堆叠只调整求解次数，休眠后还原，不删实体或改变时间步', async t=>{
+  await ready;
+  const physics=new R.World(still);
+  t.after(()=>physics.free());
+  physics.numSolverIterations=10;
+  const dt=physics.timestep;
+  const debris=new Set();
+  const rubble=createRubble({blueprint:{parts:[wall]},debris},physics,()=>{});
+  for (let i=0;i<250;i++) rubble.spawn([{...wall,x:i*3}],0,still,still);
+  assert.ok(rubble.before());
+  assert.equal(physics.numSolverIterations,4);
+  for (const d of [...debris].slice(0,100)) d.body.sleep();
+  assert.ok(rubble.before());
+  assert.equal(physics.numSolverIterations,10);
+  for (const d of debris) d.body.sleep();
+  assert.equal(rubble.before(),false);
+  assert.equal(physics.numSolverIterations,10);
+  assert.equal(physics.timestep,dt);
+  assert.equal(physics.bodies.len(),250);
+  assert.equal(physics.colliders.len(),250);
+});
+
 test('混合材质残骸按每个子件调节锤击和共振，受保护件不参与切割', async t => {
   const {physics} = await setup(t);
   const pieces = ['wood','metal','glass'].map((material,i)=>({...wall,

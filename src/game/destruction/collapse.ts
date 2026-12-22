@@ -118,8 +118,13 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     const released = partial || list.some(c=>c.released);
     const present = (x:number,y:number,z:number) => (!released && !p.id.startsWith('shell/')) || before.some(b=>
       2*Math.abs(x-b.x) <= b.width+1e-7 && 2*Math.abs(y-b.y) <= b.height+1e-7 && 2*Math.abs(z-b.z) <= b.depth+1e-7);
+    let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
     const carved = carve(p,partial?[cut]:[...list,cut],.1,(x,y,z,cell)=>{
-      if (present(x,y,z)) effects.blocks.emit(p,cut,dir,x,y,z,{...cell,eye});
+      if (!present(x,y,z)) return;
+      x0=Math.min(x0,x-cell.width/2); x1=Math.max(x1,x+cell.width/2);
+      y0=Math.min(y0,y-cell.height/2); y1=Math.max(y1,y+cell.height/2);
+      z0=Math.min(z0,z-cell.depth/2); z1=Math.max(z1,z+cell.depth/2);
+      effects.blocks.emit(p,cut,dir,x,y,z,{...cell,eye});
     },partial?before:undefined).flatMap(openWindows);
     const {fixed:boxes,loose} = p.grid || foundation(p) || roadside(p.id) || road(p.id)
       ? {fixed:carved,loose:[]} : separate(p,carved);
@@ -128,6 +133,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     for (const group of loose) {
       const b = group[0];
       if (!present(b.x,b.y,b.z)) continue;
+      removed.push(...group);
       if (volume(group) < .004 || world.debris.size >= 490) {
         for (const chip of group) effects.blocks.emit(p,cut,dir,chip.x,chip.y,chip.z);
       } else {
@@ -144,7 +150,9 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       if (feet.some(b=>Math.abs(b.x-cut.x)<b.width/2+cut.radius*1.15 &&
           Math.abs(b.z-cut.z)<b.depth/2+cut.radius*1.15)) changedGroups.set(id,dir);
     }
-    removed.push(p);
+    // 大面板只唤醒切口和失托岛周围的堆叠。整件消失时 remove 会登记完整范围。
+    if (boxes.length && x0<=x1) removed.push({...p,x:(x0+x1)/2,y:(y0+y1)/2,z:(z0+z1)/2,
+      width:x1-x0,height:y1-y0,depth:z1-z0});
     marks.delete(p.id);
     replace(p,boxes);
     dirty = true;

@@ -103,6 +103,7 @@ type Strike = {id: string; point: [number,number,number]; speed: number; mass: n
 const minSpeed = 2.65;
 export function createRubble(world: WorldState, physics: R.World, impact: Impact, scatter?: Scatter) {
   const {debris} = world;
+  const iterations = physics.numSolverIterations;
   const owners = new Map<number, {piece: Debris; box: Part}>();
   const contacts = new Map<Debris, {box: Part; point: Vector3; speed: number; energy: number}>();
   const strikes = new Map<string, Strike>();
@@ -196,11 +197,14 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     // 静止残块可能叠在另一块上。只传播到与移除区域相接的堆，不唤醒整条街。
     const near = new Map<Debris,Box3>();
     for (const d of debris) {
-      if (d.quiet || d.body.isFixed() || d.body.isSleeping()) near.set(d,envelope(d));
+      if (d.body.isFixed() || d.body.isSleeping()) near.set(d,envelope(d));
     }
-    for (const source of sources) {
+    const direct = sources.length;
+    for (const [index,source] of sources.entries()) {
       source.expandByScalar(.04);
       for (const [d,b] of near) {
+        // 取走上层物体不应反向唤醒整座底座。直接受切削影响的盒不作方向过滤。
+        if (index>=direct && b.max.y<source.min.y+.08) continue;
         if (!source.intersectsBox(b)) continue;
         near.delete(d);
         sources.push(b);
@@ -321,7 +325,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     return true;
   }
   function before(target?: Vector3) {
-    let active = false;
+    let active = 0;
     for (const d of debris) {
       if (d.body.isFixed()) continue;
       if (d.body.isSleeping()) {
@@ -329,7 +333,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
         d.spin.setScalar(0);
         continue;
       }
-      active = true;
+      active++;
       if (d === held && target) {
         const v = target.clone().sub(d.body.translation()).multiplyScalar(12).clampLength(0,8);
         d.body.setLinvel(v,true);
@@ -339,7 +343,10 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       d.spin.copy(d.body.angvel());
       d.com.copy(d.body.worldCom());
     }
-    return active;
+    // 大堆叠只调整接触求解的迭代数，保持 60 Hz、连续碰撞和每个实体的形状。
+    const count = active>240 ? Math.min(iterations,4) : iterations;
+    if (physics.numSolverIterations!==count) physics.numSolverIterations=count;
+    return active>0;
   }
   function contact(a: number, b: number, id?: string, blade?:BladeMotion) {
     const ownerA = owners.get(a), ownerB = owners.get(b);
