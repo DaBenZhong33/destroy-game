@@ -88,16 +88,17 @@ async function east(interrupt=false) {
   await setup(-4.3,14.2,1.25,0);
   await play('east',async ()=>{
     await wait(500);
-    const first=await strike(-7.65,1.64,13.1);
+    const first=await strike(-7.65,.9,15);
     assert.ok(first.cuts && !first.zones.length,JSON.stringify(first));
+    // 先让窗框落定，否则第二次脉冲会随帧率击中不同的移动残件。
+    await page.waitForFunction(()=>preview.stats().stable,null,{timeout:12000});
     await measure();
-    let second=await strike(-7.65,1.64,15.3,230);
-    // 先落下来的窗框可能挡住准星。若还未失托，继续从侧面击打剩余墙脚。
-    for (const z of [15.65,13.55,14.5]) {
+    let second=await strike(-7.65,.9,13.45,230);
+    for (const [z,y] of [[16.35,.9],[17.8,.9],[15.4,2.8],[13.5,2.8],[18.95,.9]]) {
       if (second.zones.length) break;
       const hit=await page.evaluate(()=>preview.lastStrike);
       assert.ok(hit?.allowed && hit.distance<=8,JSON.stringify(hit));
-      second=await strike(-7.65,.9,z,230);
+      second=await strike(-7.65,y,z,230);
     }
     assert.ok(second.zones.includes(7) && second.active>0,JSON.stringify(second));
     if (interrupt) {
