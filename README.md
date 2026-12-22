@@ -1,5 +1,7 @@
 # 纽约街角：破坏沙盒
 
+开发接续：[项目目标](docs/PROJECT.md) · [当前进度](docs/PROGRESS.md) · [下一步](docs/HANDOFF.md) · [系统索引](docs/ARCHITECTURE.md) · [路线图](docs/ROADMAP.md)
+
 用 Chrome 或 Edge 直接打开 [纽约街角-预览.html](纽约街角-预览.html) 即可离线游玩，无需服务器。源码位于 `src/game/`，使用 TypeScript、Three.js 和 Rapier，优先使用 WebGPU，兼容 WebGL 2。
 
 项目文档：[破坏测试计划与验收矩阵](TESTING.md)。

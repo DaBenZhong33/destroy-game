@@ -1,0 +1,26 @@
+# 系统索引
+
+按任务选择专题。相关系统共用一页，只有已存在的实现才列源码入口。
+
+| 编号 | 系统 | 现状和边界 |
+| --- | --- | --- |
+| SYS-01 | [破坏与体素](modules/destruction.md) | 街区分区承重，工坊模型按实例处理 |
+| SYS-02 | [物理](modules/physics.md) | 灯牌、残骸、抓取与接触 |
+| SYS-03 | [渲染](modules/rendering.md) | Three.js，WebGPU / WebGL 2 |
+| SYS-04 | [地理数据](modules/city-data.md) | 单路口离线快照 |
+| SYS-05 | [外观识别](modules/city-data.md) | 待验证，未接入影像 |
+| SYS-06 | [建筑生成](modules/building.md) | 轮廓、立面与手工样板 |
+| SYS-07 | [室内生成](modules/building.md) | 样板房间，不是通用模板 |
+| SYS-08 | [世界管理](modules/world.md) | 单场景，无动态分块 |
+| SYS-09 | [道路与交通](modules/world.md) | 路口、街具和停车，无车流 |
+| SYS-10 | [地形与水体](modules/world.md) | 局部地面支撑，无城市地形与水体 |
+| SYS-11 | [存档](modules/persistence.md) | 手动备份，街区与工坊隔离 |
+| SYS-12 | [性能](modules/rendering.md) | 单街区硬件基准 |
+
+## 运行链路
+
+1. [启动和主循环](../src/game/app/main.ts)选择街区或工坊。[场景装配](../src/game/world/scenes.ts)创建显示对象与初始蓝图，[世界状态](../src/game/world/state.ts)保存切口、承重、表面索引和残骸。
+2. [操作输入](../src/game/ui/actions.ts)经[落锤时序](../src/game/gameplay/stroke.ts)在命中时查询目标，破坏与物理改变世界状态，渲染层同步变化。
+3. 存档按部件标识恢复状态。改动生成器时联查编号、支撑、显示、命中和读档，不能只比较截图。
+
+开发验证入口：[测试矩阵](../TESTING.md)、[命令定义](../package.json)。
