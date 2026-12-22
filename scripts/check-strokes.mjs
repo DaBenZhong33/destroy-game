@@ -32,7 +32,7 @@ async function check(page, touch) {
       if (hit && !lit) {
         const blocked = preview.surfaces.some(b => b.id.startsWith('shell/east@') &&
           Math.abs(b.z-13.75) < b.depth/2 && Math.abs(b.y-1.79) < b.height/2);
-        contacts.push({tick:preview.tick, blocked});
+        contacts.push({tick:preview.tick, blocked, voxels:preview.stats().voxels});
       }
       lit = hit;
     }).observe(reticle, {attributes:true, attributeFilter:['class']});
@@ -69,6 +69,7 @@ async function check(page, touch) {
     contacts:window.contacts, pressedAt:window.pressedAt, cuts:preview.cuts.get('shell/east@7'),
   }));
   assert.deepEqual(contacts.map(c => c.blocked), [true,false], '东墙第一击凹陷、第二击贯通');
+  assert.ok(contacts[0].voxels > 0 && contacts[1].voxels > contacts[0].voxels, '每次锤击都应产生新的体素散块');
   assert.equal(cuts.length, 2);
   assert.ok(Math.abs(cuts[0].x+7.65)<.001 && Math.abs(cuts[1].x+7.75)<.001, '追击应落在坑底');
   // 每帧最多补六步，画面采样可能比实际命中晚五步。

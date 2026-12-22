@@ -90,16 +90,32 @@ try {
       await canvas.screenshot({path: path.replace('.png', '-deli.png')});
       await page.evaluate(() => Object.assign(window.preview.player,
         {x: -6.25, y: .15, z: 8.6, yaw: Math.PI / 2, pitch: 0}));
-      for (let i = 1; i <= 2; i++) {
+      const pane = 'shell/east/pane/0';
+      const remaining = () => page.evaluate(id => preview.surfaces.filter(b => b.id === id)
+        .reduce((volume,b) => volume + b.width*b.height*b.depth, 0), pane);
+      let volume = await remaining();
+      for (const z of [8.6, 9.17]) {
+        const prior = await page.evaluate(({z,pane}) => {
+          preview.player.z = z;
+          return {cuts:preview.cuts.get(pane)?.length ?? 0, voxels:preview.stats().voxels};
+        },{z,pane});
         if (width < height) await page.locator('#use').tap();
         else await page.keyboard.press('f');
-        await page.waitForFunction(n => window.preview.marks.get('shell/east/pane/0')?.amount === n, i);
+        await page.waitForFunction(({pane,prior}) => preview.cuts.get(pane)?.length > prior.cuts &&
+          preview.stats().voxels > prior.voxels, {pane,prior});
+        const left = await remaining();
+        assert.ok(left > 0 && left < volume, '玻璃应局部掉块，未击中的部分保留');
+        assert.ok(await page.evaluate(({pane,z}) => !preview.surfaces.some(b => b.id === pane &&
+          Math.abs(b.y-1.79) <= b.height/2 && Math.abs(b.z-z) <= b.depth/2), {pane,z}), '切口未打通');
+        volume = left;
       }
-      assert.ok(await page.evaluate(() => window.preview.missing.has('shell/east/pane/0')));
       await page.keyboard.press('2');
-      await page.evaluate(() => { window.preview.player.z = 10.3; });
+      const prior = await page.evaluate(() => {
+        preview.player.z = 10.3;
+        return preview.stats().voxels;
+      });
       await page.keyboard.down('f');
-      await page.waitForFunction(() => window.preview.marks.size > 1);
+      await page.waitForFunction(n => preview.cuts.has('shell/east/pane/1') && preview.stats().voxels > n, prior);
       await page.keyboard.up('f');
       await canvas.screenshot({path: path.replace('.png', '-open.png')});
       await page.evaluate(() => Object.assign(window.preview.player,
@@ -117,10 +133,14 @@ try {
       await page.evaluate(() => Object.assign(window.preview.player,
         {x: -5.6, y: .15, z: 6.77, yaw: Math.PI / 2, pitch: Math.atan2(2.71, 2.42)}));
       await page.keyboard.press('3');
+      assert.ok(await page.evaluate(() => !preview.blueprint.parts.some(p =>
+        p.id==='shell/canopy' || (p.material==='glass' && p.height<.1 &&
+          Math.abs(p.x+8.02)<p.width/2 && Math.abs(p.z-6.77)<p.depth/2))), '侧招下方不应有玻璃托板');
       await page.keyboard.press('f');
-      await page.waitForFunction(() => window.preview.missing.has('shell/canopy'));
+      await page.waitForFunction(() => preview.sign.detached && !preview.sign.held && preview.stats().voxels > 0 &&
+        preview.blueprint.parts.some(p=>p.material==='fabric' && p.x>-9 && p.x<-7.6 && p.z<7.7 && preview.cuts.has(p.id)));
       await rebuild(page);
-      assert.ok(await page.evaluate(() => !window.preview.sign.detached && !window.preview.missing.size));
+      assert.ok(await page.evaluate(() => !preview.sign.detached && !preview.missing.size && !preview.cuts.size));
       assert.deepEqual(errors, []);
     } finally {
       if (errors.length) console.error(errors);

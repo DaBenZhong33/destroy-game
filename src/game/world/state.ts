@@ -62,7 +62,7 @@ export class WorldState {
     this.supports = new Supports(initial.sections);
     this.surfaces = initial.parts;
     for (const p of initial.parts) {
-      if (!road(p.id) && !p.id.startsWith('120/slab/ground')) continue;
+      if (!road(p.id) && p.kind!=='floor' && p.kind!=='step' && !p.id.startsWith('shell/threshold')) continue;
       for (let i=Math.floor(p.x-p.width/2);i<=p.x+p.width/2;i++) {
         for (let j=Math.floor(p.z-p.depth/2);j<=p.z+p.depth/2;j++) {
           const key = i*256+j;
@@ -72,15 +72,27 @@ export class WorldState {
       }
     }
   }
-  ground(x:number,z:number) {
+  // 无高度参数时只查路面支撑；散块则从上一步的位置沿运动方向查找最近的朝向面。
+  ground(x:number,z:number,ceiling?:number,rising=false) {
     const local = this.terrain.get(Math.floor(x)*256+Math.floor(z));
-    if (!local) return 0;
-    let y = bedrock;
+    if (!local) return rising ? Infinity : 0;
+    let y = rising ? Infinity : bedrock;
     for (const p of local) {
+      if (ceiling===undefined && !road(p.id) && !p.id.startsWith('120/slab/ground')) continue;
+      if (Math.abs(p.x-x)>p.width/2+1e-6 || Math.abs(p.z-z)>p.depth/2+1e-6) continue;
+      if (ceiling!==undefined && (rising ? p.y+p.height/2<ceiling : p.y-p.height/2>ceiling)) continue;
       if (this.missing.has(p.id)) continue;
-      for (const b of this.remnants.get(p.id) ?? [p]) {
-        if (Math.abs(b.x-x)<=b.width/2+1e-6 && Math.abs(b.z-z)<=b.depth/2+1e-6)
-          y = Math.max(y,b.y+b.height/2);
+      const boxes = this.remnants.get(p.id);
+      for (let i=0;i<(boxes?.length ?? 1);i++) {
+        const b = boxes ? boxes[i] : p;
+        if (boxes && (Math.abs(b.x-x)>b.width/2+1e-6 || Math.abs(b.z-z)>b.depth/2+1e-6)) continue;
+        if (rising) {
+          const underside = b.y-b.height/2;
+          if (underside >= ceiling!-1e-6 && underside<y) y=underside;
+        } else {
+          const top = b.y+b.height/2;
+          if (top <= (ceiling ?? Infinity)+1e-6 && top>y) y=top;
+        }
       }
     }
     return y;

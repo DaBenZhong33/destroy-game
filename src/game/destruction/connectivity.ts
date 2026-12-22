@@ -1,4 +1,5 @@
 import type { Part } from '../engine/types.ts';
+import { clusters } from './assemblies.ts';
 import { thicknessAxis } from './fracture.ts';
 
 const epsilon = 1e-7;
@@ -7,8 +8,9 @@ const epsilon = 1e-7;
 export function separate(panel: Part, boxes: Part[]) {
   const n = thicknessAxis(panel);
   const fixed: Part[] = [], loose: Part[][] = [];
-  for (const group of connected(boxes)) {
-    const supported = group.some(b =>
+  // 雨棚的斜布、垂布和包边有搭接，只有靠墙的一排是固定点。
+  for (const group of panel.profile ? clusters(boxes) : connected(boxes)) {
+    const supported = panel.profile ? group.some(b=>b.anchor) : group.some(b =>
       (n !== 'x' && 2*Math.abs(b.x-panel.x)+b.width >= panel.width-epsilon) ||
       (n !== 'y' && 2*Math.abs(b.y-panel.y)+b.height >= panel.height-epsilon) ||
       (n !== 'z' && 2*Math.abs(b.z-panel.z)+b.depth >= panel.depth-epsilon));

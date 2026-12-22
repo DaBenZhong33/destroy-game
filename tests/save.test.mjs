@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateSnapshot } from '../src/game/persistence/snapshot.ts';
+import { readSnapshot, validateSnapshot } from '../src/game/persistence/snapshot.ts';
 
 const sample = {
   version: 2, scene: 'orchard-1',
@@ -15,6 +15,43 @@ const sample = {
   sign: { detached: false, held: false, sleeping: true, x: -8.02, y: 4.5, z: 6.77, qx: 0, qy: 0, qz: 0, qw: 1 },
 };
 const valid = value => validateSnapshot(value, id => id === '120/window');
+
+test('读取旧街区档仅移除玻璃棚记录，保留混合残骸中其他物体的世界位置', () => {
+  const id = 'shell/canopy', known = key => key === '120/window';
+  const old = structuredClone(sample);
+  old.damage.push({...old.damage[0],id});
+  old.cuts.push({...old.cuts[0],id});
+  const [body] = old.rubble;
+  const pane = {...body.boxes[1],x:-10,id};
+  old.retained = [{id,boxes:[pane]},{id:'120/window',boxes:[]}];
+  old.rubble.push({...body,boxes:[pane]});
+  body.boxes.push(pane);
+  const before = structuredClone(old);
+  const next = readSnapshot(old,known);
+  assert.ok(valid(next));
+  assert.deepEqual(next.damage,sample.damage);
+  assert.deepEqual(next.cuts,sample.cuts);
+  assert.deepEqual(next.retained,[old.retained[1]]);
+  assert.equal(next.rubble.length,1);
+  assert.deepEqual(next.rubble[0].boxes,sample.rubble[0].boxes);
+  // 本地包围盒中心向负 x 移动一米；绕 z 旋转 90 度后沿世界负 y 平移。
+  assert.ok(Math.abs(next.rubble[0].x-body.x)<1e-8);
+  assert.ok(Math.abs(next.rubble[0].y-body.y+1)<1e-8);
+  assert.deepEqual(old,before);
+  assert.equal(readSnapshot(next,known),next);
+});
+
+test('兼容玻璃棚旧档不放过无效记录、未知部件或其他场景', () => {
+  const known = key => key === '120/window';
+  const cut = {...sample.cuts[0],id:'shell/canopy'};
+  const old = {...sample,cuts:[cut]};
+  assert.deepEqual(readSnapshot(old,known),{...sample,cuts:[]});
+  assert.equal(readSnapshot({...old,cuts:[{...cut,radius:-1}]},known),undefined);
+  assert.equal(readSnapshot({...old,cuts:[cut,{...cut,id:'未知'}]},known),undefined);
+  const workshop = {...old,scene:'workshop',model:'asset'};
+  assert.equal(readSnapshot(workshop,known,'asset'),undefined);
+  assert.equal(readSnapshot(workshop,()=>true,'asset'),workshop);
+});
 
 test('旧档可省略局部支承，新档区分整件脱落与部分保留且拒绝无效保留盒', () => {
   const entry = {id:'120/window', boxes:sample.rubble[0].boxes};

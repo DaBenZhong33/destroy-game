@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {manualBackup} from './manual-backup.mjs';
 import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
 import {PNG} from 'pngjs';
@@ -67,7 +68,7 @@ async function check(width,height) {
     else await page.mouse.click(width/2,height/2,{button:'right'});
     await page.waitForFunction(()=>preview.cuts.size>0);
     if (!touch) assert.equal(await page.evaluate(()=>preview.stats().voxels),1);
-    await page.waitForFunction(()=>document.querySelector('#save-message').textContent==='进度已自动保存');
+    await manualBackup(page);
     const cuts = await page.evaluate(()=>[...preview.cuts]);
     await shot('obj');
     await click('#pause');

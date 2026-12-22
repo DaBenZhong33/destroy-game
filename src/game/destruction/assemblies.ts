@@ -1,12 +1,9 @@
 import type {ApartmentPart as Part} from '../world/apartment.ts';
-import {structural} from './structure.ts';
 
 export const roadside = (id: string) => id.startsWith('prop/') || id.startsWith('front/');
 export const assemblyId = (id: string) => id.slice(0, id.indexOf('/', id.indexOf('/')+1));
 export const road = (id: string) => id.startsWith('road/');
 export const bedrock = -.3;
-export const voxelized = (p: Part) => !!p.grid || structural(p) || roadside(p.id) || road(p.id) ||
-  (p.kind === 'furniture' && p.width*p.height*p.depth > .07) || p.id === '120/tower';
 
 export function assemblies(parts: readonly Part[]) {
   const groups = new Map<string, Part[]>();

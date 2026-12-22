@@ -1,12 +1,12 @@
 import R from '@dimforge/rapier3d-compat';
 import {Box3, Matrix4, Quaternion, Vector3} from 'three/webgpu';
 import {cast, type Point} from '../destruction/damage.ts';
-import {carve, chiselCut, type Cut} from '../destruction/fracture.ts';
+import {areaCut, carve, chiselCut, retune, type Cut} from '../destruction/fracture.ts';
 import {connected} from '../destruction/connectivity.ts';
-import {fragments} from '../destruction/fragments.ts';
 import {structural} from '../destruction/structure.ts';
-import {clusters, roadside, voxelized} from '../destruction/assemblies.ts';
+import {clusters, roadside} from '../destruction/assemblies.ts';
 import {materials} from '../engine/materials.ts';
+import {sourceSlice} from '../world/awning.ts';
 import type {WorldState} from '../world/state.ts';
 import type {ApartmentPart as Part} from '../world/apartment.ts';
 import type {DebrisSave} from '../persistence/snapshot.ts';
@@ -66,12 +66,14 @@ export function cleave(boxes: Part[], point: Point) {
 
 type Impact = (part: Part, point: [number,number,number], speed: number) => void;
 type Cell = {width: number; height: number; depth: number; matrix?: Matrix4};
+type Emit = (part: Part, cut: Cut, x: number, y: number, z: number, cell: Cell) => void;
+type Scatter = (part: Part, cut: Cut, dir: Vector3, x: number, y: number, z: number, cell: Cell) => void;
 type Strike = {id: string; point: [number,number,number]; speed: number; mass: number};
 const minSpeed = 2.65;
-export function createRubble(world: WorldState, physics: R.World, impact: Impact) {
+export function createRubble(world: WorldState, physics: R.World, impact: Impact, scatter?: Scatter) {
   const {debris} = world;
-  const owners = new Map<number, Debris>();
-  const contacts = new Map<Debris, {point: Vector3; speed: number; energy: number}>();
+  const owners = new Map<number, {piece: Debris; box: Part}>();
+  const contacts = new Map<Debris, {box: Part; point: Vector3; speed: number; energy: number}>();
   const strikes = new Map<string, Strike>();
   let held: Debris | undefined;
   const stats = {impacts: 0, splits: 0};
@@ -114,7 +116,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
         .setFriction(.65).setMass(b.grid ? b.width*b.height*b.depth*materials[b.material].density :
           structural(b) ? b.width*b.height*b.depth*320 : Math.max(.6,b.width*b.height*b.depth*105))
         .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),body);
-      owners.set(c.handle, d);
+      owners.set(c.handle, {piece:d,box:b});
     }
     d.mass = body.mass();
     body.setLinvel(velocity,true);
@@ -190,26 +192,24 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       child.body.setLinvel(child.velocity,true);
     }
   }
-  function fractureFixture(d: Debris, box: Part, point: Vector3) {
-    const budget = Math.min(601-debris.size, debris.size > 280 || d.level > 0 ? 2 : 9);
-    const pieces = fragments(box,point.clone().applyMatrix4(d.inverse),budget);
-    if (pieces.length < 2) return false;
-    if (d.body.isFixed()) wakeAround(d);
-    // 旧档可能把多件家具放在同一刚体里，击中一件不能抹掉其余件。
-    const rest = d.boxes.filter(b => b !== box);
-    replace(d, [...pieces.map(p => [p]), ...(rest.length ? [rest] : [])], Math.min(4,d.level+1));
-    return true;
-  }
-  function split(d: Debris, point: Vector3, speed: number, energy: number) {
-    const box = d.boxes[0];
-    if (box.grid) return false;
-    if (!structural(box)) {
+  function split(d: Debris, box: Part, point: Vector3, speed: number, energy: number) {
+    if (box.protected) return false;
+    if (!structural(box) || box.grid) {
       const threshold = {glass:6, wood:95, fabric:160, metal:350, concrete:220, brick:150}[box.material];
-      if (d.level > 0 || d.boxes.length > 1 || energy < threshold) return false;
-      return fractureFixture(d,box,point);
+      if (d.level > 0 || energy < threshold) return false;
+      // 求解后接触点可能已在表面之外，将它投回实际接触的子件，避免削掉整组的第一件。
+      const local = point.clone().applyMatrix4(d.inverse);
+      for (const a of axes) {
+        const r = box[size[a]]/2;
+        local[a] = Math.max(box[a]-r,Math.min(box[a]+r,local[a]));
+      }
+      const dir = d.velocity.clone().negate().normalize();
+      if (!dir.lengthSq()) dir.set(0,1,0);
+      const cut = chiselCut(box,local,dir.clone().transformDirection(d.inverse),false,box);
+      return chip(d,box,point,cut,false,(p,c,x,y,z,cell)=>scatter?.(p,c,dir,x,y,z,cell),d.level+1);
     }
-    if (d.level >= 2 || d.span <= 1.45 || debris.size >= 490) return false;
-    const concrete = d.boxes[0].material === 'concrete';
+    if (d.level >= 2 || d.span <= 1.45 || debris.size >= 490 || d.boxes.some(b=>b.protected || b.grid)) return false;
+    const concrete = box.material === 'concrete';
     if (speed < (concrete ? 4.6 : 3.8) + d.level * 1.6 || energy < (concrete ? 1700 : 950)) return false;
     const children = cleave(d.boxes,point.clone().applyMatrix4(d.inverse));
     if (children.length < 2 || debris.size - 1 + children.length > 490) return false;
@@ -238,36 +238,37 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     if (nearest && box) return {piece: nearest, box, distance: range, point: from.clone().addScaledVector(ray,range)};
   }
   function chisel({piece: d, point, box}: NonNullable<ReturnType<typeof hit>>, dir: Vector3, area: boolean,
-                  emit: (part: Part, cut: Cut, x: number, y: number, z: number, cell: Cell) => void, single = false) {
+                  emit: Emit, single = false) {
     const original = parts.get(box.id)!;
-    if (original.protected) return;
-    if ((!single && !voxelized(original) && !world.cuts?.has(box.id)) || d.level === 4) {
-      wakeAround(d);
-      const push = dir.clone().normalize().multiplyScalar(d.mass * (area ? 4.2 : 2.3));
-      d.body.applyImpulse(push,true);
-      if (!structural(original)) fractureFixture(d,box,point);
-      return;
-    }
+    if (original.protected || box.protected) return;
     // 碰撞劈开的残块仍在原件局部坐标上切割；变换仅用于投射工具和散块。
     const local = point.clone().applyMatrix4(d.inverse);
-    const cut: Cut = area ? {x:local.x,y:local.y,z:local.z,radius:1.16,axis:'y',depth:1.16}
-      : chiselCut(original, local, dir.clone().transformDirection(d.inverse),single,box);
-    const worldCut = {...cut, x:point.x,y:point.y,z:point.z};
-    const chip = new Vector3();
+    const localDir = dir.clone().transformDirection(d.inverse);
+    const cut = area ? areaCut(original,local)
+      : chiselCut(original,local,localDir,single,box);
+    // 硬质材料的侧面可能比锤击进深还厚，命中后至少移除正对的一个格子。
+    if (!chip(d,box,point,cut,area,emit,d.level) && !cut.single) {
+      chip(d,box,point,chiselCut(original,local,localDir,true,box),false,emit,d.level);
+    }
+  }
+  function chip(d: Debris, box: Part, point: Vector3, hitCut: Cut, area: boolean, emit: Emit, level: number) {
+    const center = new Vector3();
     let changed = false;
     const boxes = d.boxes.flatMap(b=>{
-      if (single && b!==box) return [b];
+      if ((hitCut.single && b!==box) || b.protected) return [b];
       const source = parts.get(b.id)!;
+      const cut = b===box ? hitCut : area ? areaCut(source,hitCut) : retune(source,hitCut);
+      const worldCut = {...cut, x:point.x,y:point.y,z:point.z};
       return carve(source,[cut],.1,(x,y,z,cell) => {
         changed = true;
-        chip.set(x,y,z).applyMatrix4(d.matrix);
-        emit(source,worldCut,chip.x,chip.y,chip.z,{...cell,matrix:d.matrix});
+        center.set(x,y,z).applyMatrix4(d.matrix);
+        emit(source,worldCut,center.x,center.y,center.z,{...cell,matrix:d.matrix});
       },[b]);
     });
-    if (!changed) return;
-
+    if (!changed) return false;
     wakeAround(d);
-    replace(d,roadside(box.id) ? clusters(boxes) : connected(boxes),d.level);
+    replace(d,roadside(box.id) ? clusters(boxes) : connected(boxes),level);
+    return true;
   }
   function before(target?: Vector3) {
     let active = false;
@@ -294,7 +295,8 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     return delta.subVectors(p,d.com).crossVectors(d.spin,delta).add(d.velocity).dot(n);
   }
   function contact(a: number, b: number, id?: string) {
-    const first = owners.get(a), second = owners.get(b);
+    const ownerA = owners.get(a), ownerB = owners.get(b);
+    const first = ownerA?.piece, second = ownerB?.piece;
     const left = first && first !== held && first.age > 4 ? first : undefined;
     const right = second && second !== held && second.age > 4 ? second : undefined;
     if (!left && !right) return;
@@ -320,7 +322,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       const mass = first && second ? first.mass * second.mass / (first.mass + second.mass) : (left ?? right)!.mass;
       const energy = .5 * mass * speed ** 2;
       for (const d of [left,right]) if (d && (contacts.get(d)?.energy ?? 0) < energy) {
-        contacts.set(d,{point,speed,energy});
+        contacts.set(d,{box:(d===first ? ownerA : ownerB)!.box,point,speed,energy});
       }
       // 同一固定构件可能有多个碰撞盒，每步只上报法向动能最大的一次。
       if (id && (!first || !second)) {
@@ -357,10 +359,10 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
         else d.quiet = 35;
       }
     }
-    for (const [d,{point,speed,energy}] of contacts) {
+    for (const [d,{box,point,speed,energy}] of contacts) {
       stats.impacts++;
-      impact(d.boxes[0],[point.x,point.y,point.z],speed);
-      if (split(d,point,speed,energy)) stats.splits++;
+      impact(box,[point.x,point.y,point.z],speed);
+      if (split(d,box,point,speed,energy)) stats.splits++;
     }
     contacts.clear();
     const hits = [...strikes.values()];
@@ -381,7 +383,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     strikes.clear();
     stats.impacts = stats.splits = 0;
     const zero = new Vector3();
-    for (const r of saved) spawn(r.boxes.map(b => ({...parts.get(b.id)!,...b})),r.level,zero,zero,undefined,r);
+    for (const r of saved) spawn(r.boxes.map(b => ({...sourceSlice(parts.get(b.id)!,b),...b})),r.level,zero,zero,undefined,r);
   }
   return { spawn, hit, chisel, before, contact, after, wakeAt, save, reset, stats,
     get held() {return !!held;},

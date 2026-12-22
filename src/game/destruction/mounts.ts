@@ -48,7 +48,7 @@ function facadeAnchor(p:Part, walls:Part[]) {
 export function mounts(parts:readonly Part[]) {
   const walls=parts.filter(p=>p.kind==='wall').flatMap(openWindows);
   const nodes=parts.filter(p=>!structural(p)).map(p=>{
-    const exterior=p.id.startsWith('decor/') || p.id==='shell/canopy';
+    const exterior=p.id.startsWith('decor/');
     const probe=exterior?facadeAnchor(p,walls):p;
     const matches=exterior ? (b:Part)=>b.kind==='wall' && touches(probe,b) : (b:Part)=>mount(p,b);
     const anchors=parts.filter(matches);

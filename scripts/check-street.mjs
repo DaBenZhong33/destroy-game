@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {manualBackup} from './manual-backup.mjs';
 import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
 import {PNG} from 'pngjs';
@@ -45,7 +46,7 @@ async function run(width,height) {
       await wait(12);
       assert.equal(await page.evaluate(()=>preview.stats().voxels),1);
       await shot('single');
-      await page.waitForFunction(()=>document.querySelector('#save-message').textContent==='进度已自动保存');
+      await manualBackup(page);
       await page.reload();
       await ready();
       assert.equal(await page.evaluate(()=>[...preview.cuts.values()][0][0].single),true);

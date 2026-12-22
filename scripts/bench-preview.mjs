@@ -17,7 +17,7 @@ async function sample({ destroy, seconds }) {
   let heapPeak = heapStart, peakBodies = 0, peakMeshMs = 0;
   let rebuilt = 0, destroyed = 0, changes = 0, meters = 0, ticks = 0;
   let previousX = g.player.x, previousTick = g.tick;
-  let previousMissing = g.missing.size, previousMarks = g.marks.size;
+  let previousMissing = g.missing.size, previousCuts = g.cuts.size;
   const start = await frame();
   const resetPeriod = seconds === 5 ? 2.5 : 6;
   let last = start, nextReset = resetPeriod, direction = 1, pending, failure;
@@ -35,9 +35,9 @@ async function sample({ destroy, seconds }) {
     if (destroy) {
       if (failure) throw failure;
       destroyed += Math.max(0, g.missing.size - previousMissing);
-      changes += Math.max(0, g.marks.size - previousMarks);
+      changes += Math.max(0, g.cuts.size - previousCuts);
       previousMissing = g.missing.size;
-      previousMarks = g.marks.size;
+      previousCuts = g.cuts.size;
       if (!pending && t >= nextReset && seconds - t > 1) {
         nextReset += resetPeriod;
         // 重建期间仍连续采样 rAF；不能把异步等待误算成一帧卡顿或漏掉实际卡顿。
@@ -105,7 +105,7 @@ async function run(browser, destroy) {
     assert.deepEqual(errors, []);
     assert.ok(result.ticks > 0 && Number.isFinite(result.peakBodies) && Number.isFinite(result.peakMeshMs));
     if (destroy) {
-      assert.ok(result.destroyed > 0, '没有实际破坏构件');
+      assert.ok(result.changes > 0, '没有实际切削构件');
       assert.ok(result.rebuilt >= (values.smoke ? 1 : 9), '连续破坏过程中未按预期重建街区');
     } else assert.ok(result.meters > seconds, '玩家没有持续沿街移动');
     return { info, ...result };

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {manualBackup} from './manual-backup.mjs';
 import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
 import {PNG} from 'pngjs';
@@ -39,7 +40,12 @@ function changed(a, b) {
 async function check(page, backend) {
   const {width, height} = page.viewportSize();
   const canvas = page.locator('canvas');
-  const strike = () => width < height ? page.locator('#use').tap() : page.keyboard.press('KeyF');
+  const strike = async () => {
+    const chips = await page.evaluate(() => preview.stats().voxels);
+    if (width < height) await page.locator('#use').tap();
+    else await page.keyboard.press('KeyF');
+    await page.waitForFunction(n => preview.stats().voxels > n, chips);
+  };
   async function ready() {
     await page.waitForSelector('canvas[data-ready=true]', {timeout: 60000});
     assert.equal(await canvas.getAttribute('data-backend'), backend);
@@ -71,7 +77,7 @@ async function check(page, backend) {
   assert.ok(first.depth > 0 && Math.abs(first.x - original.front) < .001);
   assert.ok(Math.abs(first.y - pose.y - 1.64) < .001 && Math.abs(first.z - pose.z) < .001, '落点偏离准星');
   assert.ok(await page.evaluate(() => preview.stats().voxels > 0), '首锤没有产生碎块');
-  await page.waitForFunction(() => document.querySelector('#save-message').textContent === '进度已自动保存');
+  await manualBackup(page);
   await page.reload();
   await ready();
   await ticks(page, 30);
@@ -99,7 +105,12 @@ async function check(page, backend) {
   await page.keyboard.up('KeyW');
   await strike();
   await ticks(page, 5);
-  assert.ok(await page.evaluate(id => preview.missing.has(id), note), '未能穿洞击中对面的便签');
+  assert.ok(await page.evaluate(id => {
+    const original = preview.blueprint.parts.find(b => b.id === id);
+    const volume = b => b.width*b.height*b.depth;
+    return preview.cuts.has(id) && preview.surfaces.filter(b => b.id === id)
+      .reduce((total,b) => total+volume(b),0) < volume(original);
+  }, note), '未能穿洞切除对面的便签材料');
 }
 
 const browser = await chromium.launch({channel: process.env.BROWSER_CHANNEL || 'chrome'});

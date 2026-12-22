@@ -6,6 +6,7 @@ import type { Obstacle } from '../city/types.ts';
 import { streetLimit, streetHalfWidth } from '../gameplay/walk.ts';
 import type { ApartmentPart } from '../world/apartment.ts';
 import {assemblies, road, bedrock} from '../destruction/assemblies.ts';
+import {bladePart} from '../world/blade.ts';
 
 interface Point { x: number; y: number; z: number }
 export interface SignPose extends Point {
@@ -19,7 +20,7 @@ export interface SignPose extends Point {
 }
 
 const mounted: SignPose = {
-  x: -8.02, y: 4.5, z: 6.77, qx: 0, qy: 0, qz: 0, qw: 1,
+  x: bladePart.x, y: bladePart.y, z: bladePart.z, qx: 0, qy: 0, qz: 0, qw: 1,
   detached: false, held: false, sleeping: true,
 };
 const still = { x: 0, y: 0, z: 0 };
@@ -123,7 +124,7 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
       .setRotation({ x: p.qx, y: p.qy, z: p.qz, w: p.qw }).setCcdEnabled(true)
       .setLinearDamping(.14).setAngularDamping(.8);
     const sign = world.createRigidBody(desc);
-    world.createCollider(R.ColliderDesc.cuboid(.115, .98, .56).setMass(18).setFriction(.6)
+    world.createCollider(R.ColliderDesc.cuboid(bladePart.width/2,bladePart.height/2,bladePart.depth/2).setMass(18).setFriction(.6)
       .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), sign);
     return sign;
   }
@@ -185,6 +186,13 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
 
   return {
     snapshot, step, world, replace,
+    takeBlade() {
+      const velocity = body?.linvel() ?? still, spin = body?.angvel() ?? still;
+      if (body) world.removeRigidBody(body);
+      body = anchor = undefined;
+      held = false;
+      return {velocity,spin};
+    },
     grab() {
       anchor = undefined;
       body ??= spawn(mounted);

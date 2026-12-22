@@ -4,6 +4,7 @@ import { tileBounds } from '../assets/facadeTextures.ts';
 import { streetHalfWidth, streetLimit } from '../gameplay/walk.ts';
 import type { ApartmentPart as Part } from './apartment.ts';
 import type { WorldState } from './state.ts';
+import {awningProfile} from './awning.ts';
 
 const white = new T.Color(0xffffff);
 const top = 10.58;
@@ -25,16 +26,18 @@ export function frontage() {
     fronts.push(part);
     writers.set(id, draw);
     mounts.group(box.x, box.y, box.z, () => draw(whole, part), id);
+    return part;
   }
   function finish(scene: T.Scene, atlas: T.Texture, brick: T.Texture) {
     whole.finish(scene, atlas, brick);
     const changed = new T.Group();
+    const profiles = new Set(fronts.map(p=>p.profile).filter(Boolean));
     changed.name = '周边楼房切口';
     scene.add(changed);
     let last = new Map<string, Part[] | undefined>();
     function syncFronts(world: WorldState) {
       const current = new Map<string, Part[] | undefined>();
-      for (const [id, boxes] of world.remnants) if (writers.has(id)) current.set(id, boxes);
+      for (const [id, boxes] of world.remnants) if (writers.has(id) && !profiles.has(boxes)) current.set(id, boxes);
       for (const id of world.missing) if (writers.has(id)) current.set(id, undefined);
       if (current.size === last.size && [...current].every(([id,b]) => last.has(id) && last.get(id) === b)) return;
       last = current;
@@ -53,7 +56,7 @@ export function frontage() {
       }
       batch.finish(changed, atlas, brick);
     }
-    return { fronts, syncFronts };
+    return { fronts, syncFronts, frontSigns:mounts.signs };
   }
   return { add, finish };
 }
@@ -101,11 +104,15 @@ export class StreetFront extends Front {
     const box = { x, y, z, width: this.horizontal ? span : depth, depth: this.horizontal ? depth : span,
       height, material, color: tint.getHex() };
     const wall = material === 'brick';
-    this.layer.add(this.id, box, (batch, b) => {
+    const panel = this.layer.add(this.id, box, (batch, b) => {
       const len = this.horizontal ? b.width : b.depth, thick = this.horizontal ? b.depth : b.width;
       const du = this.along * (this.horizontal ? b.x - x : b.z - z);
       const dv = -this.inward * (this.horizontal ? b.z - z : b.x - x);
       const bx = x + du * this.tx - dv * this.tz, bz = z + du * this.tz + dv * this.tx;
+      if (b.slope) {
+        batch.trim.add(bx,b.y,bz,len,b.height,thick/Math.cos(pitch),tint,this.angle,0,pitch);
+        return;
+      }
       const intact = len === span && b.height === height && thick === depth;
       const body = tint.clone();
       if (wall) body.multiplyScalar(intact ? .66 : .57 + .11 * Math.sin(b.x*31 + b.y*79 + b.z*19));
@@ -127,6 +134,7 @@ export class StreetFront extends Front {
       (wall ? batch.walls : batch.glass).quad(px + this.tx * left, pz + this.tz * left,
         px + this.tx * right, pz + this.tz * right, bottom, b.height, wall ? tint : white, tile, uv);
     });
+    if (pitch>0) panel.profile = awningProfile(panel,this.angle,pitch,h,d);
   }
 
   override panel(u: number, y: number, v: number, w: number, h: number, tile: number) {

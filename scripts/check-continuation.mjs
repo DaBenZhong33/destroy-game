@@ -10,7 +10,6 @@ url.hash = 'check';
 const temp = await realpath(tmpdir());
 const profile = await mkdtemp(join(temp, 'orchard-test-'));
 const errors = [];
-const canopy = 'shell/canopy';
 let boots = 0;
 
 // 每次均完整退出持久化上下文及其浏览器进程，只复用本次测试创建的用户目录。
@@ -41,17 +40,22 @@ async function session(run) {
 
 function state(page) {
   return page.evaluate(() => {
-    const { sign, generation, marks, missing } = window.preview;
+    const { sign, generation, missing, cuts, surfaces } = window.preview;
     return {
-      sign, generation, marks: [...marks.values()].sort((a, b) => a.id.localeCompare(b.id)),
+      sign, generation,
+      awning: surfaces.filter(p=>p.material==='fabric' && p.x>-9 && p.x<-7.6 && p.z<7.7)
+        .map(({id,x,y,z,width,height,depth,color,slope})=>({id,x,y,z,width,height,depth,color,slope}))
+        .sort((a,b)=>a.x-b.x || a.y-b.y || a.z-b.z),
+      cuts: [...cuts].sort(([a], [b]) => a.localeCompare(b)),
       missing: [...missing].sort(), message: document.querySelector('#save-message')?.textContent,
     };
   });
 }
 
 function sameScene(actual, expected) {
+  assert.deepEqual(actual.cuts, expected.cuts, '体素切口不同');
   assert.deepEqual(actual.missing, expected.missing, '破损分件不同');
-  assert.deepEqual(actual.marks, expected.marks, '累计损伤或落点不同');
+  assert.deepEqual(actual.awning, expected.awning, '条纹雨棚的形状、颜色或缺口不同');
   for (const key of ['detached', 'held', 'sleeping']) assert.equal(actual.sign[key], expected.sign[key], key);
   for (const key of ['x', 'y', 'z', 'qx', 'qy', 'qz', 'qw']) {
     assert.ok(Math.abs(actual.sign[key] - expected.sign[key]) < .0001, '侧招姿态不同：' + key);
@@ -72,8 +76,10 @@ let pristine, fallen, backup;
 try {
   await session(async page => {
     pristine = await state(page);
-    assert.deepEqual(pristine.marks, []);
+    assert.deepEqual(pristine.cuts, []);
     assert.ok(!pristine.sign.detached);
+    assert.ok(pristine.awning.length && await page.evaluate(() =>
+      !preview.blueprint.parts.some(p=>p.id==='shell/canopy')), '条纹布缺失或玻璃托板仍存在');
     await page.evaluate(() => Object.assign(window.preview.player, {
       x: -5.6, z: 6.77, y: .15, yaw: Math.PI / 2, pitch: Math.atan2(4.5 - 1.79, 2.42), vy: 0, grounded: true,
     }));
@@ -81,20 +87,40 @@ try {
     await page.keyboard.down('KeyF');
     await page.waitForFunction(() => window.preview.sign.held);
     await page.keyboard.up('KeyF');
-    await page.waitForFunction(id => window.preview.missing.has(id) && window.preview.sign.sleeping, canopy);
-    await message(page, '进度已自动保存');
+    await page.waitForFunction(ids => ids.some(id=>preview.cuts.has(id)) && preview.stats().voxels > 0,
+      [...new Set(pristine.awning.map(p=>p.id))]);
+    await page.waitForFunction(() => preview.stats().stable);
     fallen = await state(page);
-    assert.ok(fallen.sign.detached && !fallen.sign.held && fallen.sign.y < 1.2);
-    assert.equal(fallen.marks.find(mark => mark.id === canopy)?.amount, 2);
-    console.log('释放并撞破雨棚，自动落盘', fallen.sign, fallen.missing);
+    assert.ok(fallen.sign.detached && !fallen.sign.held && fallen.sign.y < pristine.sign.y-.5);
+    const volume = boxes => boxes.reduce((v,b)=>v+b.width*b.height*b.depth,0);
+    assert.ok(volume(fallen.awning) < volume(pristine.awning), '侧招撞击未切掉条纹布');
+    await page.click('#pause');
+    await page.click('#save-backup');
+    await message(page, '已备份当前进度');
+    console.log('释放并撞破雨棚，手动备份', fallen.sign, fallen.missing);
   });
 
   await session(async page => {
     await message(page, '已恢复上次进度');
     sameScene(await state(page), fallen);
+    // 确认击打真实产生切口并等到场景停稳，再直接关闭浏览器，不做第二次备份。
+    await page.evaluate(() => Object.assign(preview.player, {
+      x: -18.14, y: .15, z: 9.76, yaw: -Math.PI/2, pitch: 0, vy: 0, grounded: true,
+    }));
+    await page.keyboard.press('Digit1');
+    await page.keyboard.press('KeyF');
+    await page.waitForFunction(() => preview.cuts.has('120/lobby/west/end@1') && preview.stats().stable);
+    await page.waitForFunction(end => preview.tick >= end, await page.evaluate(() => preview.tick + 60));
+    const unsaved = await state(page);
+    assert.notDeepEqual(unsaved.cuts, fallen.cuts, '未产生新的切口');
+    assert.doesNotMatch(unsaved.message, /自动保存/);
+  });
+
+  await session(async page => {
+    await message(page, '已恢复上次进度');
+    sameScene(await state(page), fallen);
+    console.log('重开只恢复手动备份，未保存的切口没有写入');
     await page.click('#pause');
-    await page.click('#save-backup');
-    await message(page, '已备份当前进度');
     const download = page.waitForEvent('download');
     await page.click('#save-export');
     const stream = await (await download).createReadStream();
@@ -106,7 +132,12 @@ try {
     assert.equal(file.scene, 'orchard-1');
     assert.equal(file.stress.length, 24);
     for (const key of ['cuts', 'failed', 'rubble']) assert.ok(Array.isArray(file[key]));
-    sameScene({ ...fallen, marks: file.damage.sort((a, b) => a.id.localeCompare(b.id)), sign: file.sign }, fallen);
+    const cuts = new Map();
+    for (const {id,...cut} of file.cuts) {
+      if (!cuts.has(id)) cuts.set(id, []);
+      cuts.get(id).push(cut);
+    }
+    sameScene({ ...fallen, cuts:[...cuts].sort(([a],[b])=>a.localeCompare(b)), sign: file.sign }, fallen);
     await importFile(page, Buffer.from(JSON.stringify({ ...file, version: 1 })));
     await message(page, '存档无效，当前进度未变。');
     sameScene(await state(page), fallen);
@@ -140,7 +171,7 @@ try {
   await session(async page => {
     await message(page, '已恢复上次进度');
     sameScene(await state(page), fallen);
-    console.log('从撤销后的自动存档继续，完整关闭后重开', boots - 1, '次，未请求网络');
+    console.log('从撤销后恢复的进度继续，完整关闭后重开', boots - 1, '次，未请求网络');
   });
 } finally {
   const resolved = await realpath(profile);

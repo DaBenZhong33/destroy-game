@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+import {chromium} from 'playwright';
+import {cast} from '../src/game/destruction/damage.ts';
+import {carve,chiselCut,thicknessAxis} from '../src/game/destruction/fracture.ts';
+import {materials} from '../src/game/engine/materials.ts';
+
+const url = pathToFileURL('纽约街角-预览.html');
+url.hash = 'check&low';
+const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || 'chrome'});
+let data;
+try {
+  const page = await browser.newPage({offline:true});
+  await page.goto(url.href);
+  await page.waitForSelector('canvas[data-ready=true]',{timeout:60000});
+  data = JSON.parse(await page.evaluate(()=>JSON.stringify({
+    parts:preview.blueprint.parts, surfaces:preview.surfaces,
+  })));
+} finally { await browser.close(); }
+
+// 每件取一处真实表面，隔离周围遮挡后从薄轴命中。整场景的遮挡、动态物体另测。
+const parts = new Map(data.parts.map(p=>[p.id,p]));
+const boxes = Map.groupBy(data.surfaces,b=>b.id);
+assert.equal(parts.size,data.parts.length,'存在重复编号');
+assert.deepEqual(new Set(boxes.keys()),new Set(parts.keys()),'初始表面和蓝图编号不一致');
+assert.ok(parts.has('120/blade'),'侧灯牌未注册为可交互部件');
+const counts = {}, missing = new Set();
+const size = {x:'width',y:'height',z:'depth'};
+const volume = b=>b.width*b.height*b.depth;
+for (const [id,list] of boxes) {
+  const p = parts.get(id);
+  assert.ok(Object.hasOwn(materials,p.material),id+' 材质未定义');
+  for (const b of list) {
+    assert.ok([b.x,b.y,b.z,b.width,b.height,b.depth].every(Number.isFinite) &&
+      Math.min(b.width,b.height,b.depth)>0,id+' 表面尺寸无效');
+  }
+  const b = list.reduce((a,b)=>volume(a)>volume(b)?a:b);
+  const axis = thicknessAxis(b);
+  const from = {x:b.x,y:b.y,z:b.z}, dir = {x:0,y:0,z:0};
+  from[axis] += b[size[axis]]/2+.1;
+  dir[axis] = -1;
+  const hit = cast(list,missing,from,dir,.2);
+  assert.ok(hit,id+' 无法命中');
+  const cut = chiselCut(p,hit.point,dir,true,hit.part);
+  const removed = [];
+  const left = carve(p,[cut],.1,(_x,_y,_z,cell)=>removed.push(cell),[hit.part]);
+  const loss = volume(hit.part)-left.reduce((sum,b)=>sum+volume(b),0);
+  assert.equal(removed.length,p.protected?0:1,id+' 单格精凿数量异常');
+  assert.ok(Math.abs(loss-(p.protected?0:volume(removed[0])))<1e-7,id+' 材料体积不守恒');
+  counts[p.material] = (counts[p.material] ?? 0)+1;
+}
+console.log('街区部件',parts.size,'实体盒',data.surfaces.length,'各材质件数',counts);

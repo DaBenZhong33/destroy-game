@@ -1,9 +1,14 @@
 import * as T from 'three/webgpu';
 import { brickTexture, frontageTexture, tileBounds } from './facadeTextures.ts';
 import type { ApartmentPart } from '../world/apartment';
+import {awningProfile} from '../world/awning.ts';
 
 type Point = { x: number; y: number; z: number; fixture?: string };
 type Mount = { point: Point; previous: T.Matrix4; write: ((offset: T.Matrix4) => void)[] };
+export type SignFace = {
+  x:number; z:number; bottom:number; height:number; width:number;
+  horizontal:boolean; direction:number; u0:number; v0:number; u1:number; v1:number;
+};
 const identity = new T.Matrix4(), hidden = new T.Matrix4().makeScale(0, 0, 0);
 
 // 同一挂点的实例和贴片共用一次归属查询。始终从初始位置变换，重建和多次读档不会积累误差。
@@ -11,6 +16,7 @@ export class Attachments {
   private mounts: Mount[] = [];
   private active?: Mount;
   readonly fixtures: ApartmentPart[] = [];
+  readonly signs = new Map<string,SignFace>();
 
   // 店招面板与底板、每一幅雨棚与包边分别共用挂点和命中件。
   fixture(x:number,y:number,z:number,w:number,h:number,d:number,color:T.ColorRepresentation,
@@ -23,6 +29,8 @@ export class Attachments {
     const box = {x,y,z,width:horizontal?span:depth,height,depth:horizontal?depth:span};
     if (mount.point.fixture) {
       const panel = this.fixtures[this.fixtures.length-1];
+      // 垂布和金色包边与斜布共用编号，但不能把三者之间的空气当成材料。
+      panel.profile?.push({...box,id:panel.id,kind:panel.kind,material:panel.material,color:new T.Color(color).getHex()});
       for (const [a,s] of [['x','width'],['y','height'],['z','depth']] as const) {
         const lo = Math.min(panel[a]-panel[s]/2,box[a]-box[s]/2);
         const hi = Math.max(panel[a]+panel[s]/2,box[a]+box[s]/2);
@@ -32,8 +40,10 @@ export class Attachments {
     } else {
       const id = 'decor/'+this.fixtures.length;
       mount.point.fixture = id;
-      this.fixtures.push({...box,id,kind:'fixture',color:new T.Color(color).getHex(),
-        material:pitch ? 'fabric' : color==='#c9bba4' ? 'concrete' : height>.6 && span>1 ? 'wood' : 'metal'});
+      const panel:ApartmentPart = {...box,id,kind:'fixture',color:new T.Color(color).getHex(),
+        material:pitch ? 'fabric' : color==='#c9bba4' ? 'concrete' : height>.6 && span>1 ? 'wood' : 'metal'};
+      if (pitch>0) panel.profile = awningProfile(panel,yaw,pitch,h,d);
+      this.fixtures.push(panel);
     }
     return mount;
   }
@@ -62,7 +72,7 @@ export class Attachments {
   }
 }
 
-class Surfaces {
+export class Surfaces {
   readonly xyz: number[] = [];
   readonly uv: number[] = [];
   readonly rgb: number[] = [];
@@ -74,7 +84,8 @@ class Surfaces {
   quad(a: number, b: number, x: number, z: number, y: number, h: number,
        tint: T.Color, tile?: number, region?: readonly number[]) {
     const index = this.xyz.length / 3;
-    if (this.motion) this.mounts.push(this.motion.at((a + x) / 2, y + h / 2, (b + z) / 2));
+    const mount = this.motion?.at((a + x) / 2, y + h / 2, (b + z) / 2);
+    if (mount) this.mounts.push(mount);
     this.xyz.push(a, y, b, x, y, z, x, y + h, z, a, y + h, b);
     this.indices.push(index, index + 1, index + 2, index, index + 2, index + 3);
     for (let i = 0; i < 4; i++) this.rgb.push(tint.r, tint.g, tint.b);
@@ -89,6 +100,15 @@ class Surfaces {
       const l = (tx + 3) / 2048, r = (tx + w - 3) / 2048;
       const t = 1 - (ty + 3) / 2048, bottom = 1 - (ty + height - 3) / 2048;
       this.uv.push(l, bottom, r, bottom, r, t, l, t);
+    }
+    // 门牌和店招印刷面通常比底板窄，单独记下实际边距和图集坐标。
+    if (this.motion && mount?.point.fixture && tile !== undefined && tile >= 14) {
+      const horizontal = Math.abs(x-a)>Math.abs(z-b);
+      const [u0,v0,,,u1,v1] = this.uv.slice(-8);
+      this.motion.signs.set(mount.point.fixture,{
+        x:(a+x)/2,z:(b+z)/2,bottom:y,height:h,width:Math.hypot(x-a,z-b),
+        horizontal,direction:Math.sign(horizontal ? x-a : z-b),u0,v0,u1,v1,
+      });
     }
   }
 
@@ -139,6 +159,7 @@ class Surfaces {
       });
     }
     scene.add(mesh);
+    return mesh;
   }
 }
 

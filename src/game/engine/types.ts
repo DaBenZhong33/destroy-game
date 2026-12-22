@@ -41,4 +41,6 @@ export interface Part extends MeshRule {
   depth: number;
   kind: 'floor' | 'wall' | 'step' | 'rail' | 'fixture' | 'furniture' | 'voxel';
   grid?: {group:string; pitch:number};
+  profile?: Part[];
+  slope?: {axis:'x'|'z'; rotation:number};
 }

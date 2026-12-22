@@ -3,12 +3,12 @@ import type {MaterialId, MeshRule} from './types.ts';
 
 // 半径、进深单位为米。密度用于掉落件的质量和撞击能量。
 export const materials = {
-  concrete: {label:'混凝土', hardness:5, radius:.235, depth:.064, density:480, color:0xabaea8},
+  concrete: {label:'混凝土', hardness:5, radius:.19, depth:.064, density:480, color:0xabaea8},
   brick: {label:'砖石', hardness:4, radius:.295, depth:.092, density:340, color:0xb95f42},
-  wood: {label:'木材', hardness:3, radius:.25, depth:.165, density:145, color:0xc18c52},
-  metal: {label:'金属', hardness:6, radius:.178, depth:.086, density:740, color:0x84969c},
-  glass: {label:'玻璃', hardness:2, radius:.33, depth:.18, density:225, color:0x8bd5da},
-  fabric: {label:'织物', hardness:1, radius:.36, depth:.28, density:52, color:0xdaa84e},
+  wood: {label:'木材', hardness:3, radius:.36, depth:.165, density:145, color:0xc18c52},
+  metal: {label:'金属', hardness:6, radius:.105, depth:.048, density:740, color:0x84969c},
+  glass: {label:'玻璃', hardness:2, radius:.44, depth:.21, density:225, color:0x8bd5da},
+  fabric: {label:'织物', hardness:1, radius:.51, depth:.28, density:52, color:0xdaa84e},
 };
 const keywords: [MaterialId,RegExp][] = [
   ['glass', /玻璃|glass|window|glazing/i],

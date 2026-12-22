@@ -6,18 +6,20 @@ import { buildApartment } from '../src/game/world/apartment.ts';
 import { buildShell } from '../src/game/world/shell.ts';
 
 const parts = [...buildApartment(), ...buildShell()];
-const glass = parts.find(part => part.id === 'shell/canopy');
+// 单独搭建可撤掉的玻璃支撑，街区里不再有这块水平玻璃。
+const glass = {id:'test/glass',kind:'fixture',material:'glass',color:0xb7e6eb,
+  x:-8.28,y:2.76,z:6.68,width:1.52,height:.04,depth:1.8};
 const still = { x: 0, y: 0, z: 0 };
 
-async function setup(t) {
-  const sim = await createSignPhysics(parts, []);
+async function setup(t,fixtures=[]) {
+  const sim = await createSignPhysics([...parts,...fixtures], []);
   t.after(() => sim.dispose());
   const tick = (n, target) => Array.from({ length: n }, () => sim.step(target)).flat();
   return { sim, tick };
 }
 
 test('侧招轻放玻璃不致损，失去支撑后唤醒，再次抓取可移至路面', async t => {
-  const { sim, tick } = await setup(t);
+  const { sim, tick } = await setup(t,[glass]);
   sim.grab();
   assert.equal(sim.snapshot().held, true);
   assert.deepEqual(tick(60, { ...glass, y: 3.775 }), []);
@@ -39,7 +41,7 @@ test('侧招轻放玻璃不致损，失去支撑后唤醒，再次抓取可移�
 });
 
 test('原位重落、快速撞击都仅结算一次，重建复原挂点与玻璃', async t => {
-  const { sim, tick } = await setup(t);
+  const { sim, tick } = await setup(t,[glass]);
   const initial = sim.snapshot();
   for (const vy of [0, -28]) {
     sim.grab();
@@ -54,7 +56,7 @@ test('原位重落、快速撞击都仅结算一次，重建复原挂点与玻�
   }
 });
 
-test('侧招落空不误伤，静止快照恢复不重演碰撞，缺失分件不再阻挡', async t => {
+test('侧招落空不误伤，静止快照恢复不重演碰撞，外墙没有多余的玻璃支撑', async t => {
   const { sim, tick } = await setup(t);
   const initial = sim.snapshot();
   sim.grab();
@@ -63,7 +65,7 @@ test('侧招落空不误伤，静止快照恢复不重演碰撞，缺失分件�
   assert.deepEqual(tick(600), []);
   const saved = sim.snapshot();
   assert.ok(saved.sleeping && saved.detached && !saved.held);
-  sim.restore(initial, new Set([glass.id]));
+  sim.restore(initial, new Set());
   sim.grab();
   sim.release(still);
   assert.deepEqual(tick(600).map(hit => hit.id), ['shell/threshold']);

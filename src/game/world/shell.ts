@@ -30,6 +30,5 @@ export function buildShell(): ApartmentPart[] {
   panel('east/sill', -7.75, .31, 10.3, .2, .32, 4.8);
   for (let i = 0; i < 3; i++) panel('east/pane/' + i, -7.71, 1.485, 8.7 + 1.6 * i, .04, 2.03, 1.6, 'glass');
   panel('threshold', -15.15, .069, 7.34, 15, .162, .72, 'concrete');
-  panel('canopy', -8.28, 2.76, 6.68, 1.52, .04, 1.8, 'glass');
   return parts;
 }

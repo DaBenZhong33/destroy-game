@@ -47,7 +47,7 @@ async function start() {
   const world = new WorldState(initial);
   const walk = locomotion(initial.city, initial.objects, initial.parts, world.missing,initial.yard?.limit);
   const view = projection(scene, world, facade);
-  const grip = await setupGrip(scene, world, view.effects.impact);
+  const grip = await setupGrip(scene, world, view.effects.impact,view.effects.blocks.emit);
   const building = collapse(world,view,grip);
   const {rubble} = grip;
   const stable = () => world.sign.sleeping && rubble.stable() && player.grounded && walk.safe(player);
@@ -135,10 +135,7 @@ async function start() {
       camera.getWorldDirection(dir);
       const before = world.sign;
       const {hits:contacts,moving,collisions} = grip.step(camera.position, dir, buttons.tool === 2 && buttons.pressed, buttons.tool === 2 && buttons.active);
-      if (before !== world.sign) {
-        sun.shadow.needsUpdate = true;
-        saves.changed();
-      }
+      if (before !== world.sign) sun.shadow.needsUpdate = true;
       const events: Mark[] = contacts.map(({id, speed}) => {
         const p = view.parts.get(id)!;
         const clamp = (a: number, center: number, size: number) => Math.max(center - size / 2, Math.min(center + size / 2, a));
@@ -152,7 +149,6 @@ async function start() {
       if (changed) walk.refresh(world.surfaces);
       if (changed || moving) {
         walk.rubble(world.debris);
-        saves.changed();
         if (!model) world.change('building:120');
         redraw = true;
       }
@@ -164,7 +160,7 @@ async function start() {
       view.sync();
       sun.shadow.needsUpdate = true;
     }
-    saves.update();
+    saves.checkWaiting();
     eye = player.grounded && Math.abs(eye - player.y) < .45
       ? eye + (player.y - eye) * (1 - Math.exp(-elapsed * 20)) : player.y;
     camera.position.set(player.x, eye + 1.64, player.z);
@@ -174,7 +170,8 @@ async function start() {
     renderer.render(scene, camera);
     const reach = buttons.tool === 0 ? 3 : 8;
     const target = buttons.tool === 2 ? grip.canGrab(camera.position,dir)
-      : !!cast(world.surfaces,world.missing,camera.position,dir,reach) || !!rubble.hit(camera.position,dir,reach);
+      : grip.bladeDistance(camera.position,dir)<=reach || !!cast(world.surfaces,world.missing,camera.position,dir,reach)
+        || !!rubble.hit(camera.position,dir,reach);
     tools.draw(buttons.tool, buttons.active, target, world.sign.held || rubble.held);
     requestAnimationFrame(frame);
   }

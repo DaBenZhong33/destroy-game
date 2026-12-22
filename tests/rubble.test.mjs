@@ -3,18 +3,19 @@ import assert from 'node:assert/strict';
 import R from '@dimforge/rapier3d-compat';
 import { Matrix4, Vector3 } from 'three/webgpu';
 import { createRubble } from '../src/game/physics/rubble.ts';
+import { areaCut, chiselCut } from '../src/game/destruction/fracture.ts';
 
 const wall = { id: 'wall', kind: 'wall', material: 'brick', color: 0x964c3c,
   x: -12, y: 2, z: 14, width: 4.4, height: 1.4, depth: .14 };
 const still = new Vector3();
 const ready = R.init();
 
-async function setup(t, box = wall) {
+async function setup(t, box = wall, scatter) {
   await ready;
   const physics = new R.World(still);
   t.after(() => physics.free());
   const debris = new Set();
-  const rubble = createRubble({ blueprint: { parts: [box.kind === 'wall' ? wall : box] }, debris }, physics, () => {});
+  const rubble = createRubble({ blueprint: { parts: [box.kind === 'wall' ? wall : box] }, debris }, physics, () => {},scatter);
   const pose = new Matrix4().makeRotationY(.93).setPosition(-7, .7, -10);
   const piece = rubble.spawn([box], 2, still, still, pose);
   const dir = new Vector3(0, 0, 1).transformDirection(piece.matrix);
@@ -198,9 +199,15 @@ test('移动支撑上暂时静止的残块不锁定，掉落和堆叠后可稳�
   assert.ok(rubble.stable() && falling.body.isFixed());
 });
 
-test('失托玻璃着地分裂成薄片，静止存档后仍各有碰撞体且不穿地', async t => {
+test('失托玻璃着地时接触处崩出小体素，余料存档后仍有碰撞体且不穿地', async t => {
   const glass = {...wall,kind:'fixture',material:'glass',x:0,y:2.4,z:0,width:1,height:.032,depth:1};
-  const {physics,rubble,debris} = await setup(t,glass);
+  const chips = [];
+  const {physics,rubble,debris} = await setup(t,glass, (part,cut,dir,x,y,z,cell) => {
+    assert.equal(part.material,'glass');
+    assert.ok(cell.matrix && Math.abs(y) < .1);
+    assert.ok(Math.max(cell.width,cell.height,cell.depth) < .11);
+    chips.push(cell);
+  });
   rubble.reset();
   physics.gravity = {x:0,y:-9.81,z:0};
   physics.createCollider(R.ColliderDesc.cuboid(3,.05,3).setTranslation(0,-.05,0));
@@ -215,28 +222,75 @@ test('失托玻璃着地分裂成薄片，静止存档后仍各有碰撞体且�
     rubble.after();
   }
   assert.equal(rubble.stats.splits,1);
-  assert.ok(rubble.stable() && debris.size > 1);
+  assert.ok(rubble.stable() && debris.size && chips.length > 1);
   rubble.reset(rubble.save());
+  const volume = b => b.width*b.height*b.depth;
+  const all = [...chips,...[...debris].flatMap(d=>d.boxes)];
+  assert.ok(Math.abs(all.reduce((sum,b)=>sum+volume(b),0)-volume(glass)) < 1e-6);
   for (const piece of debris) {
-    assert.equal(piece.body.numColliders(),1);
+    assert.equal(piece.body.numColliders(),piece.boxes.length);
     assert.equal(piece.level,1);
     assert.ok(piece.worldCenter.y > 0 && piece.worldCenter.y < .06);
   }
 });
 
-test('木板可在原处继续敲碎，过小的木片受击移动而非消失', async t => {
+test('旧档木板在击中处逐格减少，四级小木片也能拆到最后一格', async t => {
   const wood = {...wall,kind:'furniture',material:'wood',x:0,y:0,z:0,width:1,height:.11,depth:.08};
   const {rubble,debris} = await setup(t,wood);
   rubble.reset();
   rubble.spawn([wood],0,still,still);
   const dir = new Vector3(0,0,1);
-  const hammer = () => rubble.chisel(rubble.hit(new Vector3(.42,0,-1),dir,2),dir,false,()=>{});
-  hammer();
-  assert.equal(debris.size,4);
-  for (let i=0; i<4; i++) hammer();
-  const tiny = rubble.hit(new Vector3(.42,0,-1),dir,2).piece;
-  const count = debris.size, speed = tiny.body.linvel().z;
-  hammer();
-  assert.equal(debris.size,count);
-  assert.ok(debris.has(tiny) && tiny.body.linvel().z > speed);
+  const ray = x=>rubble.hit(new Vector3(x,0,-1),dir,2);
+  rubble.reset(rubble.save());
+  let count = 0;
+  rubble.chisel(ray(.42),dir,false,()=>count++);
+  assert.ok(count > 1);
+  assert.equal(debris.size,1);
+  assert.equal(ray(.42),undefined);
+  assert.ok(ray(-.42));
+  rubble.reset();
+  rubble.spawn([{...wood,width:.1,height:.08,depth:.04}],4,still,still);
+  rubble.reset(rubble.save());
+  count = 0;
+  rubble.chisel(ray(0),dir,false,()=>count++,true);
+  assert.equal(count,1);
+  assert.equal(debris.size,0);
+  assert.equal(ray(0),undefined);
+});
+
+test('混合材质残骸按每个子件调节锤击和共振，受保护件不参与切割', async t => {
+  const {physics} = await setup(t);
+  const pieces = ['wood','metal','glass'].map((material,i)=>({...wall,
+    id:material,kind:'furniture',material,x:(i-1)*.1,y:0,z:0,width:.1,height:.3,depth:.1,protected:i===2}));
+  const debris = new Set();
+  const rubble = createRubble({blueprint:{parts:pieces},debris},physics,()=>{});
+  const dir = new Vector3(0,0,1);
+  const ray = x => rubble.hit(new Vector3(x,0,-1),dir,2);
+  for (const area of [false,true]) {
+    rubble.reset();
+    const original = rubble.spawn(pieces,0,still,still);
+    rubble.chisel(ray(.1),dir,area,()=>assert.fail('保护件不可破坏'));
+    assert.ok(debris.has(original));
+    const hit = ray(-.051), cuts = new Map();
+    rubble.chisel(hit,dir,area,(b,cut)=>cuts.set(b.material,cut));
+    assert.deepEqual(new Set(cuts.keys()),new Set(['wood','metal']));
+    assert.equal(ray(.1).box.protected,true);
+    for (const p of pieces.slice(0,2)) {
+      const expected = area ? areaCut(p,hit.point) : chiselCut(p,hit.point,dir);
+      const actual = cuts.get(p.material);
+      assert.equal(actual.radius,expected.radius);
+      assert.equal(actual.depth,expected.depth);
+      assert.equal(actual.axis,expected.axis);
+    }
+  }
+});
+
+test('锤击旋转金属片侧面，在进深不足时至少挖掉一格', async t => {
+  const sheet = {...wall,kind:'fixture',material:'metal',width:.1,height:.3,depth:.24};
+  const {rubble,dir,ray} = await setup(t,sheet);
+  const hit = ray(.025);
+  let count = 0;
+  rubble.chisel(hit,dir,false,()=>count++);
+  assert.ok(count >= 1);
+  assert.ok(ray(.025).distance > hit.distance+.1);
 });

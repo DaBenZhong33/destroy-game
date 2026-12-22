@@ -243,5 +243,5 @@ export function buildFacades(scene: Scene, buildings: readonly Building[]) {
   const atlas = frontageTexture(), brick = brickTexture();
   fixed.finish(scene, atlas, brick);
   moving.finish(scene, atlas);
-  return Object.assign(motion, local.finish(scene, atlas, brick));
+  return Object.assign(motion, local.finish(scene, atlas, brick), {atlas});
 }

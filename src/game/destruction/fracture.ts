@@ -29,12 +29,20 @@ export function chiselCut(part: ApartmentPart, point: Point, dir: Point, single 
     };
     return {x:inside('x'),y:inside('y'),z:inside('z'),radius:.075,axis,depth:.05,single:true};
   }
+  return retune(part,{x:point.x,y:point.y,z:point.z,axis,radius:0});
+}
+
+// 跨材料命中共享锤心与法线，不把较软材料的挖掘范围传给后面的硬件。
+export function retune(part: ApartmentPart,cut:Cut):Cut {
+  if (cut.single) return cut;
   const {radius,depth} = materials[part.material];
-  if (part.grid) {
-    const {pitch} = part.grid;
-    return {x:point.x,y:point.y,z:point.z,axis,radius:Math.max(radius,pitch*1.5),depth:Math.max(depth,pitch*.8)};
-  }
-  return {x:point.x,y:point.y,z:point.z,axis,radius,depth};
+  const pitch = part.grid?.pitch ?? 0;
+  return {...cut,radius:Math.max(radius,pitch*1.12),depth:Math.max(depth,pitch*.82)};
+}
+
+export function areaCut(part:ApartmentPart, {x,y,z}:Point):Cut {
+  const radius = 1.16 + (4-materials[part.material].hardness)*.17;
+  return {x,y,z,radius,axis:'y',depth:radius};
 }
 
 // 以世界坐标扰动边缘，同一击跨分区、读档重算时保持一致。
@@ -46,12 +54,13 @@ function edge(angle: number, phase: number) {
 type Emit = (x:number,y:number,z:number,cell: Pick<ApartmentPart,'width'|'height'|'depth'>) => void;
 export function carve(part: ApartmentPart, cuts: readonly Cut[], resolution = .1,
                       removed?: Emit, initial?: readonly ApartmentPart[]): ApartmentPart[] {
+  initial ??= part.profile;
   if (!cuts.length || part.protected) return initial ? [...initial] : [part];
   if (part.grid) resolution = part.grid.pitch;
   if (!Number.isFinite(resolution) || resolution <= 0) throw new RangeError('切割精度必须为正数');
   const n = thicknessAxis(part);
   // 动态残骸的旧断边可能不在网格线上。只在各实心盒内部切割，不回填原缺口。
-  if (initial) return initial.flatMap(b => carveBox(b,n,cuts,resolution,removed));
+  if (initial) return initial.flatMap(b => carveBox(b,part.profile ? thicknessAxis(b) : n,cuts,resolution,removed));
   return carveBox(part,n,cuts,resolution,removed);
 }
 

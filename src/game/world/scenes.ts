@@ -10,6 +10,7 @@ import {buildRooms} from '../rendering/rooms';
 import {buildEnvelope} from '../rendering/shell';
 import {buildApartment} from './apartment';
 import {buildShell} from './shell';
+import {bladePart} from './blade';
 import {installWindows} from './windows';
 import {blueprint} from './state';
 import {yard} from './yard';
@@ -24,7 +25,7 @@ export function orchard(scene:Scene) {
   const rooms = buildApartment(), exterior = installWindows(partition(buildShell()));
   buildRooms(scene,rooms);
   buildEnvelope(scene,exterior);
-  const initial = blueprint(city,objects,[...partition(rooms),...exterior,...facade.fixtures,...props,...facade.fronts,
+  const initial = blueprint(city,objects,[...partition(rooms),...exterior,...facade.fixtures,...props,...facade.fronts,bladePart,
     {id:'120/tower',kind:'fixture',material:'metal',x:-11.05,y:10.33,z:11.2,
       width:2.76,height:5.16,depth:2.76,color:0x956646}]);
   return {initial,facade};

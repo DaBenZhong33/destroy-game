@@ -20,11 +20,13 @@ function settle(rotation:T.Quaternion) {
 }
 
 // 只为本次由实心变为空的格子分配实例。弹跳和滚动是局部特效，大块仍由 Rapier 接管。
-export function voxels(scene:T.Scene, streetHeight:(x:number,z:number)=>number = ()=>.15) {
+export type SurfaceHeight = (x:number,z:number,ceiling:number,rising?:boolean)=>number;
+export function voxels(scene:T.Scene, height:SurfaceHeight = (_,__,___,up)=>up ? Infinity : .15,
+                       surfaces?:()=>readonly ApartmentPart[]) {
   const pool = Array.from({length:3200},()=>({
     position:new T.Vector3(), velocity:new T.Vector3(), tint:new T.Color(), scale:new T.Vector3(),
     rotation:new T.Quaternion(), axis:new T.Vector3(), expires:0, spin:0, floor:0, fresh:false,
-    street:false, bounce:0,
+    fixed:false, bounce:0,
   }));
   const geometry = new T.BoxGeometry();
   const color = [];
@@ -46,6 +48,7 @@ export function voxels(scene:T.Scene, streetHeight:(x:number,z:number)=>number =
   const size = new T.Vector3(), away = new T.Vector3(), brick = new T.Color(0xa15b40);
   const subdivisions = (length:number) => Math.min(5,Math.max(1,Math.ceil(length/.135)));
   let next=0, total=0, time=0, wake=Infinity;
+  let lastSurfaces = surfaces?.();
   function emit(p:ApartmentPart, cut:Cut, dir:T.Vector3, x:number,y:number,z:number, cell?:Cell) {
     // 大范围共振一次挖走数千格，仅抽样发射临时散块，保留可见的坑底和边缘。
     if (cut.radius>1 && cut.depth && Math.random()>.14) return;
@@ -61,8 +64,6 @@ export function voxels(scene:T.Scene, streetHeight:(x:number,z:number)=>number =
     const nx=p.grid ? 1 : subdivisions(size.x), ny=p.grid ? 1 : subdivisions(size.y), nz=p.grid ? 1 : subdivisions(size.z);
     const dx=size.x/nx, dy=size.y/ny, dz=size.z/nz;
     const wood = p.material==='wood', metal = p.material==='metal';
-    const upper = y>4 && p.kind!=='floor' && !cell?.matrix &&
-      (p.id?.startsWith('120/') || p.id?.startsWith('shell/'));
     wake=time;
     for (let i=0;i<nx;i++) for (let j=0;j<ny;j++) for (let k=0;k<nz;k++) {
       const b = pool[mesh.count < pool.length ? mesh.count++ : next++ % pool.length];
@@ -102,13 +103,16 @@ export function voxels(scene:T.Scene, streetHeight:(x:number,z:number)=>number =
       b.spin=(4+Math.random()*11)*(wood ? 1.3 : metal ? .66 : 1);
       b.bounce=metal ? .32 : wood ? .24 : .19;
       b.expires=time+(cut.radius>1 && cut.depth ? 2+Math.random()*3 : 7+Math.random()*5);
-      b.street=cell?.floor===undefined && !upper;
-      b.floor=cell?.floor ?? (upper ? 3.95 : 0);
+      b.fixed=cell?.floor!==undefined;
+      b.floor=cell?.floor ?? -Infinity;
     }
   }
   function tick(dt:number) {
     time+=dt;
-    if (time<wake) return;
+    const current = surfaces?.();
+    const changed = current!==lastSurfaces;
+    lastSurfaces = current;
+    if (!changed && time<wake) return;
     wake=Infinity;
     const drag=Math.exp(-2.2*dt);
     let moved=false, painted=false;
@@ -122,8 +126,14 @@ export function voxels(scene:T.Scene, streetHeight:(x:number,z:number)=>number =
         i--;
         continue;
       }
+      // 休眠中的散块只有在固定表面变化时才检查脚下是否还在。
+      if (changed && !b.spin && !b.fixed && height(b.position.x,b.position.z,b.position.y)<b.floor-1e-6) {
+        b.velocity.setScalar(0);
+        b.spin=1;
+      }
       wake=Math.min(wake,b.spin ? time : b.expires-1);
       if (!b.spin && !b.fresh && remaining>=1) continue;
+      const previous = b.position.y;
       if (b.spin) {
         b.velocity.x*=drag;
         b.velocity.z*=drag;
@@ -133,9 +143,16 @@ export function voxels(scene:T.Scene, streetHeight:(x:number,z:number)=>number =
       }
       matrix.compose(b.position,b.rotation,size.copy(b.scale).multiplyScalar(Math.min(1,remaining)));
       const e=matrix.elements;
-      const bottom=b.position.y-.5*(Math.abs(e[1])+Math.abs(e[5])+Math.abs(e[9]));
-      if (b.street && b.spin && b.velocity.y<0 && bottom<=.15) {
-        b.floor=streetHeight(b.position.x,b.position.z);
+      const half=.5*(Math.abs(e[1])+Math.abs(e[5])+Math.abs(e[9]));
+      const bottom=b.position.y-half;
+      if (!b.fixed && b.spin) {
+        const rising=b.velocity.y>0;
+        const face=height(b.position.x,b.position.z,previous,rising);
+        if (!rising) b.floor=face;
+        else if (face>=previous && b.position.y+half>=face) {
+          b.position.y=e[13]=face-half;
+          b.velocity.y=0;
+        }
       }
       if (!b.spin || bottom<=b.floor && b.velocity.y<0) {
         if (b.spin) {

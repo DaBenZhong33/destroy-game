@@ -54,7 +54,7 @@ test('一次共振先判遮挡，中心更强，半径外、墙后和量程外�
 
 test('同一步的多个来源累计至硬度上限，未知编号与无效损伤不污染存档', () => {
   const parts = buildShell(), marks = new Map(), missing = new Set();
-  const hit = { id: 'shell/canopy', amount: .5, point: [-8, 2.78, 6.7] };
+  const hit = { id: 'shell/east/pane/0', amount: .5, point: [-7.69, 1.5, 8.7] };
   const changed = damage(parts, marks, missing, [
     hit, { ...hit, amount: 8 }, { ...hit, id: '不存在' },
     { ...hit, id: 'shell/front', amount: NaN }, { ...hit, id: 'shell/back', amount: -1 },
@@ -63,5 +63,5 @@ test('同一步的多个来源累计至硬度上限，未知编号与无效损�
   assert.deepEqual([...missing], [hit.id]);
   assert.deepEqual([...marks.values()], [{ ...hit, amount: 2 }]);
   hit.point[0] = 1;
-  assert.equal(marks.get(hit.id).point[0], -8);
+  assert.equal(marks.get(hit.id).point[0], -7.69);
 });

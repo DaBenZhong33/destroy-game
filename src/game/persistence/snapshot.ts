@@ -1,3 +1,4 @@
+import { Box3, Quaternion, Vector3 } from 'three/webgpu';
 import { inStreet } from '../gameplay/walk.ts';
 import type { Cut } from '../destruction/fracture.ts';
 import { bedrock } from '../destruction/assemblies.ts';
@@ -36,6 +37,37 @@ function localBounds(id:string, box: Record<string,unknown>) {
 function rotation(v: Record<string, unknown>) {
   return within(v.qx, -1, 1) && within(v.qy, -1, 1) && within(v.qz, -1, 1) && within(v.qw, -1, 1) &&
     Math.abs(Math.hypot(v.qx, v.qy, v.qz, v.qw) - 1) < .001;
+}
+
+function center(boxes: DebrisSave['boxes']) {
+  const bounds = new Box3(), point = new Vector3();
+  for (const b of boxes) {
+    bounds.expandByPoint(point.set(b.x-b.width/2, b.y-b.height/2, b.z-b.depth/2));
+    bounds.expandByPoint(point.set(b.x+b.width/2, b.y+b.height/2, b.z+b.depth/2));
+  }
+  return bounds.getCenter(point);
+}
+
+export function readSnapshot(value: unknown, validPart: (id: string) => boolean, model?: string): SaveSnapshot | undefined {
+  if (validateSnapshot(value, validPart, model)) return value;
+  // 仅街区旧档允许已移除的玻璃板。先校验完整记录，不能通过迁移掩盖坏档。
+  const retired = 'shell/canopy';
+  if (model !== undefined || !validateSnapshot(value, id => id === retired || validPart(id))) return;
+  const keep = (part: {id:string}) => part.id !== retired;
+  const rubble: DebrisSave[] = [];
+  for (const r of value.rubble) {
+    const boxes = r.boxes.filter(keep);
+    if (!boxes.length) continue;
+    if (boxes.length === r.boxes.length) rubble.push(r);
+    else {
+      // 混合残骸存的是外包盒中心，删掉一部分后补偿中心偏移，保持其余材料的世界坐标。
+      const shift = center(boxes).sub(center(r.boxes)).applyQuaternion(new Quaternion(r.qx,r.qy,r.qz,r.qw));
+      rubble.push({...r, boxes, x:r.x+shift.x, y:r.y+shift.y, z:r.z+shift.z});
+    }
+  }
+  const migrated = {...value, damage:value.damage.filter(keep), cuts:value.cuts.filter(keep), rubble};
+  if (value.retained) migrated.retained = value.retained.filter(keep);
+  return validateSnapshot(migrated, validPart) ? migrated : undefined;
 }
 
 export function validateSnapshot(value: unknown, validPart: (id: string) => boolean, model?:string): value is SaveSnapshot {

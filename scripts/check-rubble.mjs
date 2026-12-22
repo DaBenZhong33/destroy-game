@@ -1,3 +1,4 @@
+import {manualBackup} from './manual-backup.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -41,7 +42,8 @@ function state(page) {
     cuts: [...preview.cuts], failed: [...preview.supports.failed], stress: [...preview.supports.stress],
     retained: [...preview.supports.retained].map(([id,boxes]) =>
       [id,boxes.map(b => [b.x,b.y,b.z,b.width,b.height,b.depth])]),
-    marks: [...preview.marks],
+    remaining: preview.surfaces.filter(b=>preview.cuts.has(b.id)).map(
+      ({id,x,y,z,width,height,depth})=>[id,x,y,z,width,height,depth]).sort(),
     missing: [...preview.missing].sort(),
     rubble: [...preview.debris].map(d => {
       const t = d.body.translation(), q = d.body.rotation();
@@ -171,15 +173,14 @@ try {
     assert.ok(await page.evaluate(() => preview.supports.retained.size > 0), '未产生局部失托');
     await page.waitForFunction(() => preview.stats().stable);
     console.log('全部残骸停止', await page.evaluate(() => preview.stats()));
-    await page.waitForFunction(() => preview.stats().stable &&
-      document.querySelector('#save-message').textContent === '进度已自动保存', null, {timeout: 5000});
+    await manualBackup(page);
     fallen = await state(page);
     assert.ok(fallen.cuts.length && fallen.rubble.length && fallen.failed.length > 0 && fallen.failed.length < 24);
     const pair = await stack(page);
     assert.ok(pair,'没有真实上下叠放的残块');
     await ticks(page, 90);
     assert.deepEqual(await state(page),fallen,'停手并稳定后仍有坍塌或残骸移动');
-    console.log('稳定自动存档', fallen.cuts.length, '处局部损伤，', fallen.rubble.length, '件残骸，堆叠',pair);
+    console.log('稳定后手动备份', fallen.cuts.length, '处局部损伤，', fallen.rubble.length, '件残骸，堆叠',pair);
   });
   await session(async page => {
     const restored = await state(page);
@@ -190,7 +191,7 @@ try {
       assert.deepEqual(d.boxes, saved.boxes);
       assert.ok(d.pose.every((n,j) => Math.abs(n - saved.pose[j]) < .0001), '残骸姿态不同：' + i);
     }
-    for (const key of ['cuts','failed','stress','missing','retained','marks']) assert.deepEqual(restored[key], fallen[key], key);
+    for (const key of ['cuts','failed','stress','missing','retained','remaining']) assert.deepEqual(restored[key], fallen[key], key);
     assert.ok(await stack(page),'重开后堆叠不再接触');
     console.log('完整关闭并重新打开后，损伤、分区及全部残骸一致');
     await play(page);

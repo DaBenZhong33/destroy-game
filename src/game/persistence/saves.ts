@@ -1,6 +1,6 @@
 import { createElement, Download, History, RotateCcw, Save, Undo2, Upload, X, type IconNode } from 'lucide';
 import { openDatabase, readSlots, writeSlots, type Changes } from './database.ts';
-import { validateSnapshot, type SaveSnapshot } from './snapshot.ts';
+import { readSnapshot, validateSnapshot, type SaveSnapshot } from './snapshot.ts';
 import { workshopDb } from './workshop.ts';
 
 export { validateSnapshot, type SaveSnapshot };
@@ -70,8 +70,7 @@ export async function installSaves(hooks: SaveHooks) {
   const ui = menu();
   const slots: Changes = {};
   let db: IDBDatabase | undefined;
-  let dirty = false, busy = true;
-  let pending: Promise<void> | undefined;
+  let busy = true;
   let waiting: ((stable: boolean) => void) | undefined;
   const transient = '本地存储不可用，仅本次有效，请导出文件。';
   const failed = '写入失败，已保留原存档。可导出文件。';
@@ -85,14 +84,13 @@ export async function installSaves(hooks: SaveHooks) {
     ui.cancel.hidden = !waiting;
   }
   buttons();
-  ui.message.textContent = '自动续玩已开启';
   try {
     db = await openDatabase(hooks.model ? workshopDb : undefined);
     const data = await readSlots(db);
     for (const key of ['manual', 'before', 'auto'] as const) {
-      const snapshot = data[key];
-      if (snapshot === undefined) continue;
-      if (valid(snapshot)) slots[key] = snapshot;
+      if (data[key] === undefined) continue;
+      const snapshot = readSnapshot(data[key], hooks.validPart, hooks.model);
+      if (snapshot) slots[key] = snapshot;
       else ui.notify('存档版本不符或数据损坏，已跳过。');
     }
   } catch {
@@ -100,6 +98,7 @@ export async function installSaves(hooks: SaveHooks) {
     db = undefined;
     ui.notify(transient);
   }
+  // 沿用旧存档槽以兼容已有进度；仅手动备份、恢复和重建时更新它。
   if (slots.auto) {
     hooks.apply(structuredClone(slots.auto));
     ui.notify('已恢复上次进度');
@@ -116,18 +115,8 @@ export async function installSaves(hooks: SaveHooks) {
     if (!valid(snapshot)) throw new Error('场景状态未通过校验');
     return structuredClone(snapshot);
   }
-  function update() {
+  function checkWaiting() {
     if (waiting && hooks.stable()) waiting(true);
-    if (!dirty || busy || pending || !db || !hooks.stable()) return;
-    dirty = false;
-    pending = (async () => {
-      try {
-        await commit({ auto: capture() });
-        if (!dirty) ui.notify('进度已自动保存');
-      } catch {
-        ui.notify(failed);
-      }
-    })().finally(() => { pending = undefined; });
   }
 
   async function command(action: 'backup' | 'export' | 'rebuild' | 'restore', snapshot?: SaveSnapshot) {
@@ -136,7 +125,6 @@ export async function installSaves(hooks: SaveHooks) {
     buttons();
     try {
       hooks.release();
-      if (pending) await pending;
       if ((action === 'backup' || action === 'export') && !hooks.stable()) {
         if (!ui.dialog.open) {
           document.exitPointerLock?.();
@@ -175,7 +163,6 @@ export async function installSaves(hooks: SaveHooks) {
         await commit({ auto: snapshot });
         hooks.apply(structuredClone(snapshot));
       }
-      dirty = false;
       const result = { backup: '已备份当前进度', rebuild: hooks.model ? '模型已重建' : '街区已重建', restore: '已恢复进度' }[action];
       ui.notify(db ? result : result + '。' + transient);
     } catch {
@@ -207,20 +194,12 @@ export async function installSaves(hooks: SaveHooks) {
     if (!file) return;
     try {
       if (file.size > 4 * 1024 * 1024) throw new Error('文件过大');
-      const value: unknown = JSON.parse(await file.text());
-      if (!valid(value)) throw new Error('存档校验失败');
+      const value = readSnapshot(JSON.parse(await file.text()), hooks.validPart, hooks.model);
+      if (!value) throw new Error('存档校验失败');
       await command('restore', value);
     } catch {
       ui.notify('存档无效，当前进度未变。');
     }
   };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) update(); });
-  function changed() {
-    if (!dirty && db && !busy) {
-      ui.message.textContent = '等待物体停稳后自动保存';
-      ui.toast.hidden = true;
-    }
-    dirty = true;
-  }
-  return { changed, update, rebuild };
+  return { checkWaiting, rebuild };
 }
