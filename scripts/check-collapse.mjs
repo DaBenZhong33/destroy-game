@@ -3,6 +3,7 @@ import {mkdir} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
 import {prepare,record} from './capture.mjs';
+import {holdFrames} from './fixed-frames.mjs';
 
 const film = process.argv.includes('--record'), compat = process.argv.includes('--webgl');
 const dir = 'checks/collapse';
@@ -12,7 +13,8 @@ const page = await browser.newPage({offline:true,viewport:{width:1280,height:720
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
 page.on('console', m => { if (m.type()==='error') errors.push(m.text()); });
-const wait = ms => page.waitForTimeout(ms);
+let fixed = false;
+const wait = ms => fixed ? page.evaluate(ms=>window.advance(Math.round(ms*.06)),ms) : page.waitForTimeout(ms);
 const press = key => page.keyboard.press(key);
 const state = () => page.evaluate(() => {
   const g = window.preview;
@@ -35,6 +37,14 @@ async function setup(x,z,yaw,pitch) {
 async function aim(pitch,yaw,ms=350) {
   await page.evaluate(async ([pitch,yaw,ms])=>{
     const p = window.preview.player, a=p.pitch, b=p.yaw;
+    if (window.advance) {
+      window.advance(Math.round(ms*.06),t=>{
+        const w=t*t*(3-2*t);
+        p.pitch=a+(pitch-a)*w;
+        p.yaw=b+(yaw-b)*w;
+      });
+      return;
+    }
     const start = performance.now();
     while (true) {
       await new Promise(requestAnimationFrame);
@@ -123,11 +133,16 @@ async function east(interrupt=false) {
 
 async function front() {
   await setup(-12.4,4.3,2.61,0);
+  // 门厅侧移时多走一步就会改变纵墙射线。录像使用真实时间，回归以物理步重放。
+  if (!film) {
+    await holdFrames(page);
+    fixed=true;
+  }
   await play('front',async ()=>{
     await wait(600);
     const first=await strike(-14.62,.94,7.7);
     assert.ok(first.cuts && !first.zones.length,JSON.stringify(first));
-    await measure();
+    if (!fixed) await measure();
     const middle=await strike(-14.48,.94,9.75);
     const right=await strike(-14.48,.94,11.1,230);
     await aim(.34,3.18,750);
@@ -148,7 +163,7 @@ async function front() {
     await aim(.32,3.18,950);
     await page.keyboard.up('s');
     await wait(2350);
-    const report=await page.evaluate(()=>window.report());
+    const report=fixed ? {ticks:await page.evaluate(()=>preview.tick)} : await page.evaluate(()=>window.report());
     await aim(.06,3.15,950);
     await wait(1500);
     const end=await state();
@@ -157,6 +172,10 @@ async function front() {
     assert.ok(end.zones.includes(2) && end.zones.length>=3 && end.zones.length<24,JSON.stringify(end));
     assert.ok(end.pieces>=5 && end.upperDrop>1 && end.impacts>0 && end.splits+end.secondary>0,JSON.stringify(end));
   });
+  if (fixed) {
+    await page.evaluate(()=>window.resumeFrames());
+    fixed=false;
+  }
 }
 async function opening() {
   await setup(-5.35,15.65,Math.PI/2,.32);

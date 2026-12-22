@@ -1,3 +1,4 @@
+import {holdFrames} from './fixed-frames.mjs';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
@@ -103,26 +104,7 @@ async function check(page,touch) {
   pixels(held);
 
   // 限制在落锤窗口内控时。即使一次渲染补多步，也要在落点对应的物理步读姿态。
-  await page.evaluate(()=>new Promise(resolve=>{
-    const next = window.requestAnimationFrame;
-    const queue = [];
-    window.requestAnimationFrame = frame=>queue.push(frame);
-    next(now=>{
-      window.advance = steps=>{
-        for (let i=0;i<steps;i++) {
-          now+=1000/60;
-          for (const frame of queue.splice(0)) frame(now);
-        }
-      };
-      window.resumeFrames = ()=>{
-        window.requestAnimationFrame = next;
-        for (const frame of queue) next(frame);
-        delete window.advance;
-        delete window.resumeFrames;
-      };
-      resolve();
-    });
-  }));
+  await holdFrames(page);
   await hold(false);
   await tool(0);
   async function advance(steps) {
