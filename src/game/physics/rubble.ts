@@ -12,6 +12,7 @@ import type {ApartmentPart as Part} from '../world/apartment.ts';
 import type {DebrisSave} from '../persistence/snapshot.ts';
 
 export interface Debris {
+  serial: number;
   boxes: Part[];
   center: Vector3;
   worldCenter: Vector3;
@@ -76,6 +77,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
   const contacts = new Map<Debris, {box: Part; point: Vector3; speed: number; energy: number}>();
   const strikes = new Map<string, Strike>();
   let held: Debris | undefined;
+  let serial = 0;
   const stats = {impacts: 0, splits: 0};
   const origin = new Vector3(), direction = new Vector3(), rotation = new Quaternion();
   const ray = new Vector3(), delta = new Vector3();
@@ -105,7 +107,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     const body = physics.createRigidBody(R.RigidBodyDesc.dynamic().setCcdEnabled(thin)
       .setTranslation(position.x,position.y,position.z).setRotation(q)
       .setLinearDamping(.32).setAngularDamping(.84).setSoftCcdPrediction(.12));
-    const d: Debris = {boxes, body, level, center, matrix: new Matrix4(), inverse: new Matrix4(),
+    const d: Debris = {serial:serial++, boxes, body, level, center, matrix: new Matrix4(), inverse: new Matrix4(),
       worldCenter: position, radiusSq: extent.lengthSq() * .25 + 1e-9, extent,
       spin: vector(spin), com: new Vector3(), mass: 0,
       velocity: vector(velocity), span: Math.max(extent.x,extent.y,extent.z), quiet: 0, age: 0,
@@ -229,7 +231,8 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       origin.copy(from).applyMatrix4(d.inverse);
       direction.copy(ray).transformDirection(d.inverse);
       const result = cast(d.boxes,none,origin,direction,range);
-      if (result) {
+      if (result && (!nearest || result.distance < range || (result.distance === range &&
+          (result.part.id < box!.id || (result.part.id === box!.id && d.serial < nearest.serial))))) {
         nearest = d;
         box = result.part;
         range = result.distance;
@@ -250,6 +253,10 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     if (!chip(d,box,point,cut,area,emit,d.level) && !cut.single) {
       chip(d,box,point,chiselCut(original,local,localDir,true,box),false,emit,d.level);
     }
+  }
+  function pulse(d: Debris, point: Vector3, emit: Emit) {
+    const box = d.boxes[0];
+    return chip(d,box,point,areaCut(box,point.clone().applyMatrix4(d.inverse)),true,emit,d.level);
   }
   function chip(d: Debris, box: Part, point: Vector3, hitCut: Cut, area: boolean, emit: Emit, level: number) {
     const center = new Vector3();
@@ -382,10 +389,11 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     contacts.clear();
     strikes.clear();
     stats.impacts = stats.splits = 0;
+    serial = 0;
     const zero = new Vector3();
     for (const r of saved) spawn(r.boxes.map(b => ({...sourceSlice(parts.get(b.id)!,b),...b})),r.level,zero,zero,undefined,r);
   }
-  return { spawn, hit, chisel, before, contact, after, wakeAt, save, reset, stats,
+  return { spawn, hit, chisel, pulse, before, contact, after, wakeAt, save, reset, stats,
     get held() {return !!held;},
     grab(d: Debris) {
       held = d;

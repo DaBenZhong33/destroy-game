@@ -2,7 +2,7 @@ import { Vector3, type Scene } from 'three/webgpu';
 import { createBlade } from '../rendering/blade';
 import { createSignPhysics } from '../physics/sign';
 import { createRubble } from '../physics/rubble';
-import { cast } from '../destruction/damage';
+import { resolveTarget } from './target.ts';
 import type { WorldState } from '../world/state';
 import {bladePart} from '../world/blade.ts';
 
@@ -37,9 +37,6 @@ export async function setupGrip(scene: Scene, world: WorldState, impact: Paramet
     sync();
     return rubble.spawn(boxes,0,velocity,spin,transform);
   }
-  function bladeDistance(origin:Vector3,dir:Vector3) {
-    return world.sign.detached && sign ? sign.distance(origin,dir) : Infinity;
-  }
   function detachMounted(hold:boolean) {
     if (world.remnants.has(id)) {
       const piece = fragmentBlade();
@@ -51,14 +48,6 @@ export async function setupGrip(scene: Scene, world: WorldState, impact: Paramet
       sync();
     }
   }
-  function pick(origin: Vector3, dir: Vector3) {
-    const fixed = cast(world.surfaces,world.missing,origin,dir,6);
-    const d = bladeDistance(origin,dir);
-    const range = fixed?.distance ?? 6;
-    const hit = rubble.hit(origin,dir,Math.min(range,d));
-    if (hit) return hit.piece.span <= 2.85 ? hit.piece : undefined;
-    return d <= range || fixed?.part.id===id ? 'sign' : undefined;
-  }
   function release() {
     rubble.release();
     if (!world.sign.held) return;
@@ -67,13 +56,13 @@ export async function setupGrip(scene: Scene, world: WorldState, impact: Paramet
   }
   function step(origin: Vector3, dir: Vector3, pressed: boolean, held: boolean) {
     if (pressed) {
-      const picked = pick(origin,dir);
-      if (picked === 'sign') {
+      const picked = resolveTarget(world,rubble,origin,dir,2);
+      if (picked?.allowed && picked.kind !== 'debris') {
         if (world.sign.detached) physics.grab();
         else detachMounted(true);
         started = world.tick;
         sync();
-      } else if (picked) rubble.grab(picked);
+      } else if (picked?.allowed && picked.kind==='debris') rubble.grab(picked.piece);
     }
     if (!held) release();
     // 短按原位松脱；长按才向玩家移动，避免点击瞬间把侧招拽出雨棚上方。
@@ -105,6 +94,5 @@ export async function setupGrip(scene: Scene, world: WorldState, impact: Paramet
     physics.replace(part,boxes);
     if (part===id) sync();
   }
-  return {canGrab: (o: Vector3, d: Vector3) => !!pick(o,d), step, release, restore, remove,
-    unmount, rubble, replace, bladeDistance, fragmentBlade};
+  return {step, release, restore, remove, unmount, rubble, replace, fragmentBlade};
 }

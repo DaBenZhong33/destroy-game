@@ -15,18 +15,12 @@ export function createBlade(scene: T.Scene) {
   blade.name = '120/DELI';
   blade.castShadow = blade.receiveShadow = true;
   scene.add(blade);
-  const ray = new T.Raycaster();
   return {
     sync(p: SignPose,visible:boolean) {
       blade.visible = visible;
       blade.position.set(p.x, p.y, p.z);
       blade.quaternion.set(p.qx, p.qy, p.qz, p.qw);
       blade.updateMatrixWorld();
-    },
-    distance(origin: T.Vector3, direction: T.Vector3) {
-      if (!blade.visible) return Infinity;
-      ray.set(origin, direction);
-      return ray.intersectObject(blade, false)[0]?.distance ?? Infinity;
     },
     transform() {
       return blade.matrixWorld.clone().multiply(new T.Matrix4().makeTranslation(-bladePart.x,-bladePart.y,-bladePart.z));

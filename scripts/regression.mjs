@@ -3,7 +3,7 @@ import {readdirSync} from 'node:fs';
 
 // 预览冒烟测试由 test:preview 执行。其余浏览器用例串行跑，避免争抢显卡。
 const daily = ['blade','awning','shop-signs'];
-const both = [...daily,'windows','strokes','rubble','chips','collapse'];
+const both = [...daily,'occlusion','windows','strokes','rubble','chips','collapse'];
 const standalone = ['continuation','street','depth','workshop','fallback'];
 const suite = ['parts',...(process.argv.includes('--release') ? [...both,...standalone] : daily)];
 const unlisted = readdirSync('scripts').filter(file=>file.startsWith('check-') && file.endsWith('.mjs') &&

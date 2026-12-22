@@ -127,10 +127,12 @@ async function check(page,fallen,touch) {
     assert.ok(chipped.fixed+chipped.loose<previous && !chipped.ground.length);
     if (fallen) {
       await page.keyboard.press('Digit2');
+      const target = await page.evaluate(()=>preview.target(1));
+      assert.equal(target?.id,'120/blade','共振必须以落地灯牌为首个命中点');
       await page.keyboard.press('KeyF');
       await ticks(page,20);
       const blasted = await state(page);
-      assert.ok(blasted.loose<chipped.loose && !blasted.ground.length,'共振穿过落地侧招');
+      assert.ok(blasted.loose<chipped.loose && blasted.ground.length,'共振应同时削掉灯牌和紧邻路面');
       await shot('blast');
     } else {
       await page.keyboard.press('Digit3');

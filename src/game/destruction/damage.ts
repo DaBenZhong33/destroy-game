@@ -12,6 +12,11 @@ type Hit = { part: ApartmentPart; point: Point; distance: number };
 const axes = ['x', 'y', 'z'] as const;
 const dimension = { x: 'width', y: 'height', z: 'depth' } as const;
 
+function precedes(a: ApartmentPart, b: ApartmentPart) {
+  if (a.id !== b.id) return a.id < b.id;
+  return (a.x-b.x || a.y-b.y || a.z-b.z || a.width-b.width || a.height-b.height || a.depth-b.depth)<0;
+}
+
 export function cast(parts: readonly ApartmentPart[], missing: ReadonlySet<string>, origin: Point,
                      dir: Point, range: number): Hit | undefined {
   const norm = Math.hypot(dir.x, dir.y, dir.z);
@@ -39,7 +44,7 @@ export function cast(parts: readonly ApartmentPart[], missing: ReadonlySet<strin
       far = Math.min(far, Math.max(a, b));
       if (near > far) continue next;
     }
-    if (!part || near < distance) {
+    if (!part || near < distance || (near === distance && precedes(p,part))) {
       distance = near;
       part = p;
     }

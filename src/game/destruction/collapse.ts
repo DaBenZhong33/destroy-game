@@ -4,7 +4,9 @@ import type {projection} from '../rendering/changes.ts';
 import type {setupGrip} from '../gameplay/grab.ts';
 import type {ApartmentPart as Part} from '../world/apartment.ts';
 import type {SaveSnapshot} from '../persistence/snapshot.ts';
-import {cast, damage, type Mark} from './damage.ts';
+import {damage, type Mark} from './damage.ts';
+import {bladeLocal,resolveTarget} from '../gameplay/target.ts';
+import {bladePart} from '../world/blade.ts';
 import {areaCut, carve, chiselCut, retune, type Cut} from './fracture.ts';
 import {separate} from './connectivity.ts';
 import {unsupported} from './bearing.ts';
@@ -151,38 +153,39 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       effects.burst(p,event.point,dir);
   }
   function strike(from: Vector3, dir: Vector3, area: boolean, single = false) {
-    const range = area ? 8 : 3;
-    const hit = cast(world.surfaces,missing,from,dir,range);
-    let loose = rubble.hit(from,dir,hit?.distance ?? range);
-    if (world.sign?.detached) {
-      const distance = grip.bladeDistance(from,dir);
-      if (distance <= (loose?.distance ?? hit?.distance ?? range)) {
-        const piece = grip.fragmentBlade();
-        loose = {piece,box:piece.boxes[0],distance,point:from.clone().addScaledVector(dir,distance)};
-      }
-    }
-    if (loose) {
-      if (loose.box.protected) return false;
-      effects.burst(loose.box,loose.point.toArray(),dir,area,single);
-      rubble.chisel(loose,dir,area,(part,cut,x,y,z,cell)=>effects.blocks.emit(part,cut,dir,x,y,z,{...cell,eye:from}),single);
-      dirty = true;
-      return true;
-    }
-    if (!hit) return false;
+    const hit = resolveTarget(world,rubble,from,dir,area?1:0);
+    if (!hit?.allowed) return false;
     const {x,y,z} = hit.point;
     const p = view.parts.get(hit.part.id)!;
-    if (p.protected) return false;
     const cut = area ? areaCut(p,hit.point) : chiselCut(p,hit.point,dir,single,hit.part);
-    const chipped = carvePanel(p,cut,dir,from);
-    if (!chipped && !single) {
-      // 擦到硬质薄边时，椭球可能没有覆盖任何格心，至少剥掉射线击中的那一格。
+    const emit:Parameters<typeof rubble.chisel>[3] = (part,c,x,y,z,cell)=>
+      effects.blocks.emit(part,c,dir,x,y,z,{...cell,eye:from});
+    // 只波及击打前已存在的材料。动态件也以同一世界坐标落点为中心。
+    if (area) {
+      for (const piece of [...world.debris]) {
+        if (hit.kind==='debris' && hit.piece===piece) continue;
+        if (piece.worldCenter.distanceTo(hit.point) <= Math.sqrt(piece.radiusSq)+2)
+          dirty = rubble.pulse(piece,hit.point,emit) || dirty;
+      }
+      if (hit.kind!=='blade' && world.sign?.detached) {
+        const local = bladeLocal(world,hit.point).point;
+        let affected = false;
+        carve(bladePart,[areaCut(bladePart,local)],.1,()=>{affected=true;});
+        if (affected) dirty = rubble.pulse(grip.fragmentBlade(),hit.point,emit) || dirty;
+      }
+    }
+    if (hit.kind!=='fixed') {
+      const piece = hit.kind==='blade' ? grip.fragmentBlade() : hit.piece;
+      rubble.chisel({piece,box:hit.part,point:hit.point,distance:hit.distance},dir,area,emit,single);
+      dirty = true;
+    } else if (!carvePanel(p,cut,dir,from) && !single) {
       carvePanel(p,chiselCut(p,hit.point,dir,true,hit.part),dir,from);
     }
-    if (!single) {
+    if (area || (!single && hit.kind==='fixed')) {
       const group = area ? parts : p.grid ? models.get(p.grid.group)! :
         roadside(p.id) ? street.get(assemblyId(p.id))! : road(p.id) ? terrain : house;
       for (const b of group) {
-        if (b===p || b.protected || missing.has(b.id)) continue;
+        if ((b===p && hit.kind==='fixed') || b.protected || missing.has(b.id)) continue;
         // 普通锤击只扩展到相接的同类构件，不能隔着橱窗敲碎里面的货物。
         if (!area && !p.grid && !roadside(p.id) && !road(p.id) &&
             (b.kind!==p.kind || (!structural(p) && b.id.split('/').slice(0,-1).join('/')!==p.id.split('/').slice(0,-1).join('/')))) continue;

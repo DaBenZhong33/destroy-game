@@ -2,7 +2,8 @@ import { PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
 import { createTools } from '../rendering/tools';
 import { projection } from '../rendering/changes';
 import { actions } from '../ui/actions';
-import { cast, type Mark } from '../destruction/damage';
+import type { Mark } from '../destruction/damage';
+import { resolveTarget } from '../gameplay/target';
 import { collapse } from '../destruction/collapse';
 import { daylight } from '../rendering/daylight';
 import { orchard, workshop } from '../world/scenes';
@@ -106,6 +107,10 @@ async function start() {
     if (e.code === 'KeyR' && !e.repeat && !pause.open) void saves.rebuild();
   });
   if (options.has('check')) Object.assign(window, { preview: Object.assign(world, {
+    target(tool = buttons.tool) {
+      const hit = resolveTarget(world,rubble,camera.position,dir,tool);
+      return hit ? {kind:hit.kind,id:hit.part.id,point:hit.point,distance:hit.distance,allowed:hit.allowed} : null;
+    },
     rebuild: saves.rebuild, stats: () => ({bodies: Number(world.sign.detached)+world.debris.size,
       meshMs: world.meshMs, ...rubble.stats, secondary:building.secondary, voxels:view.effects.blocks.count(), stable:stable(), held:rubble.held,
       active:[...world.debris].filter(d=>!d.body.isFixed() && !d.body.isSleeping()).length}),
@@ -168,11 +173,8 @@ async function start() {
     camera.getWorldDirection(dir);
     camera.rotation.x += view.effects.shake();
     renderer.render(scene, camera);
-    const reach = buttons.tool === 0 ? 3 : 8;
-    const target = buttons.tool === 2 ? grip.canGrab(camera.position,dir)
-      : grip.bladeDistance(camera.position,dir)<=reach || !!cast(world.surfaces,world.missing,camera.position,dir,reach)
-        || !!rubble.hit(camera.position,dir,reach);
-    tools.draw(buttons.tool, buttons.active, target, world.sign.held || rubble.held);
+    const target = resolveTarget(world,rubble,camera.position,dir,buttons.tool);
+    tools.draw(buttons.tool, buttons.active, !!target?.allowed, world.sign.held || rubble.held);
     requestAnimationFrame(frame);
   }
   frame(last);
