@@ -47,6 +47,11 @@
 | **本流程禁用** · [Google Maps Platform 条款 §3.2.3](https://cloud.google.com/maps-platform/terms) | 不调用 Street View 获取离线素材，不批量下载、缓存或转发全景和截图。 | 标准条款限制提取与基于其内容创建新内容。排除取色、立面标注、建模及训练验证。添加署名无法解除这些限制。 |
 | **补缺方案** · 自摄或委托拍摄 | 按楼和朝向补拍，原片通过权利人直接交付，不依赖平台批量接口。尚无本项目授权样本。 | 留存作者及授权凭据，明确离线分析、商业改编、派生资产发行和署名方式。原图展示或再分发单独核对，授权未覆盖的用途不做。 |
 
-**已有线索**　Gryffindor 的 [Orchard Street Manhattan IMG 9186.JPG](https://commons.wikimedia.org/wiki/File:Orchard_Street_Manhattan_IMG_9186.JPG) 描述为路口附近旧楼，拍于 2010 年，3648 × 2736 像素。文件页可选 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)。仅核查说明，未将照片匹配到任何样本。若发布裁剪或标注图，附标题、作者、原页、许可、改动并遵守同方式共享；游戏派生资产是否构成改编须按实际产物复核。
+**NYC-006 补充**　[逐面可用性与照片索引](nyc/coverage.md)记录 2026-12-22 实际核对的输入。除 Commons 外，新增两类来源。
+
+- [KartaView 使用条款](https://kartaview.org/terms)（2025-06-17 版）将街景照片与三维空间数据按 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 提供。按[官方接口说明](https://kartaview.org/doc/faq)查询局部公开照片，记录 id、sequenceId、sequenceIndex、shotDate、经纬度及 heading（度）。匹配后坐标与原值分列，仅取已模糊样图，本次不批量镜像。照片分析及改编分享按许可，保留作者、链接、许可和改动，改编件同方式共享。平台其他内容不随之授权。
+- 经 [Openverse API](https://api.openverse.org/v1/) 的开放许可过滤器查找 Flickr 线索，遵守查询限流。逐张回原页核查作者和许可，不依据搜索摘要放行。按文件页取拍摄时间、尺寸和图像，机位缺失不填实测。所选 [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)、[CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) 均可分析、改编、分享，标明标题、作者、原页、许可和改动，后者改编件保持同方式共享。不批量抓取作者相册。
+
+若发布裁剪或标注图，按对应版本履行署名与共享要求。本次仅登记建筑事实、分析数值与证据索引。游戏派生资产是否构成改编须按实际产物复核。
 
 **NYC-006 验收边界**　锁定 20 栋后逐栋、逐朝向记录可见性、年代、许可和用途。旧照只能佐证相应时期。未获准或缺图的面记为未知，不能用屋顶或模板色充当实景。若无可用影像，阻塞 NYC-007 及依赖任务，几何和属性仍可独立核对。
