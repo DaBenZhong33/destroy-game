@@ -44,3 +44,21 @@ test('30、60、144 Hz 均每秒推进 60 步；暂停后限制追帧', () => {
     assert.equal(count, 66);
   }
 });
+
+test('重负载追帧分批执行，后续帧按原顺序补足固定步', () => {
+  let time = 0, count = 0;
+  const clock = fixedClock(() => time);
+  const step = dt => {
+    assert.equal(dt, STEP);
+    time += 12;
+    count++;
+  };
+  clock(5 * STEP, step);
+  assert.equal(count, 2);
+  clock(STEP, step);
+  assert.equal(count, 4);
+  clock(0, step);
+  assert.equal(count, 6);
+  clock(0, step);
+  assert.equal(count, 6);
+});

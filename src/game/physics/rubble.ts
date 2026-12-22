@@ -325,7 +325,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     return true;
   }
   function before(target?: Vector3) {
-    let active = 0;
+    let active = 0, activeBoxes = 0;
     for (const d of debris) {
       if (d.body.isFixed()) continue;
       if (d.body.isSleeping()) {
@@ -334,6 +334,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
         continue;
       }
       active++;
+      activeBoxes += d.boxes.length;
       if (d === held && target) {
         const v = target.clone().sub(d.body.translation()).multiplyScalar(12).clampLength(0,8);
         d.body.setLinvel(v,true);
@@ -343,8 +344,9 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       d.spin.copy(d.body.angvel());
       d.com.copy(d.body.worldCom());
     }
-    // 大堆叠只调整接触求解的迭代数，保持 60 Hz、连续碰撞和每个实体的形状。
-    const count = active>240 ? Math.min(iterations,4) : iterations;
+    // 同一块残墙可带数十个碰撞盒。分级恢复求解次数，避免刚低于峰值就跳回十次。
+    const load = Math.max(active,activeBoxes/2);
+    const count = Math.min(iterations,load>220 ? 4 : load>160 ? 6 : iterations);
     if (physics.numSolverIterations!==count) physics.numSolverIterations=count;
     return active>0;
   }
@@ -385,6 +387,10 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       if (d.body.isFixed()) continue;
       d.age++;
       sync(d);
+      if (d.age === 120) {
+        d.body.setAngularDamping(3);
+        d.body.setLinearDamping(1.5);
+      }
       if (d === held || d.body.isSleeping()) continue;
       const v = d.body.linvel(), w = d.body.angvel();
       // 压在大板间的细杆受离散接触挤压时，限制求解器注入的反弹能量。
@@ -392,10 +398,6 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
         d.body.setLinvel(vector(v).setY(Math.min(2.5,v.y)).clampLength(0,7),true);
       }
       if (Math.hypot(w.x,w.y,w.z)>6) d.body.setAngvel(vector(w).clampLength(0,6),true);
-      if (d.age === 120) {
-        d.body.setAngularDamping(3);
-        d.body.setLinearDamping(1.5);
-      }
       const pos = d.worldCenter;
       if (d.anchor.distanceTo(pos) > .055 || Math.abs(d.facing.dot(rotation)) < .999) {
         d.anchor.copy(pos);
