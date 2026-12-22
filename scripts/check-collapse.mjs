@@ -91,7 +91,14 @@ async function east(interrupt=false) {
     const first=await strike(-7.65,1.64,13.1);
     assert.ok(first.cuts && !first.zones.length,JSON.stringify(first));
     await measure();
-    const second=await strike(-7.65,1.64,15.3,230);
+    let second=await strike(-7.65,1.64,15.3,230);
+    // 先落下来的窗框可能挡住准星。若还未失托，继续从侧面击打剩余墙脚。
+    for (const z of [15.65,13.55,14.5]) {
+      if (second.zones.length) break;
+      const hit=await page.evaluate(()=>preview.lastStrike);
+      assert.ok(hit?.allowed && hit.distance<=8,JSON.stringify(hit));
+      second=await strike(-7.65,.9,z,230);
+    }
     assert.ok(second.zones.includes(7) && second.active>0,JSON.stringify(second));
     if (interrupt) {
       await page.evaluate(()=>window.report());

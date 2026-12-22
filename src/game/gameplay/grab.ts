@@ -76,7 +76,7 @@ export async function setupGrip(scene: Scene, world: WorldState, impact: Paramet
       sync();
       world.change('building:120');
     }
-    return {hits,moving,collisions};
+    return {hits,moving:moving || (wasMoving && !rubble.stable()),collisions};
   }
   function restore(pose = initial) {
     if (pose.detached) world.missing.add(id);

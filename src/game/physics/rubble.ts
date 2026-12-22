@@ -7,6 +7,7 @@ import {structural} from '../destruction/structure.ts';
 import {clusters, roadside} from '../destruction/assemblies.ts';
 import {materials} from '../engine/materials.ts';
 import {sourceSlice} from '../world/awning.ts';
+import {bladePart} from '../world/blade.ts';
 import type {WorldState} from '../world/state.ts';
 import type {ApartmentPart as Part} from '../world/apartment.ts';
 import type {DebrisSave} from '../persistence/snapshot.ts';
@@ -37,6 +38,35 @@ const size = {x:'width',y:'height',z:'depth'} as const;
 const unit = new Vector3(1,1,1);
 const none = new Set<string>();
 const vector = (p: Point) => new Vector3(p.x,p.y,p.z);
+export const bladeMass = 18;
+const bladeDensity = bladeMass / (bladePart.width * bladePart.height * bladePart.depth);
+type Motion = Pick<Debris,'velocity'|'spin'|'com'|'mass'|'radiusSq'>;
+export type BladeMotion = Motion & {handle:number};
+
+// 取步前接触点的法向相对速度；步后线速已被求解器抵消，质心线速也无法表示翻转。
+export function closingContact(world:R.World, a:R.Collider, b:R.Collider, first?:Motion, second?:Motion) {
+  let speed = 0, point: Vector3 | undefined;
+  const delta = new Vector3();
+  function normalSpeed(d:Motion | undefined, p:Point, n:Point) {
+    if (!d) return 0;
+    return delta.subVectors(p,d.com).crossVectors(d.spin,delta).add(d.velocity).dot(n);
+  }
+  world.contactPair(a,b,(m,flipped)=>{
+    // 预测接触可能只有近邻而没有冲量。
+    let active = false;
+    for (let i=0; i<m.numContacts(); i++) {
+      if (m.contactImpulse(i)>0) { active=true; break; }
+    }
+    if (!active) return;
+    const n = m.normal();
+    for (let i=0; i<m.numSolverContacts(); i++) {
+      const p = m.solverContactPoint(i)!;
+      const closing = (normalSpeed(first,p,n)-normalSpeed(second,p,n)) * (flipped ? -1 : 1);
+      if (closing > speed) { speed = closing; point = vector(p); }
+    }
+  });
+  if (point) return {point,speed};
+}
 
 function bounds(boxes: Part[]) {
   const min = new Vector3(Infinity, Infinity, Infinity), max = min.clone().negate();
@@ -113,10 +143,11 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       velocity: vector(velocity), span: Math.max(extent.x,extent.y,extent.z), quiet: 0, age: 0,
       anchor:position.clone(),facing:q.clone()};
     for (const b of boxes) {
+      const volume = b.width*b.height*b.depth;
       const c = physics.createCollider(R.ColliderDesc.cuboid(b.width*.493,b.height*.493,b.depth*.493)
         .setTranslation(b.x-center.x,b.y-center.y,b.z-center.z)
-        .setFriction(.65).setMass(b.grid ? b.width*b.height*b.depth*materials[b.material].density :
-          structural(b) ? b.width*b.height*b.depth*320 : Math.max(.6,b.width*b.height*b.depth*105))
+        .setFriction(.65).setMass(b.id===bladePart.id ? volume*bladeDensity :
+          b.grid ? volume*materials[b.material].density : structural(b) ? volume*320 : Math.max(.6,volume*105))
         .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),body);
       owners.set(c.handle, {piece:d,box:b});
     }
@@ -297,48 +328,37 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     }
     return active;
   }
-  function normalSpeed(d: Debris | undefined, p: Vector3, n: Point) {
-    if (!d) return 0;
-    return delta.subVectors(p,d.com).crossVectors(d.spin,delta).add(d.velocity).dot(n);
-  }
-  function contact(a: number, b: number, id?: string) {
+  function contact(a: number, b: number, id?: string, blade?:BladeMotion) {
     const ownerA = owners.get(a), ownerB = owners.get(b);
-    const first = ownerA?.piece, second = ownerB?.piece;
-    const left = first && first !== held && first.age > 4 ? first : undefined;
-    const right = second && second !== held && second.age > 4 ? second : undefined;
+    const left = ownerA && ownerA.piece !== held && ownerA.piece.age > 4 ? ownerA.piece : undefined;
+    const right = ownerB && ownerB.piece !== held && ownerB.piece.age > 4 ? ownerB.piece : undefined;
     if (!left && !right) return;
+    const first = ownerA?.piece ?? (blade?.handle===a ? blade : undefined);
+    const second = ownerB?.piece ?? (blade?.handle===b ? blade : undefined);
     // 旋转楼板的边缘可能比质心快；用线速和角速的上界剔除轻触。
     const speedSq = first && second ? first.velocity.distanceToSquared(second.velocity)
       : (left ?? right)!.velocity.lengthSq();
     if (speedSq < minSpeed * minSpeed) {
-      const rotational = (d?: Debris) => d ? 2 * Math.sqrt(d.radiusSq * d.spin.lengthSq()) : 0;
+      const rotational = (d?: Motion) => d ? 2 * Math.sqrt(d.radiusSq * d.spin.lengthSq()) : 0;
       if (Math.sqrt(speedSq) + rotational(first) + rotational(second) < minSpeed) return;
     }
     const ca = physics.getCollider(a), cb = physics.getCollider(b);
     if (!ca || !cb) return;
-    physics.contactPair(ca, cb, (manifold,flipped) => {
-      if (!manifold.numSolverContacts()) return;
-      const n = manifold.normal();
-      let speed = 0, point: Vector3 | undefined;
-      for (let i=0; i<manifold.numSolverContacts(); i++) {
-        const p = vector(manifold.solverContactPoint(i)!);
-        const closing = (normalSpeed(first,p,n)-normalSpeed(second,p,n)) * (flipped ? -1 : 1);
-        if (closing > speed) { speed = closing; point = p; }
+    const hit = closingContact(physics,ca,cb,first,second);
+    if (!hit || hit.speed < minSpeed) return;
+    const {point,speed} = hit;
+    const mass = first && second ? first.mass * second.mass / (first.mass + second.mass) : (left ?? right)!.mass;
+    const energy = .5 * mass * speed ** 2;
+    for (const d of [left,right]) if (d && (contacts.get(d)?.energy ?? 0) < energy) {
+      contacts.set(d,{box:(d===first ? ownerA : ownerB)!.box,point,speed,energy});
+    }
+    // 同一固定构件可能有多个碰撞盒，每步只上报法向动能最大的一次。
+    if (id && (!first || !second)) {
+      const old = strikes.get(id);
+      if (!old || mass * speed ** 2 > old.mass * old.speed ** 2) {
+        strikes.set(id,{id,point:[point.x,point.y,point.z],speed,mass});
       }
-      if (!point || speed < minSpeed) return;
-      const mass = first && second ? first.mass * second.mass / (first.mass + second.mass) : (left ?? right)!.mass;
-      const energy = .5 * mass * speed ** 2;
-      for (const d of [left,right]) if (d && (contacts.get(d)?.energy ?? 0) < energy) {
-        contacts.set(d,{box:(d===first ? ownerA : ownerB)!.box,point,speed,energy});
-      }
-      // 同一固定构件可能有多个碰撞盒，每步只上报法向动能最大的一次。
-      if (id && (!first || !second)) {
-        const old = strikes.get(id);
-        if (!old || mass * speed ** 2 > old.mass * old.speed ** 2) {
-          strikes.set(id,{id,point:[point.x,point.y,point.z],speed,mass});
-        }
-      }
-    });
+    }
   }
   function after() {
     for (const d of debris) {

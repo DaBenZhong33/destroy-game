@@ -152,8 +152,8 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     if (carvePanel(p,{...cut,radius:cut.radius*scale,depth:cut.depth!*scale},dir,eye))
       effects.burst(p,event.point,dir);
   }
-  function strike(from: Vector3, dir: Vector3, area: boolean, single = false) {
-    const hit = resolveTarget(world,rubble,from,dir,area?1:0);
+  function strike(from: Vector3, dir: Vector3, area: boolean, single = false,
+                  hit = resolveTarget(world,rubble,from,dir,area?1:0)) {
     if (!hit?.allowed) return false;
     const {x,y,z} = hit.point;
     const p = view.parts.get(hit.part.id)!;

@@ -130,7 +130,7 @@ export function validateSnapshot(value: unknown, validPart: (id: string) => bool
     }
   }
   if (!record(s) || typeof s.detached !== 'boolean' || s.held !== false || s.sleeping !== true ||
-      !within(s.x, -45, 45) || !within(s.y, -.1, 12) || !within(s.z, -45, 45) || !rotation(s)) return false;
+      !within(s.x, -45, 45) || !within(s.y, bedrock-.01, 12) || !within(s.z, -45, 45) || !rotation(s)) return false;
   if (!s.detached) return Math.abs(s.x + 8.02) < .001 && Math.abs(s.y - 4.5) < .001 && Math.abs(s.z - 6.77) < .001 &&
     s.qx === 0 && s.qy === 0 && s.qz === 0 && s.qw === 1;
   const inApartment = s.x >= -22.65 && s.x <= -7.65 && s.z >= 7.7 && s.z <= 19.7;

@@ -1,4 +1,5 @@
 import R from '@dimforge/rapier3d-compat';
+import {Vector3} from 'three/webgpu';
 import { Earcut } from 'three/src/extras/Earcut.js';
 import orchard from '../city/orchard.json' with { type: 'json' };
 import { district } from '../city/district.ts';
@@ -7,6 +8,7 @@ import { streetLimit, streetHalfWidth } from '../gameplay/walk.ts';
 import type { ApartmentPart } from '../world/apartment.ts';
 import {assemblies, road, bedrock} from '../destruction/assemblies.ts';
 import {bladePart} from '../world/blade.ts';
+import {bladeMass, closingContact, type BladeMotion} from './rubble.ts';
 
 interface Point { x: number; y: number; z: number }
 export interface SignPose extends Point {
@@ -24,6 +26,8 @@ const mounted: SignPose = {
   detached: false, held: false, sleeping: true,
 };
 const still = { x: 0, y: 0, z: 0 };
+type Impact = {id:string; speed:number; point:[number,number,number]};
+type Contact = (a:number, b:number, id?:string, blade?:BladeMotion)=>void;
 let ready: Promise<void> | undefined;
 
 // 用与画面相同的地块和人行道边界生成静态表面；主楼只使用可移除分件。
@@ -85,6 +89,7 @@ function street(world: R.World, objects: readonly Obstacle[], parts:readonly Apa
 export async function createSignPhysics(parts: readonly ApartmentPart[], objects: readonly Obstacle[], limit?:number) {
   await (ready ??= R.init());
   const world = new R.World({ x: 0, y: -9.81, z: 0 });
+  const floor = !limit && parts.some(p=>road(p.id)) ? bedrock : 0;
   world.timestep = 1 / 60;
   world.numSolverIterations = 10;
   if (limit) {
@@ -96,20 +101,20 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
   } else street(world, objects, parts);
   const colliders = new Map<string, R.Collider[]>();
   const installed = new Map<string, readonly ApartmentPart[]>();
-  const ids = new Map<number, string>();
+  const surfaces = new Map<number, ApartmentPart>();
   function replace(id: string, boxes: readonly ApartmentPart[]) {
     // 重开一次不必重建上千个未受损的门窗、家具和装饰碰撞体。
     const prior = installed.get(id);
     if (prior && boxes.length === prior.length && boxes.every((p,i)=>p===prior[i])) return;
     installed.set(id,boxes);
     for (const collider of colliders.get(id) ?? []) {
-      ids.delete(collider.handle);
+      surfaces.delete(collider.handle);
       world.removeCollider(collider, true);
     }
     colliders.set(id, boxes.map(p => {
       const collider = world.createCollider(R.ColliderDesc.cuboid(p.width / 2, p.height / 2, p.depth / 2)
         .setTranslation(p.x, p.y, p.z).setFriction(.6));
-      ids.set(collider.handle, id);
+      surfaces.set(collider.handle, p);
       return collider;
     }));
   }
@@ -118,13 +123,15 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
   let held = false;
   let anchor: SignPose | undefined, quiet = 0;
   const events = new R.EventQueue(true);
+  const motion:BladeMotion = {handle:0, mass:bladeMass, com:new Vector3(), velocity:new Vector3(), spin:new Vector3(),
+    radiusSq:(bladePart.width**2+bladePart.height**2+bladePart.depth**2)/4};
 
   function spawn(p: SignPose) {
     const desc = R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z)
       .setRotation({ x: p.qx, y: p.qy, z: p.qz, w: p.qw }).setCcdEnabled(true)
       .setLinearDamping(.14).setAngularDamping(.8);
     const sign = world.createRigidBody(desc);
-    world.createCollider(R.ColliderDesc.cuboid(bladePart.width/2,bladePart.height/2,bladePart.depth/2).setMass(18).setFriction(.6)
+    world.createCollider(R.ColliderDesc.cuboid(bladePart.width/2,bladePart.height/2,bladePart.depth/2).setMass(bladeMass).setFriction(.6)
       .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), sign);
     return sign;
   }
@@ -136,7 +143,7 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
       x: p.x, y: p.y, z: p.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w };
   }
 
-  function step(target?: Point, moving = false, onContact?: (a: number, b: number, id?:string) => void): { id: string; speed: number }[] {
+  function step(target?: Point, moving = false, onContact?:Contact): Impact[] {
     if (!moving && (!body || (!held && body.isSleeping()))) return [];
     const sign = body;
     if (held && sign) {
@@ -145,21 +152,25 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
       const rate = Math.min(18, 7 / Math.max(.001, Math.hypot(dx, dy, dz)));
       sign.setLinvel({ x: dx * rate, y: dy * rate, z: dz * rate }, true);
     }
-    const v = sign?.linvel() ?? still;
-    world.step(events);
-    // 同一侧招与分件只处理接触开始；读取步前速度，避免使用求解后已被抵消的速度。
-    const hits = new Map<string, number>();
     const blade = sign?.collider(0);
-    // 薄板斜搭在路缘三角面时可能持续微振。连续半秒位置和方向都稳定才允许休眠。
-    if (sign && sign.translation().y < 0) {
+    if (sign && blade) {
+      motion.handle = blade.handle;
+      motion.com.copy(sign.worldCom());
+      motion.velocity.copy(sign.linvel());
+      motion.spin.copy(sign.angvel());
+    }
+    world.step(events);
+    const hits = new Map<string,Impact>();
+    if (sign && sign.translation().y < floor) {
       // 挤在大块楼板和街面间时，连续碰撞也可能被解算器压穿地面。
       const {x,z} = sign.translation(), q=sign.rotation(), v=sign.linvel();
       const height = .115*Math.abs(2*(q.x*q.y+q.w*q.z)) + .98*Math.abs(1-2*(q.x*q.x+q.z*q.z)) +
         .56*Math.abs(2*(q.y*q.z-q.w*q.x));
-      sign.setTranslation({x,y:height,z},true);
+      sign.setTranslation({x,y:floor+height,z},true);
       sign.setLinvel({x:v.x,y:Math.max(0,v.y),z:v.z},true);
       anchor=undefined;
     }
+    // 薄板斜搭在路缘三角面时可能持续微振。连续半秒位置和方向都稳定才允许休眠。
     if (sign && !held) {
       const p = snapshot();
       if (!anchor || Math.hypot(p.x - anchor.x, p.y - anchor.y, p.z - anchor.z) > .018 ||
@@ -170,18 +181,26 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
     }
     events.drainCollisionEvents((a, b, started) => {
       if (!started) return;
-      onContact?.(a,b,ids.get(a) ?? ids.get(b));
-      if (!blade || held || (a !== blade.handle && b !== blade.handle)) return;
+      if (!blade || (a !== blade.handle && b !== blade.handle)) {
+        onContact?.(a,b,surfaces.get(a)?.id ?? surfaces.get(b)?.id);
+        return;
+      }
+      if (held) return;
       const other = a === blade.handle ? b : a;
-      const id = ids.get(other);
-      if (!id) return;
-      world.contactPair(blade, world.getCollider(other), (manifold, flipped) => {
-        const n = manifold.normal();
-        const speed = (v.x * n.x + v.y * n.y + v.z * n.z) * (flipped ? -1 : 1);
-        if (speed >= 2) hits.set(id, Math.max(hits.get(id) ?? 0, speed));
-      });
+      const part = surfaces.get(other);
+      if (!part) {
+        onContact?.(a,b,undefined,motion);
+        return;
+      }
+      const hit = closingContact(world,blade,world.getCollider(other),motion);
+      if (!hit || hit.speed < 2 || hit.speed <= (hits.get(part.id)?.speed ?? 0)) return;
+      // CCD 的求解点可略偏离表面。只投回实际被撞的剩余盒，不跨过旧缺口。
+      const clamp = (v:number,c:number,d:number)=>Math.max(c-d/2,Math.min(c+d/2,v));
+      const {x,y,z} = hit.point;
+      hits.set(part.id,{id:part.id,speed:hit.speed,point:[clamp(x,part.x,part.width),
+        clamp(y,part.y,part.height),clamp(z,part.z,part.depth)]});
     });
-    return Array.from(hits, ([id, speed]) => ({ id, speed }));
+    return [...hits.values()];
   }
 
   return {

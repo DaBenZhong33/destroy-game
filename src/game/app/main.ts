@@ -2,8 +2,7 @@ import { PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
 import { createTools } from '../rendering/tools';
 import { projection } from '../rendering/changes';
 import { actions } from '../ui/actions';
-import type { Mark } from '../destruction/damage';
-import { resolveTarget } from '../gameplay/target';
+import { bladeLocal, resolveTarget } from '../gameplay/target';
 import { collapse } from '../destruction/collapse';
 import { daylight } from '../rendering/daylight';
 import { orchard, workshop } from '../world/scenes';
@@ -54,7 +53,15 @@ async function start() {
   const stable = () => world.sign.sleeping && rubble.stable() && player.grounded && walk.safe(player);
   const tools = createTools(renderer, canvas);
   const dir = new Vector3();
-  const stroke = strokes(tools.start, (area,single) => tools.swing(building.strike(camera.position,dir,area,single)));
+  const stroke = strokes(tools.start, (area,single) => {
+    const hit = resolveTarget(world,rubble,camera.position,dir,area?1:0);
+    if (options.has('check')) Object.assign(world,{lastStrike:hit ? {
+      tick:world.tick,kind:hit.kind,id:hit.part.id,point:hit.point,distance:hit.distance,allowed:hit.allowed,
+      local:hit.kind==='blade' ? bladeLocal(world,hit.point).point :
+        hit.kind==='debris' ? hit.point.clone().applyMatrix4(hit.piece.inverse) : hit.point,
+    } : null});
+    tools.swing(!!hit && building.strike(camera.position,dir,area,single,hit));
+  });
   const action = actions(canvas,()=>{ stroke.reset(); tools.reset(); });
   const buttons = action.state;
   const pause = document.querySelector('dialog')!;
@@ -141,16 +148,12 @@ async function start() {
       const before = world.sign;
       const {hits:contacts,moving,collisions} = grip.step(camera.position, dir, buttons.tool === 2 && buttons.pressed, buttons.tool === 2 && buttons.active);
       if (before !== world.sign) sun.shadow.needsUpdate = true;
-      const events: Mark[] = contacts.map(({id, speed}) => {
-        const p = view.parts.get(id)!;
-        const clamp = (a: number, center: number, size: number) => Math.max(center - size / 2, Math.min(center + size / 2, a));
-        return {id, amount: speed * .65, point: [clamp(world.sign.x, p.x, p.width),
-          clamp(world.sign.y, p.y, p.height), clamp(world.sign.z, p.z, p.depth)]};
-      });
-      for (const event of events) building.apply(event);
-      if (!pause.open) stroke.update(world.tick,buttons);
+      for (const {id,speed,point} of contacts) building.apply({id,amount:speed*.65,point});
       for (const collision of collisions) building.crush(collision);
-      const changed = building.step();
+      // 先提交当步碰撞造成的断口，再从最新的实心盒判定本步落锤。
+      const impacted = building.step();
+      if (!pause.open) stroke.update(world.tick,buttons);
+      const changed = building.step() || impacted;
       if (changed) walk.refresh(world.surfaces);
       if (changed || moving) {
         walk.rubble(world.debris);

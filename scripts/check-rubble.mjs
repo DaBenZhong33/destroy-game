@@ -156,10 +156,13 @@ let pristine, fallen;
 try {
   await session(async page => {
     pristine = await state(page);
-    await page.evaluate(() => Object.assign(preview.player,{x:-3.3,y:0,z:15,yaw:Math.PI/2,pitch:.15}));
+    await page.evaluate(() => Object.assign(preview.player,{x:-3.8,y:.15,z:15,yaw:Math.PI/2,pitch:.15}));
+    await ticks(page,5);
+    assert.ok(await page.evaluate(()=>preview.stats().stable),'拆除机位必须可以安全存档');
     await page.keyboard.press('Digit2');
     // 沿东墙下缘拆支点。由受力结果决定何时停手，不等整栋楼自动消失。
-    for (const [z,y] of [[15,.9],[13.45,.9],[16.35,.9],[17.8,.9],[15.4,2.8],[13.5,2.8],[18.95,.9]]) {
+    for (const [z,y] of [[15,.9],[13.45,.9],[16.35,.9],[17.8,.9],[15.4,2.8],[13.5,2.8],[18.95,.9],
+      [17.9,2.8],[15,4.1],[16.8,4.1],[12,1],[11,2.8]]) {
       await page.evaluate(([z,y]) => {
         const p = preview.player;
         p.yaw = Math.atan2(p.x+7.65,p.z-z);
@@ -168,7 +171,10 @@ try {
       await page.keyboard.press('KeyF');
       await ticks(page, 20);
       if (await page.evaluate(() => preview.supports.retained.size > 0 &&
-          [...preview.debris].some(d => d.level !== 4 && ['wall','floor'].includes(d.boxes[0].kind)))) break;
+          [...preview.debris].some(d => d.level !== 4 && ['wall','floor'].includes(d.boxes[0].kind)))) {
+        await page.waitForFunction(() => preview.stats().stable);
+        if (await stack(page)) break;
+      }
     }
     assert.ok(await page.evaluate(() => preview.supports.retained.size > 0), '未产生局部失托');
     await page.waitForFunction(() => preview.stats().stable);
