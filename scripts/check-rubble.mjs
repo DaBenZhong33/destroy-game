@@ -1,4 +1,5 @@
 import {manualBackup} from './manual-backup.mjs';
+import {holdFrames} from './fixed-frames.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -89,12 +90,13 @@ async function play(page) {
   console.log('步行受阻', next);
 
   // 从倒塌后的真实集合选临街残块，只摆机位；对准、夹取和打碎均经过游戏射线。
-  const candidates = await page.evaluate(() => [...preview.debris].map(d => {
+  const [base,top] = await stack(page);
+  const candidates = await page.evaluate(([base,top]) => [...preview.debris].map(d => {
     const b = d.boxes.reduce((a,b) => a.width*a.height*a.depth > b.width*b.height*b.depth ? a : b);
     const {x,y,z} = d.center.clone().set(b.x,b.y,b.z).applyMatrix4(d.matrix);
-    return {x,y,z,span:d.span,level:d.level};
+    return {x,y,z,span:d.span,level:d.level,id:b.id};
   }).filter(d => d.x > -8.5 && d.y < 2 && d.z > 8 && d.z < 19.7 && d.span > .3 && d.span <= 2.85 &&
-    d.level < 4).sort((a,b) => b.x - a.x));
+    d.level < 4 && d.id!==base).sort((a,b) => Number(b.id===top)-Number(a.id===top) || b.y-a.y),[base,top]);
   await keyboard.press('Digit3');
   let piece;
   for (const target of candidates) {
@@ -102,7 +104,8 @@ async function play(page) {
       x:x+3.8, y:0, z, yaw:Math.PI/2, pitch:Math.atan2(y-1.79,3.8), vy:0, grounded:true,
     }), target);
     await ticks(page, 5);
-    if (!await page.evaluate(() => preview.stats().stable)) continue;
+    // 先拿上层，避免把被压在底部的支点当成可自由提起的残块。
+    if (!await page.evaluate(id => preview.stats().stable && preview.target(2)?.id===id,target.id)) continue;
     await keyboard.down('KeyF');
     await ticks(page, 3);
     if (await page.evaluate(() => preview.stats().held)) {
@@ -129,7 +132,7 @@ async function play(page) {
   await ticks(page, 25);
   const end = await piece.evaluate(d => d.body.translation());
   const distance = Math.hypot(end.x-start.x,end.y-start.y,end.z-start.z);
-  assert.ok(distance > 1, '夹爪没有搬离残块');
+  assert.ok(distance > 1, '夹爪没有搬离残块：'+await piece.evaluate(d=>d.boxes[0].id)+' '+distance);
   console.log('夹取并搬动', await piece.evaluate(d => d.boxes[0].id), distance.toFixed(2), '米');
   await keyboard.up('KeyF');
   await ticks(page, 2);
@@ -160,6 +163,7 @@ try {
     await ticks(page,5);
     assert.ok(await page.evaluate(()=>preview.stats().stable),'拆除机位必须可以安全存档');
     await page.keyboard.press('Digit2');
+    await holdFrames(page);
     // 沿东墙下缘拆支点。由受力结果决定何时停手，不等整栋楼自动消失。
     for (const [z,y] of [[15,.9],[13.45,.9],[16.35,.9],[17.8,.9],[15.4,2.8],[13.5,2.8],[18.95,.9],
       [17.9,2.8],[15,4.1],[16.8,4.1],[12,1],[11,2.8]]) {
@@ -169,13 +173,16 @@ try {
         p.pitch = Math.atan2(y-p.y-1.64,Math.hypot(p.x+7.65,p.z-z));
       },[z,y]);
       await page.keyboard.press('KeyF');
-      await ticks(page, 20);
+      await page.evaluate(()=>window.advance(20));
       if (await page.evaluate(() => preview.supports.retained.size > 0 &&
           [...preview.debris].some(d => d.level !== 4 && ['wall','floor'].includes(d.boxes[0].kind)))) {
+        await page.evaluate(()=>window.resumeFrames());
         await page.waitForFunction(() => preview.stats().stable);
         if (await stack(page)) break;
+        await holdFrames(page);
       }
     }
+    await page.evaluate(()=>window.resumeFrames?.());
     assert.ok(await page.evaluate(() => preview.supports.retained.size > 0), '未产生局部失托');
     await page.waitForFunction(() => preview.stats().stable);
     console.log('全部残骸停止', await page.evaluate(() => preview.stats()));
