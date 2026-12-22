@@ -154,7 +154,15 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     d.mass = body.mass();
     body.setLinvel(velocity,true);
     body.setAngvel(spin,true);
-    if (saved) freeze(d);
+    if (saved) {
+      // 旧版仅保存停稳的残骸，重新唤醒时不再经历新生件的碰撞宽限期。
+      d.age = saved.age ?? 5;
+      if (saved.damped) {
+        body.setAngularDamping(3);
+        body.setLinearDamping(1.5);
+      }
+      freeze(d);
+    }
     debris.add(d);
     sync(d);
     return d;
@@ -405,7 +413,8 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
   function save(): DebrisSave[] {
     return Array.from(debris, d => {
       const {x,y,z} = d.body.translation(), q = d.body.rotation();
-      return {x,y,z,qx:q.x,qy:q.y,qz:q.z,qw:q.w,level:d.level,
+      return {x,y,z,qx:q.x,qy:q.y,qz:q.z,qw:q.w,level:d.level,age:Math.min(120,d.age),
+        damped:d.body.linearDamping() === 1.5 ? true : undefined,
         boxes:d.boxes.map(({id,x,y,z,width,height,depth}) => ({id,x,y,z,width,height,depth}))};
     });
   }
@@ -416,7 +425,13 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     stats.impacts = stats.splits = 0;
     serial = 0;
     const zero = new Vector3();
-    for (const r of saved) spawn(r.boxes.map(b => ({...sourceSlice(parts.get(b.id)!,b),...b})),r.level,zero,zero,undefined,r);
+    for (const r of saved) {
+      const boxes = r.boxes.map(b => {
+        const {x,y,z,width,height,depth} = b;
+        return {...sourceSlice(parts.get(b.id)!,b),x,y,z,width,height,depth};
+      });
+      spawn(boxes,r.level,zero,zero,undefined,r);
+    }
   }
   return { spawn, hit, chisel, pulse, before, contact, after, wakeAt, wakeBlade, save, reset, stats,
     get held() {return !!held;},

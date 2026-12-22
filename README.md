@@ -30,7 +30,7 @@ node scripts/bake-model.mjs examples/portal.obj checks/portal.json examples/port
 
 用 1、2、3 或工具栏选择拆解锤、共振器、夹爪，左键、F 或触屏手掌键使用。玻璃、木材、金属等都逐格掉块。相同一击下，织物、玻璃和木材的缺口较大，混凝土和金属的缺口较小。站在侧招面向 Orchard Street 的一侧仰视，夹爪短按让侧招原位掉落，长按搬动，松开后还可再抓。暂停菜单支持本地手动备份、文件导入导出和恢复重建前进度。R 重建，返回街口不重建。
 
-拆解锤左键逐层凿开一片，右键精凿准星下的一格，按住可连锤。墙面每格约 10 厘米，沿厚度每层约 5 厘米。用共振器打掉门厅两侧纵墙、过梁和楼板交接处，观察失去支撑的楼板带动上层下落。夹爪可搬动跨度不超过 2.85 米的残块；落地后仍能再拆。R 可中断坍塌并重建。
+拆解锤射程 3 米，左键逐层凿开一片，右键精凿一格，按住可连锤。墙面每格约 10 厘米，沿厚度每层约 5 厘米。精凿按落锤时的实际位置命中，打通后才能直接打到后方。共振器射程 8 米，以第一个落点为中心扩散，可以波及近处墙后的材料。夹爪射程 6 米，可搬动跨度不超过 2.85 米的残块，不能隔墙抓取。R 可中断坍塌并重建。
 
 可沿街拆车身和车窗、截断树干与灯杆、打穿周边店招、橱窗及低层外墙，也能在马路和人行道挖坑。斑马线和井盖会随路面缺损。街具和车辆首次受损后切换成可拆方块，曲面和贴花会简化。周边建筑不含完整室内，远景、高层和路面下 30 厘米的基底不可拆。
 
@@ -61,6 +61,6 @@ node scripts/bake-model.mjs examples/portal.obj checks/portal.json examples/port
 - `node scripts/compare-physics.mjs`：在临时离线包对比 cannon-es 和 Rapier 的高速撞击、约束和堆积表现。
 - `node scripts/check-continuation.mjs`：在独立临时用户目录完整重开 Chrome，验证侧招落点、损伤、备份、坏档拒绝、文件往返和十次重建恢复。
 - `node scripts/check-fallback.mjs`：模拟无 WebGPU、无适配器和双后端不可用，检查自动回退、低画质画面与失败提示。
-- `node scripts/bench-preview.mjs`：低画质 720p 探索和连续破坏，各 60 秒、三轮。`--single` 只跑一轮；`--smoke` 仅跑 5 秒一轮；`--webgl` 强制兼容后端。预览地址加 `#low` 可关闭抗锯齿和阴影并限制内部像素比。
+- `node scripts/bench-preview.mjs`：本机 Chrome 硬件 WebGPU 低画质 1280×720，探索、周期重建连续破坏、不重建持续拆除各 60 秒、三轮。每轮均需达到 30 FPS，P99 不超过 66.7 毫秒、最长帧不超过 500 毫秒。报告写入 `checks/benchmark-*.json`。`--single`、`--smoke` 和 `--webgl` 仅供诊断。预览地址加 `#low` 可关闭抗锯齿和阴影并限制内部像素比。
 - `node scripts/check-depth.mjs`：构建预览后检查两种后端的桌面和竖屏首次凿入、重开续凿、贯穿命中，截图在 `checks/depth/`。普通锤击逐层挖深，共振仍可直接贯穿。
 - `node scripts/check-strokes.mjs`：鼠标和触屏连击、停手、取消与空挥；`--webgl` 切换后端，`--record` 在 `checks/strokes/` 录制桌面操作。另用 `node scripts/bench-voxels.mjs` 与本地 Git 的 `edc5d2d` 对照散块 CPU 耗时。

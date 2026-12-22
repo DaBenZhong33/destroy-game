@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readSnapshot, validateSnapshot } from '../src/game/persistence/snapshot.ts';
+import { WorldState, blueprint } from '../src/game/world/state.ts';
+import { collapse } from '../src/game/destruction/collapse.ts';
 
 const sample = {
   version: 2, scene: 'orchard-1',
@@ -15,6 +17,32 @@ const sample = {
   sign: { detached: false, held: false, sleeping: true, x: -8.02, y: 4.5, z: 6.77, qx: 0, qy: 0, qz: 0, qw: 1 },
 };
 const valid = value => validateSnapshot(value, id => id === '120/window');
+
+test('局部脱落后存档中的实心盒优先于原网格的旧切口，缺省保留盒的旧档仍重放切口', () => {
+  const id = '120/window';
+  const part = {id,kind:'fixture',material:'wood',x:0,y:1,z:0,width:.1,height:.1,depth:.1};
+  const world = new WorldState(blueprint({buildings:[],sidewalks:[],curbs:[]},[],[part]));
+  const noop = () => {};
+  const game = collapse(world,{parts:new Map([[id,part]]),effects:{reset:noop}},
+    {restore:noop,rubble:{reset:noop}});
+  const save = {...sample,damage:[],rubble:[],failed:[],cuts:[{id,x:0,y:1,z:0,radius:.1,depth:.1,axis:'z'}]};
+  const remnant = {x:.04,y:1,z:0,width:.02,height:.1,depth:.1};
+  for (const retained of [undefined, [{id,boxes:[remnant]}], [{id,boxes:[]}]]) {
+    const value = {...save,retained};
+    assert.ok(valid(value));
+    game.restore(value);
+    const present = !!retained?.[0].boxes.length;
+    assert.equal(world.missing.has(id),!present);
+    assert.deepEqual(world.surfaces,present ? [{...part,...remnant}] : []);
+    assert.equal(world.cuts.get(id).length,1);
+  }
+});
+
+test('二版旧残骸不要求寿命字段，新档拒绝无效寿命与阻尼组合', () => {
+  const check = b => valid({...sample,rubble:[{...sample.rubble[0],...b}]});
+  for (const b of [{},{age:0},{age:119},{age:120,damped:true}]) assert.ok(check(b));
+  for (const b of [{age:1.1},{age:121},{age:-1},{damped:true},{age:120,damped:'true'}]) assert.equal(check(b),false);
+});
 
 test('读取旧街区档仅移除玻璃棚记录，保留混合残骸中其他物体的世界位置', () => {
   const id = 'shell/canopy', known = key => key === '120/window';

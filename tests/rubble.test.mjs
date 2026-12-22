@@ -258,6 +258,57 @@ test('旧档木板在击中处逐格减少，四级小木片也能拆到最后�
   assert.equal(ray(0),undefined);
 });
 
+test('多层多盒残骸十次恢复后位置、旋转、碰撞、阻尼及缺口保持不变', async t => {
+  const {rubble,debris,physics} = await setup(t);
+  rubble.reset();
+  // 48 组独立堆叠，每块有左右两个碰撞盒，中间留空。
+  const stack = Array.from({length:48*5},(_,i) => {
+    const column = Math.floor(i/5), layer = i%5;
+    const angle = .23 * (column%7);
+    return {x:column%8*2,y:.1+layer*.2,z:Math.floor(column/8)*2,
+      qx:0,qy:Math.sin(angle),qz:0,qw:Math.cos(angle),level:1,age:120,damped:true,
+      boxes:[-.3,.3].map(x => ({id:wall.id,x,y:1,z:0,width:.35,height:.2,depth:.7}))};
+  });
+  const old = stack[0];
+  delete old.age;
+  delete old.damped;
+  // 读档只信任原蓝图材质和保护属性。
+  Object.assign(old.boxes[0],{material:'glass',protected:true});
+  rubble.reset(stack);
+  assert.equal([...debris][0].age,5);
+  for (let round=0;round<10;round++) {
+    rubble.reset(JSON.parse(JSON.stringify(rubble.save())));
+    assert.equal(physics.bodies.len(),stack.length);
+    assert.equal(physics.colliders.len(),stack.length*2);
+    assert.ok(rubble.stable());
+    const pieces = [...debris];
+    for (const [i,d] of pieces.entries()) {
+      const original = stack[i], q = d.body.rotation();
+      assert.ok(d.worldCenter.distanceTo(original)<1e-5);
+      assert.ok(Math.abs(q.y*original.qy+q.w*original.qw-1)<1e-5);
+      assert.equal(d.body.numColliders(),2);
+      if (i) assert.equal(d.body.linearDamping(),1.5);
+      for (let j=0;j<2;j++) {
+        assert.equal(d.boxes[j].material,wall.material);
+        assert.ok(!d.boxes[j].protected);
+        const p = new Vector3().copy(original.boxes[j]).applyMatrix4(d.matrix);
+        const collider = d.body.collider(j);
+        assert.ok(p.distanceTo(collider.translation())<1e-5);
+        assert.ok(Math.abs(collider.halfExtents().x-.35*.493)<1e-6);
+        if (i%5) {
+          const contact = pieces[i-1].body.collider(j).contactCollider(collider,.01);
+          assert.ok(contact && contact.normal1.y>.99);
+        }
+      }
+    }
+    const down = new Vector3(0,-1,0);
+    assert.equal(rubble.hit(new Vector3(0,2,0),down,3),undefined);
+    assert.equal(rubble.hit(new Vector3(.3,2,0),down,3).piece,pieces[4]);
+  }
+  rubble.wakeAt([{...wall,x:0,y:0,z:0,width:1,height:.1,depth:1}]);
+  assert.equal([...debris].filter(d=>d.body.isDynamic()).length,5);
+});
+
 test('混合材质残骸按每个子件调节锤击和共振，受保护件不参与切割', async t => {
   const {physics} = await setup(t);
   const pieces = ['wood','metal','glass'].map((material,i)=>({...wall,

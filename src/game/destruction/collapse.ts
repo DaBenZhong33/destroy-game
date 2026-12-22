@@ -74,7 +74,10 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
         if (!cuts.has(id)) cuts.set(id,[]);
         cuts.get(id)!.push(cut);
       }
+      // 失托之后只切现存盒，按原始网格回放旧切口可能把最后的支点误判为已消失。
+      const retainedIds = new Set(save.retained?.map(entry=>entry.id));
       for (const [id,list] of cuts) {
+        if (retainedIds.has(id)) continue;
         const part = view.parts.get(id)!;
         const carved = carve(part,list).flatMap(openWindows);
         const boxes = list.some(c=>c.released) ? separate(part,carved).fixed : carved;

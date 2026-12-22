@@ -7,6 +7,8 @@ type Pose = { x: number; y: number; z: number; qx: number; qy: number; qz: numbe
 
 export type DebrisSave = Pose & {
   level: number;
+  age?: number;
+  damped?: true;
   boxes: {id: string; x: number; y: number; z: number; width: number; height: number; depth: number}[];
 };
 
@@ -120,6 +122,8 @@ export function validateSnapshot(value: unknown, validPart: (id: string) => bool
     if (!record(r) || !Number.isInteger(r.level) || !within(r.level, 0, 4) || !rotation(r) ||
         !within(r.x, -100, 100) || !within(r.y, -2, 32) || !within(r.z, -100, 100) ||
         !Array.isArray(r.boxes) || !r.boxes.length) return false;
+    if (r.age !== undefined && (!Number.isSafeInteger(r.age) || !within(r.age, 0, 120))) return false;
+    if (r.damped !== undefined && (r.damped !== true || r.age !== 120)) return false;
     count += r.boxes.length;
     if (count > 12000) return false;
     for (const b of r.boxes) {
