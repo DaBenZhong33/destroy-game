@@ -68,8 +68,7 @@ export function projection(scene: T.Scene, world: WorldState, facade?: ReturnTyp
     if (point.fixture) return pose(point,parts.get(point.fixture)!);
     let p = owners.get(point);
     if (!p) {
-      p = point.y >= 7.7 && point.z > 10 && point.x < -10 && point.x > -12
-        ? parts.get('120/tower')! : find(point,exterior);
+      p = find(point,exterior);
       owners.set(point,p);
     }
     return pose(point,p);
@@ -118,7 +117,7 @@ export function projection(scene: T.Scene, world: WorldState, facade?: ReturnTyp
     pieces.street(street,world,replaced);
     fixed.clear();
     for (const [id,boxes] of world.remnants) {
-      if (parts.get(id)?.profile === boxes) continue;
+      if (id!=='120/tower' && parts.get(id)?.profile === boxes) continue;
       if (world.missing.has(id) || roadside(id) || road(id) || parts.get(id)?.grid) continue;
       if (structural(parts.get(id)!)) {
         if (boxes.length) fixed.set(id,boxes);

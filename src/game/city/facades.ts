@@ -231,13 +231,12 @@ export function buildFacades(scene: Scene, buildings: readonly Building[]) {
       decorate(f, height, seed, main, f === primary);
       if (f instanceof StreetFront) f.masonry(fixed, height, color);
     }
-    if (primary && (main || (seed % 5 === 0 && primary.length > 8 && height > 12))) {
+    if (!main && primary && seed % 5 === 0 && primary.length > 8 && height > 12) {
       const ring = rings[0];
       const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]);
-      const x = main ? Math.max(...xs) - 3.4 : (Math.max(...xs) + Math.min(...xs)) / 2;
-      const z = main ? Math.min(...zs) + 3.5 : (Math.max(...zs) + Math.min(...zs)) / 2;
-      if (main) motion.group(x, height, z, () => waterTower(batch, x, height, z));
-      else waterTower(batch, x, height, z);
+      const x = (Math.max(...xs) + Math.min(...xs)) / 2;
+      const z = (Math.max(...zs) + Math.min(...zs)) / 2;
+      waterTower(batch, x, height, z);
     }
   }
   const atlas = frontageTexture(), brick = brickTexture();

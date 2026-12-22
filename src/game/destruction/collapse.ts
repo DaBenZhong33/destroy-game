@@ -134,7 +134,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       const b = group[0];
       if (!present(b.x,b.y,b.z)) continue;
       removed.push(...group);
-      if (volume(group) < .004 || world.debris.size >= 490) {
+      if (volume(group) < .004) {
         for (const chip of group) effects.blocks.emit(p,cut,dir,chip.x,chip.y,chip.z);
       } else {
         rubble.spawn(group,0,rest,rest);

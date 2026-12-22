@@ -47,14 +47,15 @@ test('沿墙凿一圈，背层未断不掉，凿穿后剥离中心，读档重�
   assert.deepEqual(separate(panel,carve(panel,JSON.parse(JSON.stringify(cuts)))).fixed,fixed);
 });
 
-test('整圈凿穿只掉一次，继续敲旁边和重开都不把切下的墙块补回',()=>{
+test('已有 490 件残骸时整圈凿穿仍生成一次实体，继续敲和重开不补回',()=>{
   const panel = box(-15,2,10,3,3,.2);
   const world = new WorldState(blueprint({buildings:[],sidewalks:[],curbs:[]},[],[panel]));
   const pieces = [];
   const noop = ()=>{};
   const building = collapse(world,{
     parts:new Map([[panel.id,panel]]),effects:{burst:noop,blocks:{emit:noop},reset:noop},
-  },{remove:noop,replace:noop,restore:noop,rubble:{hit:noop,reset:noop,spawn:boxes=>pieces.push(boxes)}});
+  },{remove:noop,replace:noop,restore:noop,rubble:{hit:noop,reset:noop,wakeAt:noop,spawn:boxes=>pieces.push(boxes)}});
+  for (let i=0;i<490;i++) world.debris.add({serial:i});
   function hammer(x,y) {
     const eye = new Vector3(panel.x+x,panel.y+y,9);
     building.strike(eye,new Vector3(0,0,1),false);

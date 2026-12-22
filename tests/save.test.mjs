@@ -44,8 +44,9 @@ test('二版旧残骸不要求寿命字段，新档拒绝无效寿命与阻尼�
   for (const b of [{age:1.1},{age:121},{age:-1},{damped:true},{age:120,damped:'true'}]) assert.equal(check(b),false);
 });
 
-test('读取旧街区档仅移除玻璃棚记录，保留混合残骸中其他物体的世界位置', () => {
-  const id = 'shell/canopy', known = key => key === '120/window';
+for (const id of ['shell/canopy','decor/301']) {
+test(`读取旧街区档移除 ${id} 占位，保留混合残骸中其他物体的世界位置`, () => {
+  const known = key => key === '120/window';
   const old = structuredClone(sample);
   old.damage.push({...old.damage[0],id});
   old.cuts.push({...old.cuts[0],id});
@@ -67,6 +68,15 @@ test('读取旧街区档仅移除玻璃棚记录，保留混合残骸中其他�
   assert.ok(Math.abs(next.rubble[0].y-body.y+1)<1e-8);
   assert.deepEqual(old,before);
   assert.equal(readSnapshot(next,known),next);
+});
+}
+
+test('旧水塔重复支架和玻璃棚同时迁移，不清除水塔本体的损伤', () => {
+  const known = key => key === '120/window' || key === '120/tower';
+  const tower = {...sample.cuts[0],id:'120/tower',x:-11,y:9.5,z:10};
+  const cuts = [tower,{...tower,id:'decor/301'},{...sample.cuts[0],id:'shell/canopy'}];
+  assert.deepEqual(readSnapshot({...sample,cuts},known),{...sample,cuts:[tower]});
+  assert.equal(readSnapshot({...sample,cuts:[{...cuts[1],radius:-1}]},known),undefined);
 });
 
 test('兼容玻璃棚旧档不放过无效记录、未知部件或其他场景', () => {

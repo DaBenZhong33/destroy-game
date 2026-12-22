@@ -9,7 +9,9 @@ import {buildParked} from '../src/game/assets/parked.ts';
 import {buildTrees} from '../src/game/assets/trees.ts';
 import {assemblies, unanchored} from '../src/game/destruction/assemblies.ts';
 import {cast} from '../src/game/destruction/damage.ts';
-import {carve} from '../src/game/destruction/fracture.ts';
+import {carve,chiselCut} from '../src/game/destruction/fracture.ts';
+import {roofTower} from '../src/game/world/tower.ts';
+import {separate} from '../src/game/destruction/connectivity.ts';
 
 // 保留实际几何和实例矩阵；单元测试跳过画布贴图绘制。
 function street() {
@@ -30,6 +32,22 @@ function street() {
   }
 }
 const {scene, objects, props, groups} = street();
+
+test('水塔支架留空，第一次精凿只减少一格，屋顶与背面不变',()=>{
+  const p=roofTower(), dir={x:0,y:0,z:1}, ray=(x,y)=>cast(p.profile,new Set(),{x,y,z:p.z-2},dir,4);
+  assert.equal(ray(p.x,8.5),undefined);
+  assert.ok(ray(p.x+.86,8.5));
+  const hit=ray(p.x+.14,9.5);
+  const cut=chiselCut(p,hit.point,dir,true,hit.part);
+  const removed=[];
+  const boxes=carve(p,[cut],.1,(x,y,z,cell)=>removed.push(cell));
+  assert.equal(removed.length,1);
+  assert.deepEqual(separate(p,boxes).loose,[]);
+  const volume=list=>list.reduce((sum,b)=>sum+b.width*b.height*b.depth,0);
+  assert.ok(Math.abs(volume(p.profile)-volume(boxes)-volume(removed))<1e-7);
+  assert.ok(p.profile.filter(b=>b!==hit.part).every(b=>boxes.includes(b)));
+  assert.equal(separate(p,p.profile.filter(b=>!b.anchor)).fixed.length,0);
+});
 
 test('街具、树木和车辆首帧与切削后直接绘制实心盒，未损部件不换形',()=>{
   const stage = new Scene(), view = fragments(stage);

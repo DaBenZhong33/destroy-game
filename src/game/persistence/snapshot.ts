@@ -52,10 +52,10 @@ function center(boxes: DebrisSave['boxes']) {
 
 export function readSnapshot(value: unknown, validPart: (id: string) => boolean, model?: string): SaveSnapshot | undefined {
   if (validateSnapshot(value, validPart, model)) return value;
-  // 仅街区旧档允许已移除的玻璃板。先校验完整记录，不能通过迁移掩盖坏档。
-  const retired = 'shell/canopy';
-  if (model !== undefined || !validateSnapshot(value, id => id === retired || validPart(id))) return;
-  const keep = (part: {id:string}) => part.id !== retired;
+  // 仅街区旧档允许已移除的玻璃板和水塔重复支架。先校验完整记录，不能通过迁移掩盖坏档。
+  const retired = new Set(['shell/canopy','decor/301']);
+  if (model !== undefined || !validateSnapshot(value, id => retired.has(id) || validPart(id))) return;
+  const keep = (part: {id:string}) => !retired.has(part.id);
   const rubble: DebrisSave[] = [];
   for (const r of value.rubble) {
     const boxes = r.boxes.filter(keep);
