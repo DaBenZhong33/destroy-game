@@ -131,32 +131,43 @@ export function oneWayTexture(right: boolean) {
 }
 
 export function coverTexture() {
-  const ctx = canvas(384);
-  ctx.translate(192, 192);
-  ctx.fillStyle = '#39383a';
-  ctx.fillRect(-192, -192, 384, 384);
-  for (const radius of [185, 174, 164, 104, 98, 49]) {
-    ctx.beginPath();
-    ctx.arc(0, 0, radius, 0, Math.PI * 2);
-    ctx.strokeStyle = '#19181a';
-    ctx.lineWidth = 7;
-    ctx.stroke();
-    ctx.strokeStyle = '#726c64';
-    ctx.lineWidth = 3;
-    ctx.stroke();
+  const ctx = canvas(64);
+  const rect = (color:string,x:number,y:number,w:number,h:number) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x,y,w,h);
+  };
+  const dark = '#19181a', iron = '#39383a', light = '#726c64';
+  [dark,light,iron,iron,dark,light,iron].forEach((color,i)=>rect(color,i,i,64-2*i,64-2*i));
+  for (let y=9;y<=49;y+=8) for (let x=9;x<=49;x+=8) {
+    const across = (x+y)%16===2;
+    const w = across ? 6 : 3, h = across ? 3 : 6;
+    rect(dark,x,y,w+1,h+1);
+    rect(light,x,y,w,h);
+    rect('#5e5a55',x+1,y+1,w-1,h-1);
   }
-  for (let i = 0; i < 40; i++) {
-    ctx.rotate(Math.PI / 20);
-    ctx.fillStyle = '#222124';
-    ctx.fillRect(-6, 113, 13, 43);
-    ctx.fillStyle = '#5e5a55';
-    ctx.fillRect(-4, 114, 8, 38);
+  for (const x of [5,53]) for (const y of [5,53]) {
+    rect(dark,x,y,6,6);
+    rect(light,x+1,y+1,4,4);
+    rect(iron,x+1,y+2,4,1);
   }
-  ctx.fillStyle = '#969084';
-  ctx.font = 'bold 30px Arial';
-  ctx.textAlign = 'center';
-  ctx.fillText('N Y C', 0, 10);
-  ctx.font = 'bold 17px Arial';
-  ctx.fillText('SEWER', 0, 79);
-  return texture(ctx);
+  rect(dark,11,19,42,26);
+  rect(iron,12,20,40,24);
+  // 压铸铭文逐格绘制，避免系统字体抗锯齿使近景发糊。
+  const glyphs = {
+    N:[17,25,21,19,17], Y:[17,10,4,4,4], C:[15,16,16,16,15],
+    S:[15,16,14,1,30], E:[31,16,30,16,31], W:[17,17,21,21,10], R:[30,17,30,20,18],
+  };
+  function stamp(text:(keyof typeof glyphs)[],y:number,scale:number) {
+    const start = 32-Math.floor((text.length*6-1)*scale/2);
+    text.forEach((letter,i)=>glyphs[letter].forEach((row,j)=>{
+      for (let k=0;k<5;k++) if (row & (16>>k)) {
+        rect('#a59d8e',start+(i*6+k)*scale,y+j*scale,scale,scale);
+      }
+    }));
+  }
+  stamp(['N','Y','C'],23,2);
+  stamp(['S','E','W','E','R'],36,1);
+  const map = texture(ctx);
+  map.magFilter = THREE.NearestFilter;
+  return map;
 }

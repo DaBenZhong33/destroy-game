@@ -43,25 +43,24 @@ const steel = 0x88929a, rubber = 0x283137, yellow = 0xfbb139, copper = 0xea7640;
 
 function models() {
   const tools = [new T.Group(), new T.Group(), new T.Group()];
-  const box = new T.BoxGeometry(), tube = new T.CylinderGeometry(1, 1, 1, 16);
+  const box = new T.BoxGeometry();
   const alloy = new T.MeshPhongMaterial({ shininess: 28, specular: 0x383f45 });
   const glow = new T.MeshBasicMaterial({ color: 0x77e3ff });
   const helper = new T.Object3D();
 
-  // 同种几何的零件共用一批；夹爪单独按转轴开合。
-  function assembly(group: T.Group, shape: T.BufferGeometry, material: T.Material = alloy) {
+  // 方块按材质合批；夹爪仍单独按转轴开合。
+  function assembly(group: T.Group, material: T.Material = alloy) {
     const matrices: T.Matrix4[] = [], colors: number[] = [];
     return {
-      part(color: number, x: number, y: number, z: number, w: number, h: number, d: number, roll = 0, pitch = 0) {
+      part(color: number, x: number, y: number, z: number, w: number, h: number, d: number) {
         helper.position.set(x, y, z);
-        helper.rotation.set(pitch, 0, roll);
         helper.scale.set(w, h, d);
         helper.updateMatrix();
         matrices.push(helper.matrix.clone());
         colors.push(color);
       },
       finish() {
-        const mesh = new T.InstancedMesh(shape, material, matrices.length);
+        const mesh = new T.InstancedMesh(box, material, matrices.length);
         matrices.forEach((m, i) => {
           mesh.setMatrixAt(i, m);
           mesh.setColorAt(i, new T.Color(colors[i]));
@@ -71,8 +70,7 @@ function models() {
     };
   }
 
-  const hammer = assembly(tools[0], box);
-  const barrel = assembly(tools[0], tube);
+  const hammer = assembly(tools[0]);
   hammer.part(yellow, 0, 0.27, 0, 0.071, 0.79, 0.079);
   // 竖屏挥至最高点时，握柄也要延伸到画外。
   hammer.part(rubber, 0, -0.65, 0, 0.091, 1.87, 0.099);
@@ -82,30 +80,36 @@ function models() {
   hammer.part(0x495359, 0, 0.652, 0, 0.346, 0.161, 0.158);
   hammer.part(steel, 0, 0.738, 0, 0.152, 0.014, 0.136);
   hammer.part(yellow, 0, 0.647, 0.081, 0.11, 0.07, 0.008);
-  for (let k = -1; k <= 1; k++) hammer.part(rubber, k * 0.027, 0.647, 0.086, 0.012, 0.051, 0.006, -0.44);
+  for (let k = -1; k <= 1; k++) for (let i=-1; i<=1; i++) {
+    hammer.part(rubber, k*.028+i*.008, .647+i*.016, .086, .014, .016, .006);
+  }
   for (const dir of [-1, 1]) {
-    barrel.part(rubber, dir * 0.171, 0.652, 0, 0.09, 0.058, 0.09, Math.PI / 2);
-    barrel.part(steel, dir * 0.215, 0.652, 0, 0.097, 0.055, 0.097, Math.PI / 2);
-    barrel.part(0xc1cace, dir * 0.246, 0.652, 0, 0.083, 0.008, 0.083, Math.PI / 2);
+    hammer.part(rubber, dir*.17, .652, 0, .05, .18, .18);
+    hammer.part(steel, dir*.215, .652, 0, .055, .194, .194);
+    hammer.part(0xc1cace, dir*.246, .652, 0, .008, .166, .166);
+    for (const dy of [-.048,.048]) hammer.part(steel, dir*.113, .652+dy, .082, .021, .021, .014);
   }
   hammer.finish();
-  barrel.finish();
 
-  const resonator = assembly(tools[1], tube), rings = assembly(tools[1], tube, glow);
-  resonator.part(rubber, 0, 0.13, 0, 0.077, 0.58, 0.077);
-  resonator.part(0xc9d6d4, 0, 0.34, 0, 0.138, 0.27, 0.138);
-  resonator.part(0x344754, 0, 0.547, 0, 0.116, 0.23, 0.116);
+  const resonator = assembly(tools[1]), rings = assembly(tools[1], glow);
+  resonator.part(rubber, 0, .13, 0, .154, .58, .154);
+  resonator.part(0xc9d6d4, 0, .34, 0, .276, .27, .276);
+  resonator.part(0x344754, 0, .547, 0, .232, .23, .232);
+  resonator.part(rubber, 0, .331, .14, .164, .102, .016);
   for (let i = 0; i < 4; i++) {
-    resonator.part(steel, 0, 0.469 + i * 0.056, 0, 0.158, 0.029, 0.158);
-    rings.part(0xffffff, 0, 0.495 + i * 0.056, 0, 0.126, 0.017, 0.126);
+    resonator.part(steel, 0, .469+i*.056, 0, .316, .029, .316);
+    rings.part(0xffffff, 0, .495+i*.056, 0, .252, .017, .252);
+    rings.part(0xffffff, (i-1.5)*.034, .312+i*.006, .15, .02, .025+i*.012, .01);
   }
-  resonator.part(rubber, 0, 0.702, 0, 0.172, 0.064, 0.172);
-  resonator.part(copper, 0, 0.724, 0, 0.178, 0.014, 0.178);
-  resonator.part(steel, 0, 0.191, 0, 0.111, 0.046, 0.111);
+  resonator.part(rubber, 0, .702, 0, .344, .064, .344);
+  resonator.part(copper, 0, .724, 0, .356, .014, .356);
+  resonator.part(steel, 0, .735, 0, .244, .012, .244);
+  rings.part(0xffffff, 0, .741, 0, .168, .008, .168);
+  resonator.part(steel, 0, .191, 0, .222, .046, .222);
   resonator.finish();
   rings.finish();
 
-  const body = assembly(tools[2], box), hub = assembly(tools[2], tube);
+  const body = assembly(tools[2]);
   body.part(rubber, 0, 0.112, 0, 0.12, 0.55, 0.134);
   body.part(steel, 0, 0.267, 0, 0.173, 0.16, 0.172);
   body.part(copper, 0, 0.378, 0, 0.278, 0.156, 0.181);
@@ -113,18 +117,18 @@ function models() {
   const fingers = [-1, 1].map(dir => {
     const jaw = new T.Group();
     jaw.position.set(dir * 0.093, 0.409, 0);
-    const sides = assembly(jaw, box);
-    sides.part(0x55616a, dir * 0.045, 0.115, 0, 0.068, 0.257, 0.112, -dir * 0.375);
-    sides.part(steel, dir * 0.071, 0.29, 0, 0.073, 0.167, 0.12, dir * 0.32);
+    const sides = assembly(jaw);
+    for (let i=0;i<5;i++) sides.part(0x55616a, dir*i*.022, .023+i*.046, 0, .068, .046, .112);
+    for (let i=0;i<3;i++) sides.part(steel, dir*(.09-i*.022), .252+i*.044, 0, .073, .044, .12);
     sides.part(yellow, dir * 0.027, 0.368, 0, 0.092, 0.062, 0.129);
+    sides.part(rubber, -dir*.021, .368, 0, .015, .048, .116);
     sides.finish();
-    hub.part(rubber, dir * 0.093, 0.414, 0, 0.048, 0.203, 0.048, 0, Math.PI / 2);
-    hub.part(steel, dir * 0.093, 0.414, 0, 0.028, 0.21, 0.028, 0, Math.PI / 2);
+    body.part(rubber, dir*.093, .414, 0, .096, .096, .203);
+    body.part(steel, dir*.093, .414, 0, .056, .056, .21);
     tools[2].add(jaw);
     return jaw;
   });
   body.finish();
-  hub.finish();
   return { tools, fingers, glow };
 }
 

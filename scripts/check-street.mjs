@@ -36,6 +36,36 @@ async function run(width,height) {
     return count;
   };
   const hits = prefix=>page.evaluate(s=>[...preview.cuts.keys()].filter(id=>id.startsWith(s)),prefix);
+  async function checkTaxiShape() {
+    // 正对后门，轮毂在画面左侧，避开挥锤、准星和触屏摇杆。精凿入口是鼠标右键。
+    await pose(-16.86,0,-.4,Math.PI,-.38);
+    const door = await page.evaluate(()=>preview.target(0));
+    assert.ok(door?.allowed && door.id.startsWith('prop/car:taxi/'),JSON.stringify(door));
+    const volume = ()=>page.evaluate(id=>preview.surfaces.filter(p=>p.id===id)
+      .reduce((v,p)=>v+p.width*p.height*p.depth,0),door.id);
+    const intact = await volume();
+    const before = await shot('taxi-door');
+    await page.mouse.click(width/2,height/2,{button:'right'});
+    await wait(48);
+    const after = await shot('taxi-door-cut');
+    assert.deepEqual(await hits('prop/car:taxi/'),[door.id]);
+    assert.ok(await page.evaluate(id=>preview.cuts.get(id)?.length===1 && preview.cuts.get(id)[0].single,door.id));
+    assert.ok(await volume()<intact,'车门精凿没有移除材料');
+    // 两种视野下投影的银色轮毂中心；取样包含轮芯、外缘和轮胎。
+    const [cx,cy,r] = touch ? [48,463,44] : [458,411,54];
+    let changed=0, min=255, max=0;
+    for (let y=cy-r;y<cy+r;y++) for (let x=cx-r;x<cx+r;x++) {
+      const i=(y*width+x)*4;
+      min=Math.min(min,before[i]);
+      max=Math.max(max,before[i]);
+      if ([0,1,2].some(c=>Math.abs(before[i+c]-after[i+c])>18)) changed++;
+    }
+    const ratio=changed/(4*r*r);
+    assert.ok(max-min>40,'轮毂取样区域没有可见明暗层次');
+    assert.ok(ratio<.005,'首次精凿车门改变了未受击轮毂的轮廓：'+ratio);
+    console.log(width,'车门精凿后轮毂变化比例',ratio);
+    await page.evaluate(()=>preview.rebuild());
+  }
   try {
     await page.goto(url.href);
     await ready();
@@ -56,6 +86,7 @@ async function run(width,height) {
       assert.ok(await page.evaluate(()=>preview.stats().voxels)>=2);
       await shot('through');
     }
+    await checkTaxiShape();
     await pose(-17.88,0,1.11,Math.PI,-.2);
     const taxi = await shot('taxi');
     await strike();

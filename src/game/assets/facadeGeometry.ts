@@ -206,6 +206,36 @@ class Details {
   }
 }
 
+// 水塔仍按原来的半径和挂点定位；罐身、束带与顶盖使用同一阶梯轮廓。
+class TowerBlocks extends Details {
+  private readonly roof: boolean;
+  constructor(motion?: Attachments, roof = false) {
+    super(motion);
+    this.roof = roof;
+  }
+
+  override add(x:number,y:number,z:number,rx:number,h:number,rz:number,color:T.ColorRepresentation) {
+    const tint = new T.Color(color);
+    const layers = this.roof ? 5 : 1;
+    const wood = !this.roof && h > .1;
+    for (let i=0; i<layers; i++) {
+      const scale = 1 - i/layers;
+      const mid = y-h/2+(i+.5)*h/layers;
+      const shade = this.roof ? .82 + i*.08 : 1;
+      // 12 格宽，木条逐格分色；金属箍与屋面将相邻的等长格合并。
+      for (let j=0; j<12;) {
+        const edge = Math.min(j,11-j);
+        const depth = edge === 0 ? 8 : edge === 1 ? 10 : 12;
+        const span = !wood && j===2 ? 8 : 1;
+        const value = wood ? [.87,1.12,1,.76,1.04][j%5] : shade;
+        super.add(x+rx*scale*((j+span/2)/6-1),mid,z,
+          rx*scale*span/6,h/layers,rz*scale*depth/6,tint.clone().multiplyScalar(value));
+        j += span;
+      }
+    }
+  }
+}
+
 export class Blocks {
   walls: Surfaces;
   glass: Surfaces;
@@ -219,16 +249,16 @@ export class Blocks {
     this.walls = new Surfaces(frontage ? motion : undefined);
     this.glass = new Surfaces(motion);
     this.trim = new Details(motion, !frontage);
-    this.tanks = new Details(motion);
-    this.caps = new Details(motion);
+    this.tanks = new TowerBlocks(motion);
+    this.caps = new TowerBlocks(motion,true);
   }
 
   finish(scene: T.Object3D, atlas: T.Texture = frontageTexture(), brick?: T.Texture) {
     if (this.walls.indices.length) this.walls.add(scene, brick ?? brickTexture(), '建筑轮廓与屋面', true);
     this.glass.add(scene, atlas, '门窗与店招', false);
     this.trim.finish(scene, new T.BoxGeometry(), '立面构件');
-    this.tanks.finish(scene, new T.CylinderGeometry(1, 1, 1, 24), '水塔与束带');
-    this.caps.finish(scene, new T.ConeGeometry(1, 1, 24), '水塔顶盖');
+    this.tanks.finish(scene, new T.BoxGeometry(), '水塔与束带');
+    this.caps.finish(scene, new T.BoxGeometry(), '水塔顶盖');
     return atlas;
   }
 }

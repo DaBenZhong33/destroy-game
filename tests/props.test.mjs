@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Scene, Raycaster, Vector3} from 'three/webgpu';
+import {Scene, Raycaster, Vector3, Matrix4, BoxGeometry} from 'three/webgpu';
+import {fragments} from '../src/game/rendering/fragments.ts';
 import {district} from '../src/game/city/district.ts';
 import raw from '../src/game/city/orchard.json' with {type:'json'};
 import {buildStreets, roadView} from '../src/game/city/streets.ts';
@@ -22,7 +23,7 @@ function street() {
     return canvas;
   }};
   try {
-    const objects = [...buildStreets(scene, district(raw), props), ...buildParked(scene, props), ...buildTrees(scene, props)];
+    const objects = [...buildStreets(scene, district(raw), props), ...buildParked(scene,props), ...buildTrees(scene, props)];
     return {scene, objects, props, groups: assemblies(props)};
   } finally {
     delete globalThis.document;
@@ -30,20 +31,42 @@ function street() {
 }
 const {scene, objects, props, groups} = street();
 
-test('近景街具都有独立可隐藏的实例和落地的实体，子件编号唯一', () => {
-  const owners = new Set();
-  scene.traverse(({userData, count}) => {
-    if (userData.propId) owners.add(userData.propId);
-    if (userData.propIds) {
-      assert.equal(userData.propIds.length, count);
-      for (const id of userData.propIds) if (id) owners.add(id);
+test('街具、树木和车辆首帧与切削后直接绘制实心盒，未损部件不换形',()=>{
+  const stage = new Scene(), view = fragments(stage);
+  const parts = props.filter(p=>p.id.startsWith('prop/'));
+  const world = {missing:new Set(),remnants:new Map()};
+  const signature = values=>values.map(n=>n.toFixed(5)).join(':');
+  function check() {
+    view.street(parts,world,new Set());
+    view.flush();
+    const actual=[], matrix=new Matrix4();
+    for (const mesh of stage.children) {
+      assert.ok(mesh.geometry instanceof BoxGeometry);
+      for (let i=0;i<mesh.count;i++) {
+        mesh.getMatrixAt(i,matrix);
+        const e=matrix.elements;
+        actual.push(signature([e[12],e[13],e[14],e[0],e[5],e[10]]));
+      }
     }
-  });
+    const expected=parts.flatMap(p=>world.remnants.get(p.id) ?? [p])
+      .map(b=>signature([b.x,b.y,b.z,b.width,b.height,b.depth].map(Math.fround)));
+    assert.deepEqual(actual.sort(),expected.sort());
+  }
+  check();
+  for (const key of ['prop/car:taxi','prop/tree:','prop/hydrant']) {
+    const p=parts.find(b=>b.id.startsWith(key) && b.height>.25);
+    const cut=carve(p,[{x:p.x,y:p.y,z:p.z,radius:.12,depth:.08}]);
+    assert.notEqual(cut[0],p);
+    world.remnants.set(p.id,cut);
+    check();
+  }
+});
+
+test('近景街具都有落地的实体，子件编号唯一', () => {
   assert.equal(new Set(props.map(p => p.id)).size, props.length);
   assert.ok(props.every(p => p.kind === 'fixture' && Math.min(p.width,p.height,p.depth) > 0));
   for (const {id, x, z} of objects) {
     if (Math.max(Math.abs(x), Math.abs(z)) > 42) continue;
-    assert.ok(owners.has(id), id);
     const key = 'prop/' + id, boxes = groups.get(key);
     assert.ok(boxes?.length > 1, id);
     assert.equal(unanchored(key, boxes).length, 0, id);

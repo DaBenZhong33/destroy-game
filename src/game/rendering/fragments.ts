@@ -1,19 +1,20 @@
 import * as T from 'three/webgpu';
 import type {ApartmentPart as Part} from '../world/apartment';
 import type {Track} from './motion';
+import type {WorldState} from '../world/state';
 
 const capacity = 128;
 
 // 树冠仍按方格切削；用镂空的小叶簇使掉下的枝叶之间能透光。
 function canopy() {
-  const data = new Uint8Array(32*32*4);
+  const data = new Uint8Array(12*12*4);
   let seed = 67;
   const random = () => (seed = Math.imul(seed,1664525)+1013904223 >>> 0) / 4294967296;
   for (let i=0;i<data.length;i+=4) {
-    const brightness = 120+Math.floor(random()*135);
-    data.set([brightness,brightness,brightness*.8,random()<.38 ? 255 : 0],i);
+    const brightness = 154+Math.floor(random()*4)*33;
+    data.set([brightness,brightness,brightness*.87,random()<.87 ? 255 : 0],i);
   }
-  const map = new T.DataTexture(data,32,32);
+  const map = new T.DataTexture(data,12,12);
   map.needsUpdate = true;
   return map;
 }
@@ -94,5 +95,16 @@ export function fragments(scene: T.Scene, track?: Track) {
     }
     group.add(box,local,pose);
   }
-  return {add, flush() { for (const group of batches.values()) group.flush(); }};
+  function street(parts:readonly Part[],world:Pick<WorldState,'missing'|'remnants'>,replaced:Set<string>) {
+    for (const p of parts) {
+      if (world.missing.has(p.id)) continue;
+      const rest = world.remnants.get(p.id);
+      if (!rest) add(p);
+      else {
+        replaced.add(p.id);
+        for (const box of rest) add(box);
+      }
+    }
+  }
+  return {add,street,flush() { for (const group of batches.values()) group.flush(); }};
 }

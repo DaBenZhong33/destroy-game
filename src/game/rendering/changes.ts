@@ -8,7 +8,7 @@ import { masonry } from './masonry';
 import { fragments } from './fragments';
 import type {buildFacades} from '../city/facades';
 import {roadView} from '../city/streets';
-import {assemblies, road, roadside} from '../destruction/assemblies';
+import {road, roadside} from '../destruction/assemblies';
 import {modelView} from './models';
 import {shopSigns} from './signs';
 import {motionBindings} from './motion';
@@ -25,8 +25,7 @@ export function projection(scene: T.Scene, world: WorldState, facade?: ReturnTyp
   const signs = facade && shopSigns(scene,world,parts,facade.signs,facade.frontSigns,facade.atlas);
   const walls = facade && masonry(scene, world.blueprint.parts);
   const models = world.blueprint.parts.some(p=>p.grid) ? modelView(scene,world) : undefined;
-  const street = assemblies(world.blueprint.parts.filter(p=>p.id.startsWith('prop/')));
-  const damaged = new Set<string>();
+  const street = world.blueprint.parts.filter(p=>p.id.startsWith('prop/'));
   const pavement = roadView(scene,world);
   const pieces = fragments(scene,motion.track);
   const replaced = new Set<string>();
@@ -76,25 +75,10 @@ export function projection(scene: T.Scene, world: WorldState, facade?: ReturnTyp
     return pose(point,p);
   }
   scene.traverse(mesh => {
-    if (mesh.userData.propId) {
-      attachments.push(()=>{ mesh.visible = !damaged.has(mesh.userData.propId); });
-    } else if (mesh instanceof T.InstancedMesh && mesh.userData.propIds) {
-      mesh.userData.propIds.forEach((id:string|undefined,index:number)=>{
-        if (!id) return;
-        const matrix = new T.Matrix4();
-        mesh.getMatrixAt(index,matrix);
-        let visible = true;
-        attachments.push(()=>{
-          const show = !damaged.has(id);
-          if (visible === show) return;
-          visible = show;
-          mesh.setMatrixAt(index,show ? matrix : hidden);
-          mesh.instanceMatrix.needsUpdate = true;
-        });
-      });
-    } else if (mesh instanceof T.InstancedMesh && mesh.userData.partIds) {
+    if (mesh instanceof T.InstancedMesh && mesh.userData.partIds) {
       mesh.frustumCulled = false;
       mesh.userData.partIds.forEach((id: string, index: number) => {
+        if (!id) return;
         const matrix = new T.Matrix4();
         mesh.getMatrixAt(index, matrix);
         const point = new T.Vector3().setFromMatrixPosition(matrix);
@@ -131,14 +115,7 @@ export function projection(scene: T.Scene, world: WorldState, facade?: ReturnTyp
     }
     replaced.clear();
     for (const id of world.missing) replaced.add(id);
-    damaged.clear();
-    for (const [id,members] of street) {
-      if (!members.some(p=>world.missing.has(p.id) || world.remnants.has(p.id))) continue;
-      damaged.add(id.slice(5));
-      for (const p of members) if (!world.missing.has(p.id)) {
-        for (const box of world.remnants.get(p.id) ?? [p]) pieces.add(box);
-      }
-    }
+    pieces.street(street,world,replaced);
     fixed.clear();
     for (const [id,boxes] of world.remnants) {
       if (parts.get(id)?.profile === boxes) continue;

@@ -15,27 +15,31 @@ const yellow = 0xe69811;
 
 // 保留标准几何与实例变换，路缘、灯杆和接头不分别提交绘制。
 class Instances {
-  private readonly parts: { matrix: THREE.Matrix4; color: number; propId?: string }[] = [];
+  private readonly parts: { matrix: THREE.Matrix4; color: number; partId?: string }[] = [];
   prop?: ReturnType<typeof propBoxes>;
 
   private readonly geometry: THREE.BufferGeometry;
   private readonly material: THREE.Material;
 
-  constructor(geometry: THREE.BufferGeometry, material: THREE.Material) {
+  private readonly radial: boolean;
+  constructor(geometry: THREE.BufferGeometry, material: THREE.Material, radial = false) {
+    this.radial = radial;
     this.geometry = geometry;
     this.material = material;
   }
 
   add(x: number, y: number, z: number, width: number, height: number, depth: number,
       color: number, yaw = 0, tilt = 0, blockColor = color) {
-    const matrix = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(tilt, yaw, 0, 'YXZ'));
-    matrix.scale(new THREE.Vector3(width, height, depth)).setPosition(x, y, z);
-    this.parts.push({ matrix, color, propId: this.prop?.id });
-    if (!this.prop || this.geometry instanceof THREE.PlaneGeometry) return;
-    // 柱体缩放给的是半径；倾斜的支臂分段包围，避免堵住三角形空隙。
-    if (this.geometry instanceof THREE.CylinderGeometry) {
+    if (this.radial) {
       width *= 2;
       depth *= 2;
+    }
+    // 近处街具从首帧开始由实际可拆盒绘制。这里只保留远景和贴在牌面上的字。
+    if (!this.prop || this.geometry instanceof THREE.PlaneGeometry) {
+      const matrix = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(tilt, yaw, 0, 'YXZ'));
+      matrix.scale(new THREE.Vector3(width, height, depth)).setPosition(x, y, z);
+      this.parts.push({matrix,color,partId:this.prop?.lastId});
+      return;
     }
     const count = tilt && tilt !== halfTurn ? 5 : 1;
     const cosine = Math.cos(tilt), sine = Math.sin(tilt);
@@ -53,7 +57,7 @@ class Instances {
     if (!this.parts.length) return;
     const mesh = new THREE.InstancedMesh(this.geometry, this.material, this.parts.length);
     mesh.name = name;
-    if (this.parts.some(p => p.propId)) mesh.userData.propIds = this.parts.map(p => p.propId);
+    if (this.parts.some(p => p.partId)) mesh.userData.partIds = this.parts.map(p => p.partId);
     const tint = new THREE.Color();
     this.parts.forEach(({ matrix, color }, i) => {
       mesh.setMatrixAt(i, matrix);
@@ -126,21 +130,13 @@ export function buildStreets(scene: THREE.Scene, city: City, props?: ApartmentPa
   const obstacles: Obstacle[] = [];
   const enamel = new THREE.MeshLambertMaterial();
   const boxes = new Instances(new THREE.BoxGeometry(), enamel);
-  const posts = new Instances(new THREE.CylinderGeometry(1, 1, 1, 16), enamel);
-  const lamps = new Instances(new THREE.CylinderGeometry(1, 1, 1, 16), new THREE.MeshBasicMaterial());
+  const posts = new Instances(new THREE.BoxGeometry(), enamel, true);
+  const lamps = new Instances(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), true);
   const stripe = pavement('paint'), lid = coverTexture();
   const paint = new Instances(new THREE.PlaneGeometry(), new THREE.MeshLambertMaterial({ map: stripe }));
-  const covers = new Instances(new THREE.CircleGeometry(1, 40), new THREE.MeshLambertMaterial({ map: lid }));
+  const covers = new Instances(new THREE.PlaneGeometry(), new THREE.MeshLambertMaterial({ map: lid }));
   const road = {...ground, paint:stripe, cover:lid, stamps:[] as Stamp[]};
-  if (props) {
-    roads.set(scene,road);
-    const ctx = (lid.image as HTMLCanvasElement).getContext('2d')!;
-    ctx.resetTransform();
-    ctx.globalCompositeOperation = 'destination-in';
-    ctx.beginPath();
-    ctx.arc(192,192,192,0,Math.PI*2);
-    ctx.fill();
-  }
+  if (props) roads.set(scene,road);
   function mark(x:number,z:number,w:number,d:number,alongX:boolean) {
     if (props) road.stamps.push({x,z,width:alongX?w:d,depth:alongX?d:w,turn:!alongX,cover:false});
     else paint.add(x,.006,z,w,d,1,0xffffff,alongX ? 0 : halfTurn,-halfTurn);
@@ -270,7 +266,7 @@ export function buildStreets(scene: THREE.Scene, city: City, props?: ApartmentPa
 
   for (const [x, z] of [[1.9, -1.3], [-2.5, 12], [-23, .7], [28, -1.75], [.9, -32]]) {
     if (props) road.stamps.push({x,z,width:.77,depth:.77,turn:false,cover:true});
-    else covers.add(x, .009, z, .385, .385, 1, 0xffffff, 0, -halfTurn);
+    else covers.add(x, .009, z, .77, .77, 1, 0xffffff, 0, -halfTurn);
   }
   for (const alongX of [true, false]) {
     const point = (along: number, across: number): [number, number] => alongX ? [along, across] : [across, along];

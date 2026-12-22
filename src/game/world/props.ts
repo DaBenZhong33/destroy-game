@@ -10,5 +10,5 @@ export function propBoxes(parts: ApartmentPart[] | undefined, id: string, ox = 0
     parts?.push({ id: `prop/${id}/${index++}`, kind: 'fixture', material, color,
       x: ox + c*x + s*z, y, z: oz + c*z - s*x, width: s ? d : w, height: h, depth: s ? w : d });
   }
-  return {id, box};
+  return {id, box, get lastId() {return `prop/${id}/${index-1}`;}};
 }
