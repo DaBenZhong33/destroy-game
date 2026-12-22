@@ -1,12 +1,12 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { setTimeout as wait } from 'node:timers/promises'
 import { intersection } from 'polyclip-ts'
+import { streetFrame, round, heightMeters } from './nyc/projection.mjs'
 
 const radius = 100
 const bounds = [[[-radius, -radius], [radius, -radius], [radius, radius], [-radius, radius], [-radius, -radius]]]
 const datasets = { centerline: 'inkn-q76z', buildings: '5zhs-2jue', sidewalks: '52n9-sdep', curbs: '5xvt-8cbk' }
 const area = "POLYGON ((-73.99094 40.71896, -73.98725 40.71896, -73.98725 40.72170, -73.99094 40.72170, -73.99094 40.71896))"
-const round = value => Math.round(value * 1000) / 1000
 const same = (a, b) => a[0] === b[0] && a[1] === b[1]
 
 async function readLayer([name, id]) {
@@ -34,21 +34,7 @@ if (!same(origin, road('ORCHARD', '16753')[0]) || east[0] <= origin[0]) {
   throw new Error('路口中心线已变化，需核对原点及朝向')
 }
 
-// 用 WGS84 椭球在街口的曲率半径换算局部距离，再旋转到 Rivington 街轴。
-const radian = Math.PI / 180
-const lat0 = origin[1] * radian
-const e2 = 6.69437999014e-3
-const w = 1 - e2 * Math.sin(lat0) ** 2
-const lonScale = radian * 6378137 * Math.cos(lat0) / Math.sqrt(w)
-const latScale = radian * 6378137 * (1 - e2) / w ** 1.5
-const angle = Math.atan2((origin[1] - east[1]) * latScale, (east[0] - origin[0]) * lonScale)
-const c = Math.cos(angle)
-const s = Math.sin(angle)
-function project([lon, lat]) {
-  const x = (lon - origin[0]) * lonScale
-  const z = (origin[1] - lat) * latScale
-  return [x * c + z * s, z * c - x * s]
-}
+const { project, rotationDegrees } = streetFrame({ origin, east })
 
 // 路缘是开放线，逐段求矩形中的参数区间，不能沿裁剪边界连成面。
 function clipLine(line) {
@@ -93,7 +79,7 @@ function parts(name) {
         .filter((point, j, points) => j === 0 || !same(point, points[j - 1])))
       const feature = { id: i ? `${id}:${i}` : id, rings }
       if (name === 'buildings') {
-        feature.height = round(Number(row.height_roof) * 0.3048)
+        feature.height = heightMeters(row.height_roof)
         if (!(feature.height > 0)) throw new Error(`${id} 需人工核查楼高`)
       }
       return feature
@@ -105,7 +91,7 @@ function parts(name) {
   return features.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 }
 
-const metadata = { datasets, origin, east, radius, rotationDegrees: round(angle / radian) }
+const metadata = { datasets, origin, east, radius, rotationDegrees }
 const sections = [`  "metadata": ${JSON.stringify(metadata)}`]
 for (const name of ['buildings', 'sidewalks', 'curbs']) {
   const features = parts(name)
