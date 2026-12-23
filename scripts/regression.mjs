@@ -3,16 +3,18 @@ import {readdirSync} from 'node:fs';
 
 // 预览冒烟测试由 test:preview 执行。其余浏览器用例串行跑，避免争抢显卡。
 const daily = ['blade','awning','shop-signs'];
-const both = [...daily,'occlusion','moving','endurance','windows','strokes','rubble','chips','collapse','sample'];
+const both = [...daily,'occlusion','moving','endurance','windows','strokes','rubble','chips','collapse','sample','sample-damage'];
 const standalone = ['continuation','street','depth','workshop','fallback'];
-const suite = ['parts',...(process.argv.includes('--release') ? [...both,...standalone] : daily)];
+const release = process.argv.includes('--release');
+const suite = ['parts',...(release ? [...both,...standalone] : daily)];
 const unlisted = readdirSync('scripts').filter(file=>file.startsWith('check-') && file.endsWith('.mjs') &&
   !['preview','parts',...both,...standalone].some(name=>file==='check-'+name+'.mjs'));
 if (unlisted.length) throw new Error('请把新用例加入回归清单：'+unlisted.join(', '));
 
 const failed = [];
 for (const name of suite) {
-  for (const args of both.includes(name) ? [[],['--webgl']] : [[]]) {
+  const variants = both.includes(name) ? [[],['--webgl']] : release && name==='parts' ? [[],['--sample']] : [[]];
+  for (const args of variants) {
     const command = ['scripts/check-'+name+'.mjs',...args];
     const label = 'node '+command.join(' ');
     console.log('运行：'+label);

@@ -4,18 +4,22 @@ import {chromium} from 'playwright';
 import {cast} from '../src/game/destruction/damage.ts';
 import {carve,chiselCut,thicknessAxis} from '../src/game/destruction/fracture.ts';
 import {materials} from '../src/game/engine/materials.ts';
+import {shopTop} from '../src/game/city/sample.ts';
+import {json} from './nyc/io.mjs';
 
 const url = pathToFileURL('纽约街角-预览.html');
-url.hash = 'check&low';
+const sample = process.argv.includes('--sample');
+url.hash = sample ? 'check&low&sample' : 'check&low';
 const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || 'chrome'});
 let data;
 try {
   const page = await browser.newPage({offline:true});
   await page.goto(url.href);
   await page.waitForSelector('canvas[data-ready=true]',{timeout:60000});
-  data = JSON.parse(await page.evaluate(()=>JSON.stringify({
-    parts:preview.blueprint.parts, surfaces:preview.surfaces,
-  })));
+  data = JSON.parse(await page.evaluate(sample=>{
+    const include = p=>!sample || p.id.startsWith('front/b');
+    return JSON.stringify({parts:preview.blueprint.parts.filter(include),surfaces:preview.surfaces.filter(include)});
+  },sample));
 } finally { await browser.close(); }
 
 // 每件取一处真实表面，隔离周围遮挡后从薄轴命中。整场景的遮挡、动态物体另测。
@@ -23,7 +27,31 @@ const parts = new Map(data.parts.map(p=>[p.id,p]));
 const boxes = Map.groupBy(data.surfaces,b=>b.id);
 assert.equal(parts.size,data.parts.length,'存在重复编号');
 assert.deepEqual(new Set(boxes.keys()),new Set(parts.keys()),'初始表面和蓝图编号不一致');
-assert.ok(parts.has('120/blade'),'侧灯牌未注册为可交互部件');
+if (sample) {
+  const sites = json('data/nyc/sites.json');
+  const buildings = Map.groupBy(data.parts,p=>p.id.split('/')[1]);
+  assert.deepEqual(new Set(buildings.keys()),new Set(sites.map(s=>s.id)));
+  assert.equal(parts.size,7169);
+  assert(!data.parts.some(p=>p.protected),'实楼含受保护件');
+  console.log('OTI | 临街面及件数 | 墙顶 m | 墙 | 首层玻璃 | 上层玻璃 | 门 | 卷帘 | 其他 | 侧墙 | 合计');
+  for (const {key,id,faces} of sites) {
+    const group = buildings.get(id);
+    const byFace = Map.groupBy(group,p=>p.id.split('/')[2]);
+    const side = byFace.get('side') ?? [];
+    byFace.delete('side');
+    assert.deepEqual(new Set(byFace.keys()),new Set(Object.keys(faces)),id);
+    const fronts = [...byFace.values()].flat();
+    const walls = fronts.filter(p=>p.material==='brick' || p.material==='concrete');
+    const cap = Math.max(...walls.map(p=>p.y+p.height/2));
+    const panes = fronts.filter(p=>p.material==='glass');
+    const ground = panes.filter(p=>p.y<shopTop).length;
+    const doors = fronts.filter(p=>p.material==='wood' && Math.abs(p.height-2.39)<1e-6).length;
+    const shutters = fronts.filter(p=>p.material==='metal' && Math.abs(p.height-2.13)<1e-6).length;
+    const other = fronts.length-walls.length-panes.length-doors-shutters;
+    const counts = [...byFace].map(([face,list])=>face+' '+list.length).join('，');
+    console.log([key,counts,cap.toFixed(3),walls.length,ground,panes.length-ground,doors,shutters,other,side.length,group.length].join(' | '));
+  }
+} else assert.ok(parts.has('120/blade'),'侧灯牌未注册为可交互部件');
 const counts = {}, missing = new Set();
 const size = {x:'width',y:'height',z:'depth'};
 const volume = b=>b.width*b.height*b.depth;
@@ -49,4 +77,4 @@ for (const [id,list] of boxes) {
   assert.ok(Math.abs(loss-(p.protected?0:volume(removed[0])))<1e-7,id+' 材料体积不守恒');
   counts[p.material] = (counts[p.material] ?? 0)+1;
 }
-console.log('街区部件',parts.size,'实体盒',data.surfaces.length,'各材质件数',counts);
+console.log(sample?'实楼部件':'街区部件',parts.size,'实体盒',data.surfaces.length,'各材质件数',counts);
