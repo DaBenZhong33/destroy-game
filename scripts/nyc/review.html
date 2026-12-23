@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>纽约街角 · 立面对照</title>
+<style>
+  *{box-sizing:border-box}
+  :root{color-scheme:dark;--ink:#f0f1ec;--muted:#a9b5b7;--edge:#394448;--mint:#83e1cc;--gold:#ffca7a}
+  body{margin:auto;max-width:1780px;padding:20px clamp(14px,3vw,46px);background:#101618;color:var(--ink);
+    font:15px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+  a{color:var(--mint);text-underline-offset:3px}
+  header,nav,section,footer,aside,.row,figcaption{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  header,nav,footer{justify-content:space-between}
+  header{padding-bottom:14px;border-bottom:1px solid var(--edge)}
+  h1,h2,p,figure{margin:0}
+  h1{font-size:21px;font-weight:600}
+  h2{font-size:17px}
+  small,.sub,footer{color:var(--muted);font-size:13px}
+  output,b{color:var(--mint)}
+  input,button,select{font:inherit;color:inherit;background:#202a2d;border:1px solid #48575c;border-radius:5px;min-height:39px;padding:5px 12px}
+  select,button{cursor:pointer}
+  button:hover,select:hover{border-color:var(--mint)}
+  :focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+  button[aria-pressed=true],#export{color:#0b2523;background:var(--mint);border-color:var(--mint)}
+  nav{margin:16px 0 12px}
+  #face{min-width:250px;max-width:100%}
+  #position{min-width:55px;text-align:center}
+  .group{display:inline-flex;align-items:center;gap:8px}
+  .modes{gap:0}
+  .modes button{border-radius:0;margin-left:-1px}
+  .modes button:first-child{border-radius:5px 0 0 5px}
+  .modes button:last-child,.modes:has([hidden]) #front{border-radius:0 5px 5px 0}
+  button svg{display:inline-block;vertical-align:middle;pointer-events:none}
+  #export svg{margin-right:7px}
+  input:invalid{border-color:#ff9369}
+  main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  figcaption{font-size:14px;justify-content:space-between;padding:4px 0 8px}
+  figure .image{height:clamp(300px,43vh,640px);position:relative;overflow:hidden;background:#090d0e;display:grid;place-items:center}
+  input[type=checkbox]{min-height:auto;accent-color:var(--mint)}
+  img,#overlay{position:absolute;inset:0;object-fit:contain;width:100%;height:100%}
+  #overlay{pointer-events:none}
+  figcaption a{font-size:13px}
+  figure p{margin-top:7px;font-size:13px;color:var(--muted)}
+  section{align-items:flex-start;gap:20px;margin:16px 0;padding:16px 0;border-block:1px solid var(--edge)}
+  article{flex:1 1 340px;min-width:0}
+  article p{margin-top:5px}
+  .swatch{display:inline-block;vertical-align:middle;width:36px;height:30px;border-radius:3px;border:1px solid #ffffff45;margin-right:6px}
+  .empty{background:linear-gradient(to top left,transparent 48%,#758286 49% 51%,transparent 52%)}
+  #colors{margin:10px 0}
+  #status{color:var(--gold)}
+  #minutes{width:86px}
+  #comment{flex:1 1 220px;min-width:0}
+  footer{margin-top:12px}
+  @media(max-width:950px){main{grid-template-columns:1fr}figure .image{height:clamp(240px,67vw,470px)}
+    nav,.row,aside{gap:8px}#face{flex:1 1 200px;min-width:0}header{gap:5px}section{gap:14px}}
+  @media(max-width:600px){nav .row{width:100%;justify-content:space-between}nav .group{margin:auto}
+    .modes{width:100%}.modes button{flex:1;white-space:nowrap;padding:5px 6px}#colors{font-size:13px;gap:10px}
+    .swatch{width:22px;height:24px;margin-right:4px}}
+</style>
+<header>
+  <div class="row"><h1>纽约街角 · 立面对照</h1><small>NYC-015　20 栋 / 24 面</small></div>
+  <div class="row"><span id="address"></span><small id="height"></small></div>
+</header>
+<nav aria-label="逐面查看">
+  <div class="row">
+    <select id="filter" aria-label="按墙色筛选"></select>
+    <select id="face" aria-label="选择楼面"></select>
+    <div class="group">
+      <button id="prev" aria-label="上一面" title="上一面"></button><output id="position"></output><button id="next" aria-label="下一面" title="下一面"></button>
+    </div>
+  </div>
+  <div class="row">
+    <label><input type="checkbox" id="boxes" checked> 标出取色区</label>
+    <label><input type="checkbox" id="zoom"> 放大局部</label>
+    <div class="group modes" role="group" aria-label="游戏机位">
+      <button id="pose">照片机位</button><button id="front">统一正面</button><button id="top">塔顶</button>
+    </div>
+  </div>
+</nav>
+<main>
+  <figure>
+    <figcaption><strong id="date"></strong><a id="original" target="_blank" rel="noopener">打开原图 ↗</a></figcaption>
+    <div class="image">
+      <img id="photo" alt="历史街景"><svg id="overlay" aria-hidden="true"></svg>
+      <span id="absent" hidden>本机缺图，可从上方链接查看来源页</span>
+    </div>
+    <p><a id="credit" target="_blank" rel="noopener"></a> · <span id="author"></span> · <a id="license" target="_blank" rel="noopener"></a></p>
+  </figure>
+  <figure>
+    <figcaption><strong id="mode"></strong><a id="full" target="_blank" rel="noopener">查看大图 ↗</a></figcaption>
+    <div class="image"><img id="game" alt="实楼场景截图"></div>
+    <p id="camera"></p>
+  </figure>
+</main>
+<section>
+  <article>
+    <h2 id="status"></h2>
+    <div class="row" id="colors"></div>
+    <p class="sub">青框为候选区，黄框为同图参考，圆圈为估计定位点。墙色按 sRGB 底色比较，光照后的像素另看画面。</p>
+    <p id="rays" class="sub"></p>
+  </article>
+  <article>
+    <h2 id="evidence"></h2>
+    <p id="feature"></p><p class="sub" id="openings"></p>
+  </article>
+  <article>
+    <h2 id="result"></h2>
+    <p id="view"></p><p id="reason" class="sub"></p>
+  </article>
+</section>
+<aside aria-label="人工复核">
+  <strong>本面复核</strong>
+  <select id="decision" aria-label="人工视觉结论"><option>待复核</option><option>可接受</option><option>需修正</option><option>无法判定</option></select>
+  <label>人工分钟 <input type="number" id="minutes" min="0" step="any" placeholder="未知"></label>
+  <input id="comment" placeholder="记录缺口、修正建议或证据" aria-label="复核备注">
+  <button id="export">导出复核记录</button>
+</aside>
+<footer>
+  <span id="progress" aria-live="polite"></span>
+  <span>仅本页暂存，离开前请导出。记录不改游戏档案，也不代表同意扩产。</span>
+</footer>
+<script type="application/json" id="data">/*DATA*/</script>
+<script>
+const el=id=>document.getElementById(id)
+const {frames,credits,distance,layout,preview,icons}=JSON.parse(el('data').textContent)
+function svgNode(type,attrs) {
+  const node=document.createElementNS('http://www.w3.org/2000/svg',type)
+  for(const [key,value] of Object.entries(attrs))node.setAttribute(key,value)
+  return node
+}
+for(const [id,paths] of Object.entries(icons)) {
+  const icon=svgNode('svg',{width:18,height:18,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',
+    'stroke-width':2,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':true})
+  for(const [type,attrs] of paths)icon.append(svgNode(type,attrs))
+  el(id).prepend(icon)
+}
+const notes=frames.map(({face,photo})=>({face,photo,decision:'待复核',minutes:null,comment:''}))
+const filter=el('filter'),faces=el('face')
+let mode='pose'
+const current=()=>frames[Number(faces.value)]
+const text=(id,t)=>{el(id).textContent=t}
+function zoom() {
+  const f=current(),[w,h]=credits[f.photo].size
+  const [x,y,bw,bh]=f.refBoxes?.[0]??[...f.point,0,0]
+  const k=bw?Math.min(12,Math.max(3,w/(bw*8))):5
+  el('overlay').style.strokeWidth=el('zoom').checked?2/k:2
+  for(const id of ['photo','overlay','game']) {
+    const node=el(id)
+    const fit=Math.min(node.clientWidth/w,node.clientHeight/h)
+    node.style.transform=el('zoom').checked && (id!=='game'||mode==='pose') ?
+      'scale('+k+') translate('+((w-bw)/2-x)*fit+'px,'+((h-bh)/2-y)*fit+'px)':''
+  }
+}
+function showView(next) {
+  const f=current()
+  mode=next==='top'&&f.key!=='1158170'?'front':next
+  el('top').hidden=f.key!=='1158170'
+  for(const id of ['pose','front','top'])el(id).setAttribute('aria-pressed',String(mode===id))
+  const name=mode==='pose'?f.photo:mode==='top'?'1158170-top':f.face.replace('/','-')
+  el('game').src=el('full').href='views/'+name+'.png'
+  text('mode','游戏 · '+el(mode).textContent+'　/　正常画质')
+  text('camera',mode==='pose'?'按估计位置、朝向和视场取景。镜头高度、遮挡和日照可能不同。':
+    '沿外法线距立面中点 '+distance+' 米，仰角 '+(mode==='top'?51:25.4)+'°。长墙两端及高层可能出画。')
+  zoom()
+}
+function show() {
+  const f=current(),c=credits[f.photo],note=notes[Number(faces.value)]
+  const [w,h]=c.size,svg=el('overlay')
+  text('position',(faces.selectedIndex+1)+' / '+faces.length)
+  text('address',f.address)
+  text('height','源高 '+f.height+' m · 游戏 '+f.gameHeight+' m · 法定 '+f.legal+' 层')
+  text('date','历史街景 · '+f.photo+'　/　'+f.date)
+  text('author',c.author)
+  text('credit',c.title)
+  el('credit').href=c.page
+  el('license').href=c.license
+  text('license','CC '+c.license.split('/licenses/')[1].split('/').slice(0,2).join(' ').toUpperCase())
+  el('photo').hidden=!c.local
+  el('absent').hidden=c.local
+  if(c.local)el('photo').src='photos/'+f.photo+'.jpg'
+  el('original').href=c.local?el('photo').src:c.page
+  text('original',c.local?'打开原图 ↗':'打开来源页 ↗')
+  svg.replaceChildren()
+  svg.setAttribute('viewBox',[0,0,w,h].join(' '))
+  if(c.local && el('boxes').checked) {
+    function mark(type,stroke,attrs) {
+      svg.append(svgNode(type,{...attrs,fill:'none',stroke,'vector-effect':'non-scaling-stroke'}))
+    }
+    for(const [list,color] of [[f.wall,'#4affdc'],[f.refBoxes,'#ffd04b']])
+      for(const [x,y,width,height] of list??[])mark('rect',color,{x,y,width,height})
+    mark('circle','#fff',{cx:f.point[0],cy:f.point[1],r:w*.014})
+  }
+  showView(mode)
+  text('status',f.group+' · '+f.status+(f.diff===null?'　不计色差':'　ΔEOK '+f.diff.toFixed(4)))
+  text('rays',f.refHits?'参考区投影　'+Object.entries(f.refHits).map(([k,n])=>k+' '+n+' 像素').join('，'):'')
+  el('colors').replaceChildren()
+  for(const [label,value] of [['参考',f.ref],['提取',f.color],['游戏',f.base]]) {
+    const span=document.createElement('span'),chip=document.createElement('i')
+    chip.className='swatch'+(value?'':' empty')
+    if(value)chip.style.background=value
+    span.append(chip,label+' '+(value??'无'))
+    el('colors').append(span)
+  }
+  text('evidence','楼界'+f.match+' · 主材'+(f.material??'未知'))
+  text('feature',f.feature)
+  const counts=rows=>rows.map(n=>n??'·').join(' ')
+  text('openings','上层窗列（从低到高）　照片 '+counts(f.seen)+'　游戏 '+counts(f.rows)+'　入口 '+(f.seenDoors??'·')+' → '+f.doors+'　· 为未知')
+  text('result','助手初判 · '+f.assessment)
+  text('view',f.view)
+  text('reason',[f.reason,...f.issues].join('。'))
+  for(const id of ['decision','minutes','comment'])el(id).value=note[id]??''
+}
+function list() {
+  const keep=current()?.face
+  faces.replaceChildren()
+  frames.forEach((f,i)=>{
+    if(!filter.selectedIndex||f.status===filter.value)
+      faces.add(new Option(f.key+' / '+(f.side==='o'?'Orchard':'Rivington')+' · '+f.status,i,false,f.face===keep))
+  })
+  show()
+}
+function step(n) {
+  faces.selectedIndex=(faces.selectedIndex+n+faces.length)%faces.length
+  show()
+}
+function remember() {
+  const note=notes[Number(faces.value)],minutes=el('minutes')
+  note.decision=el('decision').value
+  note.minutes=minutes.validity.valid && minutes.value!==''?minutes.valueAsNumber:null
+  note.comment=el('comment').value
+  if(!minutes.validity.valid)minutes.reportValidity()
+  text('progress','已判断 '+notes.filter(n=>n.decision!=='待复核').length+' / '+notes.length+' 面，已计时 '+notes.filter(n=>n.minutes!==null).length+' 面')
+}
+for(const type of ['全部','超差','无参考','模板','范围内']) {
+  const count=frames.filter(f=>type==='全部'||f.status===type).length
+  if(count)filter.add(new Option(type+' · '+count,type))
+}
+filter.onchange=list
+faces.onchange=el('boxes').onchange=show
+el('zoom').onchange=zoom
+window.addEventListener('resize',zoom)
+el('prev').onclick=()=>step(-1)
+el('next').onclick=()=>step(1)
+for(const id of ['pose','front','top'])el(id).onclick=()=>showView(id)
+for(const id of ['decision','minutes','comment'])el(id).oninput=remember
+el('export').onclick=()=>{
+  if(!el('minutes').reportValidity())return
+  const file=new Blob([JSON.stringify({layout,preview,notes},null,2)],{type:'application/json'})
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(file)
+  a.download='NYC-015-人工复核.json'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+document.addEventListener('keydown',e=>{
+  if(e.target.matches('input,select')||e.altKey||e.ctrlKey||e.metaKey)return
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight')step(e.key==='ArrowLeft'?-1:1)
+})
+list()
+remember()
+</script>
+</html>

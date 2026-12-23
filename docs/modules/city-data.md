@@ -9,3 +9,5 @@
 [来源清单](../NYC-SOURCES.md)记录 OTI 的楼高定义和地块关联。保留物理地块与计费地块的区别，PLUTO 的层数只描述地块内最高楼。[固定样本](../nyc/sites.md)经[投影核对](../nyc/geometry.md)和[属性关联](../nyc/attributes.md)，与原试玩快照分开保管。
 
 [V2.9](../milestones/V2.9.md) 对[授权照片](../nyc/coverage.md)使用估计机位和[首墙匹配](../nyc/matching.md)，按[冻结方案](../nyc/protocol.md)逐面扣除遮挡并[提取中位色](../nyc/colors.md)。已提交统计与选区，可离线测试。重算像素须另取照片，参见覆盖表。选区及机位含助手目视判断，尚无独立人工验收。
+
+[逐栋对照](../nyc/acceptance.md)用[对照脚本](../../scripts/nyc/comparison.mjs)关联冻结主图、源高、分面布局和[助手观察](../../data/nyc/review.json)。[截图](../../scripts/nyc/capture.mjs)与[本地复核页](../../scripts/nyc/review.mjs)分开生成，原图缺失时仍可用原页链接。[复算成本](../nyc/cost.md)另需已核验的照片缓存。对照记录不进入游戏档案。
