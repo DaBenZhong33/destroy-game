@@ -1,6 +1,6 @@
 # SYS-04 地理数据与 SYS-05 外观识别
 
-[实楼档案 v1](../BUILDING-RECORD.md)区分实楼、源分片、立面、游戏部件和布局版本，离线校验入口为 [contract.mjs](../../scripts/nyc/contract.mjs)。
+[实楼档案 v1](../BUILDING-RECORD.md)区分实楼、源分片、立面、游戏部件和布局版本，离线校验入口为 [contract.mjs](../../scripts/nyc/contract.mjs)。[生成与独立修正](../nyc/archive.md)联查[主材](../nyc/materials.md)及[窗列与外梯](../nyc/features.md)，按实楼与面号写出[样本档案](../../data/nyc/archive.json)。
 
 [导入脚本](../../scripts/import-city.mjs)查询中心线、建筑、人行道和路缘。以 Orchard 与 Rivington 路口为原点，投影到米制 x/z 平面并旋转到街轴，楼高从英尺换算为米。只在明确更新快照时执行，会联网并写回 [orchard.json](../../src/game/city/orchard.json)。
 
