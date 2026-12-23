@@ -8,7 +8,7 @@
 | SYS-02 | [物理](modules/physics.md) | 灯牌、残骸、抓取与接触 |
 | SYS-03 | [渲染](modules/rendering.md) | Three.js，WebGPU / WebGL 2 |
 | SYS-04 | [地理数据](modules/city-data.md) | 单路口离线快照 |
-| SYS-05 | [外观识别](modules/city-data.md) | 待验证，未接入影像 |
+| SYS-05 | [外观识别](modules/city-data.md) | 样本分面匹配、主墙分割与取色，待人工验收 |
 | SYS-06 | [建筑生成](modules/building.md) | 轮廓、立面与手工样板 |
 | SYS-07 | [室内生成](modules/building.md) | 样板房间，不是通用模板 |
 | SYS-08 | [世界管理](modules/world.md) | 单场景，无动态分块 |
