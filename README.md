@@ -70,5 +70,6 @@ node scripts/bake-model.mjs examples/portal.obj checks/portal.json examples/port
 - `node scripts/check-continuation.mjs`：在独立临时用户目录完整重开 Chrome，验证侧招落点、损伤、备份、坏档拒绝、文件往返和十次重建恢复。
 - `node scripts/check-fallback.mjs`：模拟无 WebGPU、无适配器和双后端不可用，检查自动回退、低画质画面与失败提示。
 - `node scripts/bench-preview.mjs`：本机 Chrome 硬件 WebGPU 低画质 1280×720，探索、周期重建连续破坏、不重建持续拆除各 60 秒、三轮。每轮均需达到 30 FPS，P99 不超过 66.7 毫秒、最长帧不超过 500 毫秒。报告写入 `checks/benchmark-*.json`。`--single`、`--smoke` 和 `--webgl` 仅供诊断。预览地址加 `#low` 可关闭抗锯齿和阴影并限制内部像素比。
+- `npm.cmd run benchmark -- --sample` 单独构建并测量 20 栋实楼。报告按布局区分，记录预览校验值及实楼受损面。默认基准仍运行原街角。
 - `node scripts/check-depth.mjs`：构建预览后检查两种后端的桌面和竖屏首次凿入、重开续凿、贯穿命中，截图在 `checks/depth/`。普通锤击逐层挖深，共振仍可直接贯穿。
 - `node scripts/check-strokes.mjs`：鼠标和触屏连击、停手、取消与空挥；`--webgl` 切换后端，`--record` 在 `checks/strokes/` 录制桌面操作。另用 `node scripts/bench-voxels.mjs` 与本地 Git 的 `edc5d2d` 对照散块 CPU 耗时。

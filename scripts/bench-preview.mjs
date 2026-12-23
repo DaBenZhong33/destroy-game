@@ -1,18 +1,23 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 
-const { values } = parseArgs({ options: { smoke: { type: 'boolean' }, single: { type: 'boolean' }, webgl: { type: 'boolean' } } });
+const { values } = parseArgs({ options: {
+  smoke: { type: 'boolean' }, single: { type: 'boolean' }, webgl: { type: 'boolean' }, sample: { type: 'boolean' },
+} });
 const seconds = values.smoke ? 5 : 60, rounds = values.smoke || values.single ? 1 : 3;
 const limits = { avgFPS: 30, p99ms: 66.7, maxMs: 500 };
 const scenarios = { explore: '街道探索', rebuild: '周期重建连续破坏', sustained: '不重建持续拆除' };
 const channel = process.env.BROWSER_CHANNEL || 'chrome';
 const url = pathToFileURL('纽约街角-预览.html');
-url.hash = values.webgl ? 'check&low&webgl' : 'check&low';
+const previewSha256 = createHash('sha256').update(await readFile(url)).digest('hex');
+const layout = values.sample ? 'orchard20-1' : 'orchard-1';
+url.hash = 'check&low' + (values.sample ? '&sample' : '') + (values.webgl ? '&webgl' : '');
 
-async function sample({ scenario, seconds }) {
+async function sample({ scenario, seconds, sampleStreet }) {
   const destroy = scenario !== 'explore';
   const g = window.preview;
   const generation = g.generation;
@@ -26,6 +31,8 @@ async function sample({ scenario, seconds }) {
   let rebuilt = 0, destroyed = 0, changes = 0, meters = 0, ticks = 0;
   let previousX = g.player.x, previousTick = g.tick;
   let previousMissing = g.missing.size, previousCuts = g.cuts.size;
+  const fronts = new Set();
+  let lastFrontChange = 0, frontCuts = 0;
   const start = await frame();
   const resetPeriod = seconds === 5 ? 2.5 : 6;
   let last = start, nextReset = resetPeriod, direction = 1, pending, failure;
@@ -48,6 +55,17 @@ async function sample({ scenario, seconds }) {
     if (destroy) {
       if (failure) throw failure;
       if (g.cuts.size > previousCuts || g.missing.size > previousMissing) lastChange = t;
+      // 道路、街具也可受击。另查实楼新切口，不能用地面损伤证明后半程仍在拆楼。
+      if (sampleStreet && g.cuts.size !== previousCuts) {
+        let count = 0;
+        for (const id of g.cuts.keys()) {
+          if (!id.startsWith('front/b')) continue;
+          count++;
+          fronts.add(id.slice(6, id.lastIndexOf('/')));
+        }
+        if (count > frontCuts) lastFrontChange = t;
+        frontCuts = count;
+      }
       destroyed += Math.max(0, g.missing.size - previousMissing);
       changes += Math.max(0, g.cuts.size - previousCuts);
       previousMissing = g.missing.size;
@@ -96,6 +114,7 @@ async function sample({ scenario, seconds }) {
     jsHeapBytes: { start: heapStart, peak: heapPeak, end: heapEnd },
     ticks, peakBodies, peakActive, emittedVoxels, peakActiveVoxels, peakMeshMs, timingsMs,
     generations: g.generation - generation, ...(destroy ? { destroyed, changes, rebuilt, lastChange } : { meters }),
+    ...(destroy && sampleStreet ? { fronts: [...fronts].sort(), lastFrontChange } : {}),
   };
 }
 
@@ -112,6 +131,11 @@ async function run(browser, scenario) {
     await canvas.waitFor({ timeout: 60000 });
     const info = await canvas.evaluate(c => ({ ...c.dataset, width: c.width, height: c.height }));
     assert.equal(info.ready, 'true', errors.join('\n'));
+    assert.equal(info.layout, layout, '基准场景不符');
+    if (values.sample) {
+      const count = await page.evaluate(() => window.preview.blueprint.city.buildings.filter(b => /^b\d+-v1$/.test(b.id)).length);
+      assert.equal(count, 20, '实楼样本不完整');
+    }
     assert.equal(info.quality, 'low', '未启用低画质');
     assert.equal(info.width, 1280);
     assert.equal(info.height, 720);
@@ -138,7 +162,7 @@ async function run(browser, scenario) {
     }, scenario);
     if (destroy) await rearm();
     else await page.keyboard.down('w');
-    const result = await page.evaluate(sample, { scenario, seconds });
+    const result = await page.evaluate(sample, { scenario, seconds, sampleStreet: !!values.sample });
     await page.keyboard.up(destroy ? 'f' : 'w');
     assert.deepEqual(errors, []);
     assert.ok(result.ticks > 0 && result.jsHeapBytes.peak > 0 &&
@@ -146,6 +170,7 @@ async function run(browser, scenario) {
     assert.equal(result.generations, result.rebuilt ?? 0, '出现意外重建');
     if (destroy) {
       assert.ok(result.changes > 0, '没有实际切削构件');
+      if (values.sample) assert.ok(result.lastFrontChange > seconds / 2, '后半程没有新增实楼切口');
       if (scenario === 'rebuild') assert.equal(result.rebuilt, values.smoke ? 1 : 9, '未按预期重建街区');
       else assert.ok(result.lastChange > seconds / 2, '持续拆除后半程没有新的构件受损');
     } else assert.ok(result.meters > seconds, '玩家没有持续沿街移动');
@@ -157,11 +182,11 @@ async function run(browser, scenario) {
 
 const browser = await chromium.launch({ channel, args: ['--enable-precise-memory-info'] });
 try {
-  const config = { started: new Date().toISOString(), version: browser.version(), channel,
+  const config = { started: new Date().toISOString(), version: browser.version(), channel, layout, previewSha256,
     seconds, rounds, viewport: '1280×720', warmup: 2, limits, diagnostic: rounds !== 3 || !!values.webgl };
   const report = { ...config, runs: [] };
   await mkdir('checks', { recursive: true });
-  const file = 'checks/benchmark-' + config.started.replace(/[:.]/g, '-') + '.json';
+  const file = 'checks/benchmark-' + layout + '-' + config.started.replace(/[:.]/g, '-') + '.json';
   console.log(config.diagnostic ? '诊断采样，不作完整验收' : '硬件 WebGPU 低画质基准', file, config);
   for (const [scenario, name] of Object.entries(scenarios)) {
     for (let round = 1; round <= rounds; round++) {

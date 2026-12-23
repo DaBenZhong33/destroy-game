@@ -3,3 +3,5 @@
 [初始化](../../src/game/rendering/renderer.ts)优先 WebGPU，兼容 WebGL 2。[投影同步](../../src/game/rendering/changes.ts)连接世界变化和场景，[碎屑](../../src/game/effects/voxels.ts)是临时效果。启动参数 `#webgl` 强制兼容后端，`#low` 使用低画质。
 
 验证桌面与竖屏、初始与破坏后画面、背面遮挡和重建。入口：[预览](../../scripts/check-preview.mjs)、[后端回退](../../scripts/check-fallback.mjs)。性能用 `npm.cmd run benchmark`，按[验收矩阵](../../TESTING.md)逐轮判断，短测不替代全测。浏览器堆峰不等于显存或进程总占用。
+
+[基准脚本](../../scripts/bench-preview.mjs)默认测原街角。`npm.cmd run benchmark -- --sample` 测 [20 栋实楼](../nyc/performance.md)，核查布局及实楼数，还要求两个破坏场景的后半程有新的实楼部件受损。报告按场景分开，记录预览 SHA-256、实际后端、机型标识、各轮耗时及受损面。与其他浏览器用例串行运行。

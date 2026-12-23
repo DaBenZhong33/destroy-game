@@ -42,6 +42,8 @@
 
 ## 破坏准确性与物理稳定性验收
 
+以下历史结果只对应原街角。20 栋实楼运行 `npm.cmd run benchmark -- --sample`，沿用同一负载路线和逐轮判断线。详见[实楼性能记录](docs/nyc/performance.md)。
+
 2026-12-22，Windows，Chrome 158.0.8127.37，NVIDIA GeForce GT 730，硬件 WebGPU（`nvidia kepler`，非回退），低画质 1280×720。每轮预热 2 秒、采样 60 秒。以 `89d1841` 的旧预览配合扩展采样脚本测单轮基线；`0a85c7c` 方块版运行 `npm.cmd run benchmark`，每个场景三轮，各轮独立判定。基线只作对照，不纳入验收。
 
 | 场景 | 轮次 | 平均 FPS | P99 ms | 最长 ms | 堆峰 MiB | 总刚体峰 | 活跃峰 | 碎屑峰 | 累计碎屑 | 网格峰 ms |
