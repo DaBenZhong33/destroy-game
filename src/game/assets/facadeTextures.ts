@@ -77,7 +77,10 @@ export function tileBounds(tile: number) {
   if (tile < 12) return [(tile - 8) * 512, 512, 512, 512];
   if (tile < 16) return [(tile - 12) * 256, 1024, 256, 512];
   if (tile < 24) return [1024, 1024 + (tile - 16) * 128, 1024, 128];
-  return [0, 1536 + (tile - 24) * 128, 1024, 128];
+  if (tile < 28) return [0, 1536 + (tile - 24) * 128, 1024, 128];
+  // 样本复用原样板的两格门牌与广告，20 块门牌、卷帘和素门共占 512×512。
+  if (tile < 48) return [512+(tile-28)%5*102,1024+Math.floor((tile-28)/5)*64,102,64];
+  return [512+(tile-48)*256,1280,256,256];
 }
 
 function reflections(ctx: Context, width: number, rand: () => number) {
@@ -210,10 +213,11 @@ function detail(ctx: Context, tile: number, rand: () => number) {
   }
 }
 
-export function frontageTexture() {
+export function frontageTexture(sample?: readonly string[]) {
   const { ctx, texture } = surface(2048);
   const rand = stream();
-  for (let tile = 0; tile < 16 + shops.length; tile++) {
+  for (let tile = 0; tile < (sample ? 50 : 16 + shops.length); tile++) {
+    if (sample && (tile===14 || tile===15)) continue;
     const [x, y, w, h] = tileBounds(tile);
     ctx.save();
     ctx.translate(x, y);
@@ -222,8 +226,30 @@ export function frontageTexture() {
     ctx.clip();
     if (tile < 8) windowTile(ctx, tile, rand);
     else if (tile < 12) storefront(ctx, tile, rand);
-    else if (tile < 16) detail(ctx, tile, rand);
-    else {
+    else if (sample && tile === 13) {
+      // 样本无 120 号侧招，此格给玻璃塔使用。
+      rect(ctx,0,0,w,h,shade(ctx,'#b5ccd7','#3c5365'));
+      reflections(ctx,w,rand);
+      for (const edge of [0,w-6]) rect(ctx,edge,0,6,h,'#1d282e');
+    } else if (tile < 16) detail(ctx, tile, rand);
+    else if (tile === 48) {
+      rect(ctx,0,0,w,h,shade(ctx,'#585756','#aaa69f',0,h));
+      for (let j=0;j<h;j+=8) {
+        rect(ctx,0,j,w,2,'#37363885');
+        rect(ctx,0,j+2,w,1,'#e8e1d77a');
+      }
+      rect(ctx,0,h-11,w,11,'#474445');
+    } else if (tile === 49) {
+      rect(ctx,0,0,w,h,'#27272a');
+      rect(ctx,18,9,w-36,h-42,shade(ctx,'#68838d','#203036',0,h));
+      rect(ctx,18,58,w-36,7,'#262d30');
+      rect(ctx,36,102,8,55,'#d6ae6c');
+    } else if (tile >= 28) {
+      rect(ctx,0,0,w,h,'#213235');
+      rect(ctx,5,5,w-10,2,'#cbaa76');
+      rect(ctx,5,h-7,w-10,2,'#cbaa76');
+      text(ctx,sample![tile-28],w/2,h/2+1,'bold 42px Georgia',w-10,'#fff3d8');
+    } else {
       const [name, color] = shops[tile - 16];
       rect(ctx, 0, 0, w, h, color);
       for (const edge of [10, 114]) rect(ctx, 13, edge, 998, 3, '#e3c488');

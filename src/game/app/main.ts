@@ -5,7 +5,8 @@ import { actions } from '../ui/actions';
 import { bladeLocal, resolveTarget } from '../gameplay/target';
 import { collapse } from '../destruction/collapse';
 import { daylight } from '../rendering/daylight';
-import { orchard, workshop } from '../world/scenes';
+import { orchard, sampleStreet, workshop } from '../world/scenes';
+import { installSampleGuide } from '../ui/sampleGuide';
 import { recentModel, installModel } from '../persistence/workshop';
 import { installImporter } from '../ui/importer';
 import { locomotion } from '../gameplay/locomotion';
@@ -33,7 +34,18 @@ async function start() {
   const recent = await recentModel().catch(()=>undefined);
   const model = options.has('model') ? recent : undefined;
   const {aspect,fov} = viewport(innerWidth,innerHeight,devicePixelRatio);
-  const {initial,facade} = model ? workshop(scene,model.asset,aspect,fov) : orchard(scene);
+  const sample = !model && options.has('sample') ? sampleStreet(scene) : undefined;
+  const {initial,facade} = model ? workshop(scene,model.asset,aspect,fov) : sample ?? orchard(scene);
+  const layout = initial.city.layout ?? 'orchard-1';
+  canvas.dataset.layout = model ? 'workshop' : layout;
+  if (sample) {
+    document.title = '纽约街角 · 20 栋实楼';
+    canvas.setAttribute('aria-label',document.title);
+    document.querySelector('#area')!.textContent = '下东区 · 20 栋实楼';
+    document.querySelector('dialog p')!.textContent = 'Orchard St × Rivington St · 历史影像样本';
+    Object.assign(sun.shadow.camera,{left:-58,right:58,top:58,bottom:-58,far:158});
+    sun.shadow.camera.updateProjectionMatrix();
+  }
   if (model) {
     document.title = '模型工坊 · '+model.asset.name;
     canvas.setAttribute('aria-label',document.title);
@@ -84,13 +96,13 @@ async function start() {
   }
   apply(null);
   const saves = await installSaves({
-    model:model?.id,
+    model:model?.id,layout,
     stable,
     validPart: id => view.parts.has(id),
     release: () => { action.cancel(); grip.release(); },
     capture: () => {
       const {x, y, z, yaw, pitch} = player;
-      return {version: 2, scene: model ? 'workshop' : 'orchard-1', model:model?.id, player: {x, y, z, yaw, pitch},
+      return {version: 2, scene: model ? 'workshop' : layout, model:model?.id, player: {x, y, z, yaw, pitch},
         cuts: [...world.cuts].flatMap(([id,list])=>list.map(c=>({id,...c}))),
         stress:[...world.supports.stress],failed:[...world.supports.failed],rubble:rubble.save(),
         retained:[...world.supports.retained].map(([id,boxes])=>({id,
@@ -99,16 +111,32 @@ async function start() {
     },
     apply,
   });
-  function switchScene(active:boolean) {
-    if (active) options.set('model','');
-    else options.delete('model');
+  function switchScene(next:'model'|'street'|'sample') {
+    options.delete('model');
+    options.delete('sample');
+    if (next!=='street') options.set(next,'');
     location.hash = options.toString();
     location.reload();
   }
   installImporter(model?.asset.name,async asset=>{
     if (asset) await installModel(asset);
-    switchScene(!!asset);
-  },recent && {name:recent.asset.name,resume:()=>switchScene(true)});
+    switchScene(asset?'model':'street');
+  },recent && {name:recent.asset.name,resume:()=>switchScene('model')});
+  installSampleGuide(sample?.plans,()=>switchScene(sample?'street':'sample'),runs=>{
+    const [a,b]=runs[0].start, [c,d]=runs[runs.length-1].end;
+    const mx=(a+c)/2, mz=(b+d)/2, len=Math.hypot(c-a,d-b);
+    const nx=(b-d)/len, nz=(c-a)/len;
+    // 站在对街车道，避开固定街具、停放车辆及已落地的残骸。
+    for (const offset of [0,-1.4,1.4,-2.8,2.8]) for (const distance of [10.8,9.3,8.1,7]) {
+      const x=mx+distance*nx+offset*nz, z=mz+distance*nz-offset*nx;
+      const y=world.ground(x,z);
+      if (!walk.safe({x,y,z})) continue;
+      grip.release();
+      Object.assign(player,{x,y,z,yaw:Math.atan2(x-mx,z-mz),pitch:.418,vy:0,grounded:true});
+      return true;
+    }
+    return false;
+  });
   window.addEventListener('keydown', e => {
     if (e.code === 'KeyR' && !e.repeat && !pause.open) void saves.rebuild();
   });
@@ -164,7 +192,7 @@ async function start() {
       const changed = building.step() || impacted;
       if (changed || moving) {
         walk.rubble(world.debris);
-        if (!model) world.change('building:120');
+        if (!model && !sample) world.change('building:120');
         redraw = true;
       }
       buttons.pressed = false;

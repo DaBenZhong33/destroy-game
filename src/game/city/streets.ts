@@ -5,7 +5,7 @@ import type { City, Obstacle } from './types';
 import type { ApartmentPart } from '../world/apartment.ts';
 import { propBoxes } from '../world/props.ts';
 import { roadOutline, roadTiles, roads, type Stamp } from './road.ts';
-import { streetLimit } from '../gameplay/walk.ts';
+import { streetArea } from '../gameplay/walk.ts';
 export { roadView } from './road.ts';
 
 const halfTurn = Math.PI / 2;
@@ -70,12 +70,13 @@ class Instances {
 }
 
 function makeGround(scene: THREE.Scene, city: City, props?: ApartmentPart[]) {
+  const {limit: streetLimit} = streetArea(city.layout), outline = roadOutline(city);
   const asphalt = pavement('asphalt');
   asphalt.repeat.set(1/8, 1/8);
   const outer = new THREE.Shape([[-160,-160],[160,-160],[160,160],[-160,160]].map(([x,z]) => new THREE.Vector2(x,z)));
   if (props) {
     props.push(...roadTiles(city));
-    outer.holes.push(new THREE.Path(roadOutline.map(([x,z]) => new THREE.Vector2(x,-z))));
+    outer.holes.push(new THREE.Path(outline.map(([x,z]) => new THREE.Vector2(x,-z))));
     const bed = new THREE.Mesh(new THREE.PlaneGeometry(2*streetLimit,2*streetLimit),
       new THREE.MeshLambertMaterial({map:asphalt,color:0x6e625d}));
     const uv = bed.geometry.attributes.uv;
@@ -91,7 +92,7 @@ function makeGround(scene: THREE.Scene, city: City, props?: ApartmentPart[]) {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const distant = city.sidewalks.flatMap(({rings}) => props ? difference(rings as Geom,[roadOutline]) : [rings]);
+  const distant = city.sidewalks.flatMap(({rings}) => props ? difference(rings as Geom,[outline]) : [rings]);
   const shapes = distant.map(rings => {
     const paths = rings.map(ring => ring.map(([x, z]) => new THREE.Vector2(x, -z)));
     const shape = new THREE.Shape(paths[0]);
@@ -127,6 +128,7 @@ function curbAt(city: City, alongX: boolean, distance: number, side: number) {
 
 export function buildStreets(scene: THREE.Scene, city: City, props?: ApartmentPart[]): Obstacle[] {
   const ground = makeGround(scene, city, props);
+  const {limit: streetLimit} = streetArea(city.layout);
   const obstacles: Obstacle[] = [];
   const enamel = new THREE.MeshLambertMaterial();
   const boxes = new Instances(new THREE.BoxGeometry(), enamel);
@@ -149,7 +151,7 @@ export function buildStreets(scene: THREE.Scene, city: City, props?: ApartmentPa
   function fixture(id: string, x: number, z: number, halfX: number, halfZ: number) {
     obstacles.push({ id, x, z, halfX, halfZ });
     // 远景灯柱在可行走范围及工具射程外，不参加物理模拟。
-    const prop = props && Math.max(Math.abs(x), Math.abs(z)) <= 50 ? propBoxes(props, id) : undefined;
+    const prop = props && Math.max(Math.abs(x), Math.abs(z)) <= streetLimit + 8 ? propBoxes(props, id) : undefined;
     for (const group of [boxes, posts, lamps, ...blades, ...arrows]) group.prop = prop;
   }
 
@@ -161,7 +163,7 @@ export function buildStreets(scene: THREE.Scene, city: City, props?: ApartmentPa
         if (a <= streetLimit && b <= streetLimit) continue;
         if (Math.min(a,b) < streetLimit) {
           const f = (streetLimit-a)/(b-a), px=x+(u-x)*f, pz=z+(v-z)*f;
-          if (a < 42) { x=px; z=pz; } else { u=px; v=pz; }
+          if (a < streetLimit) { x=px; z=pz; } else { u=px; v=pz; }
         }
       }
       const dx = u - x, dz = v - z;

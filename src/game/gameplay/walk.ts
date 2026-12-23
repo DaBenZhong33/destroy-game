@@ -1,4 +1,4 @@
-import type { Footprint } from '../city/types.ts';
+import { sampleScene, type Footprint, type StreetScene } from '../city/types.ts';
 
 export function spawn() {
   return { x: 3.55, y: 0, z: -1.35, yaw: 2.185, pitch: .127, vy: 0, grounded: true };
@@ -28,5 +28,18 @@ export function prepare({rings}: Footprint) {
 }
 
 export const streetLimit = 42, streetHalfWidth = 8.6;
-export const inStreet = (x: number, z: number) =>
-  Math.max(Math.abs(x), Math.abs(z)) <= streetLimit && Math.min(Math.abs(x), Math.abs(z)) <= streetHalfWidth;
+// 两个内凹和玻璃塔的退界单独放行，避免把整条路拓进其他楼的内部。
+const setbacks = [
+  {side: -1, from: 31.1, to: 46.3, reach: 12.2},
+  {side: 1, from: 14.5, to: 16.7, reach: 10.7},
+  {side: 1, from: 25.5, to: 27.7, reach: 11.2},
+];
+const original = {limit: streetLimit, roadHalf: 9, setbacks: [] as typeof setbacks};
+const sample = {limit: 56, roadHalf: 12.6, setbacks};
+export const streetArea = (layout?: StreetScene) => layout === sampleScene ? sample : original;
+export function inStreet(x: number, z: number, layout?: StreetScene) {
+  const area = streetArea(layout);
+  return Math.max(Math.abs(x), Math.abs(z)) <= area.limit &&
+    (Math.min(Math.abs(x), Math.abs(z)) <= streetHalfWidth ||
+      area.setbacks.some(b => z >= b.from && z <= b.to && Math.sign(x) === b.side && Math.abs(x) <= b.reach));
+}

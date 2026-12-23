@@ -1,0 +1,29 @@
+#sample-toggle { background: #265553; color: #abedd9; }
+#street-note { display: block; color: #b6ccc8; font-size: 12px; margin: 6px 0 0; text-align: center; }
+#sample-locator { position: fixed; top: max(16px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); font-size: 13px; min-height: 40px; background: #102223e6; border: 1px solid #c2f8e151; border-radius: 21px; padding: 0 14px; gap: 7px; }
+#sample-locator svg { color: #89d9bd; }
+body:has(dialog[open]) #sample-locator, body:has(#save-toast:not([hidden])) #sample-locator { visibility: hidden; }
+dialog.guide-open:has(#guide-panel) { width: min(710px,94%); padding: 0; }
+dialog.guide-open > :not(#guide-panel) { display: none; }
+#guide-panel { padding: 0 20px 20px; }
+#guide-panel header { position: sticky; top: 0; display: flex; align-items: center; gap: 12px; padding: 14px 0; background: #122526; z-index: 1; }
+#guide-back { height: 40px; width: 40px; margin: 0; }
+#guide-panel h2 { margin: 0; font-size: 21px; }
+#guide-panel header span { margin-left: auto; color: #a5d8c7; font-size: 13px; }
+#guide-panel p, #guide-panel details { font-size: 13px; margin: 0 0 12px; color: #c2d5d1; overflow-wrap: anywhere; }
+#guide-panel summary { font-size: 15px; color: #a5dfcc; cursor: pointer; padding: 15px 0; }
+#guide-panel a { color: #a5dfcc; }
+#guide-panel details > p { margin-top: 8px; }
+#guide-list { display: grid; gap: 7px; grid-template-columns: repeat(auto-fit, minmax(min(273px,100%), 1fr)); }
+#guide-list button { margin: 0; padding: 9px 12px; height: auto; text-align: left; justify-content: start; font-weight: bold; font-size: 14px; }
+#guide-list i { width: 30px; height: 34px; border-radius: 4px; flex: none; border: 1px solid #ffffff50; }
+#guide-list i:not([style]) { border: 1px dashed #dee9ea90; }
+#guide-list span { flex: 1; }
+#guide-list small { display: block; color: #cce0da; font-size: 12px; font-weight: 400; margin-top: 2px; }
+#guide-message:not(:empty) { display: block; position: sticky; bottom: 8px; background: #172526; color: #ffdb85; padding: 8px; }
+@media (max-width: 460px) {
+  #guide-panel { padding: 0 12px 12px; }
+  #guide-panel h2 { font-size: 18px; }
+  #guide-panel header { gap: 7px; }
+  #sample-locator { max-width: calc(100% - 94px); font-size: 12px; }
+}

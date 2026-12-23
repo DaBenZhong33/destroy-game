@@ -1,6 +1,8 @@
 import type {Scene} from 'three/webgpu';
 import source from '../city/orchard.json';
 import {district} from '../city/district';
+import {sampleDistrict} from '../city/sample';
+import {streetArea} from '../gameplay/walk';
 import {buildFacades} from '../city/facades';
 import {buildStreets} from '../city/streets';
 import {buildParked} from '../assets/parked';
@@ -29,6 +31,15 @@ export function orchard(scene:Scene) {
   const initial = blueprint(city,objects,[...partition(rooms),...exterior,...facade.fixtures,...props,...facade.fronts,bladePart,
     roofTower()]);
   return {initial,facade};
+}
+
+export function sampleStreet(scene:Scene) {
+  const {city,plans} = sampleDistrict(source);
+  const facade = buildFacades(scene,city.buildings,plans,streetArea(city.layout).limit);
+  const props:Part[] = [];
+  const objects = [...buildStreets(scene,city,props),...buildParked(scene,props),...buildTrees(scene,props)];
+  const initial = blueprint(city,objects,[...props,...facade.fronts]);
+  return {initial,facade,plans};
 }
 
 export function workshop(scene:Scene, asset:VoxelAsset, aspect:number, fov:number) {

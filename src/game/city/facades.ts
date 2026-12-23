@@ -4,6 +4,9 @@ import { brickTexture, frontageTexture, shops } from '../assets/facadeTextures.t
 import { frontage, StreetFront } from '../world/frontage.ts';
 import { prepare } from '../gameplay/walk.ts';
 import type { Building } from './types';
+import { addresses, type SamplePlan } from './sample.ts';
+import { fireEscape } from './fireEscape.ts';
+import { sampleFacade } from './sampleFacade.ts';
 
 const bricks = ['#cc8062', '#c9b89d', '#c17354', '#dfb67e', '#be776c', '#ba9c7e', '#ad6650', '#e1daca'];
 const iron = '#2d3234';
@@ -47,35 +50,6 @@ function windows(f: Front, floor: number, base: number, rise: number, seed: numb
       for (let k = 0; k < 5; k++) f.box(u, sill + 0.07 + k * 0.045, 0.493, 0.56, 0.013, 0.018, '#bcbeb3');
     });
   }
-}
-
-function escape(f: Front, floors: number, rise: number) {
-  const u = f.length / 2, w = Math.min(f.length - 1.0, 4.6);
-  for (let i = 0; i < floors; i++) {
-    const y = 4.05 + rise * i;
-    f.box(u, y, 0.55, w, 0.11, 1.1, iron);
-    for (const h of [0.16, 0.99]) f.box(u, y + h, 1.08, w, 0.044, 0.044, iron);
-    const count = Math.floor(w / 0.18);
-    for (let k = 0; k <= count; k++) f.box(u - w / 2 + w * k / count, y + 0.5, 1.08, 0.024, 1, 0.024, iron);
-    for (const side of [-1, 1]) {
-      const edge = u + side * (w / 2 - 0.03);
-      f.box(edge, y + 0.99, 0.55, 0.042, 0.044, 1.08, iron);
-      f.box(edge, y - 0.36, 0.48, 0.055, 0.054, 1.12, iron, 0, -0.61);
-      for (let k = 0; k < 6; k++) f.box(edge, y + 0.5, 0.09 + 0.17 * k, 0.024, 1, 0.024, iron);
-    }
-    if (i === floors - 1) break;
-    const run = w * 0.68, dir = i % 2 === 0 ? 1 : -1;
-    for (const v of [0.25, 0.94]) {
-      f.box(u, y + rise / 2, v, Math.hypot(rise, run), 0.104, 0.045, iron, dir * Math.atan2(rise, run));
-      f.box(u, y + rise / 2 + 0.72, v, Math.hypot(rise, run), 0.04, 0.04, iron, dir * Math.atan2(rise, run));
-    }
-    for (let k = 1; k < 15; k++) {
-      f.box(u + run * (k / 15 - 0.5) * dir, y + rise * k / 15, 0.59, 0.24, 0.054, 0.71, iron);
-    }
-  }
-  const ladder = u + w / 2 - 0.52;
-  for (const d of [-0.24, 0.24]) f.box(ladder + d, 3.8, 1.15, 0.048, 2.8, 0.046, iron);
-  for (let k = 0; k < 10; k++) f.box(ladder, 2.45 + k * 0.29, 1.15, 0.52, 0.036, 0.044, iron);
 }
 
 function shop(f: Front, left: number, width: number, kind: number, near: boolean, awning: boolean, entry = false) {
@@ -183,7 +157,7 @@ function decorate(f: Front, top: number, seed: number, main: boolean, primary: b
     if (!main) windows(f, floor, 3.78 + floor * rise, rise, seed, near);
   }
   if (near && w > 5 && (main ? !primary : seed % 3 !== 0)) {
-    escape(f, floors, rise);
+    fireEscape(f, floors, rise);
   }
   if (near && w > 5) {
     const u = w - 0.13;
@@ -192,7 +166,7 @@ function decorate(f: Front, top: number, seed: number, main: boolean, primary: b
   }
 }
 
-export function buildFacades(scene: Scene, buildings: readonly Building[]) {
+export function buildFacades(scene: Scene, buildings: readonly Building[], plans?: ReadonlyMap<string,SamplePlan>, extent?:number) {
   const motion = new Attachments();
   const fixed = new Blocks(), moving = new Blocks(motion);
   const local = frontage();
@@ -200,6 +174,11 @@ export function buildFacades(scene: Scene, buildings: readonly Building[]) {
   const occupied = (x: number, z: number) => lots.some(hit => hit(x, z, 0));
   for (const building of buildings) {
     const { id, height, rings } = building;
+    const plan = plans?.get(id);
+    if (plan) {
+      sampleFacade(fixed,local,building,plan);
+      continue;
+    }
     const main = id === '120', seed = hash(id);
     const batch = main ? moving : fixed;
     const color = new Color(main ? '#d07854' : bricks[seed % bricks.length]);
@@ -217,7 +196,7 @@ export function buildFacades(scene: Scene, buildings: readonly Building[]) {
         if (Math.hypot(nx - x, nz - z) < 0.001) continue;
         if (!main && index === 0) {
           const face = new StreetFront(batch, x, z, nx, nz, id, local, height);
-          if (face.reachable(occupied)) {
+          if (face.reachable(occupied,extent)) {
             fronts.push(face);
             continue;
           }
@@ -239,7 +218,7 @@ export function buildFacades(scene: Scene, buildings: readonly Building[]) {
       waterTower(batch, x, height, z);
     }
   }
-  const atlas = frontageTexture(), brick = brickTexture();
+  const atlas = frontageTexture(plans ? addresses : undefined), brick = brickTexture();
   fixed.finish(scene, atlas, brick);
   moving.finish(scene, atlas);
   return Object.assign(motion, local.finish(scene, atlas, brick), {atlas});

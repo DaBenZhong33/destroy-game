@@ -2,16 +2,21 @@ import * as T from 'three/webgpu';
 import type { City } from './types.ts';
 import type { ApartmentPart as Part } from '../world/apartment.ts';
 import type { WorldState } from '../world/state.ts';
-import { streetLimit } from '../gameplay/walk.ts';
+import { streetArea } from '../gameplay/walk.ts';
+import { sampleScene } from './types.ts';
 
-const limit = streetLimit, half = 9, size = limit * 20;
-export const roadOutline: [number, number][] = [
-  [-limit,-half],[-half,-half],[-half,-limit],[half,-limit],[half,-half],[limit,-half],
-  [limit,half],[half,half],[half,limit],[-half,limit],[-half,half],[-limit,half],[-limit,-half],
-];
+export function roadOutline(city: City): [number, number][] {
+  const {limit,roadHalf: half} = streetArea(city.layout);
+  return [
+    [-limit,-half],[-half,-half],[-half,-limit],[half,-limit],[half,-half],[limit,-half],
+    [limit,half],[half,half],[half,limit],[-half,limit],[-half,half],[-limit,half],[-limit,-half],
+  ];
+}
 
 // 十厘米采样原街道多边形。扫描线只访问穿过当前行的边，之后合并相同材质的连续区域。
 export function roadTiles(city: City) {
+  const {limit,roadHalf: half} = streetArea(city.layout), size = limit * 20;
+  const apartment = city.layout !== sampleScene;
   const grid = new Uint8Array(size * size).fill(1);
   const index = (n: number) => Math.min(size, Math.max(0, Math.ceil((n + limit) * 10 - .5)));
   for (const {rings} of city.sidewalks) {
@@ -38,14 +43,14 @@ export function roadTiles(city: City) {
     }
   }
   // 120 号首层楼板和门槛已有独立的可拆实体。
-  const edgeX = (i: number) => i === index(-22.65) ? -22.65 : i === index(-7.65) ? -7.65 : i/10-limit;
-  const edgeZ = (j: number) => j === index(6.98) ? 6.98 : j/10-limit;
+  const edgeX = (i: number) => apartment && i === index(-22.65) ? -22.65 : apartment && i === index(-7.65) ? -7.65 : i/10-limit;
+  const edgeZ = (j: number) => apartment && j === index(6.98) ? 6.98 : j/10-limit;
   for (let j = 0; j < size; j++) {
     if (j < index(-half) || j >= index(half)) {
       grid.fill(0, j*size, j*size+index(-half));
       grid.fill(0, j*size+index(half), (j+1)*size);
     }
-    if (j >= index(6.98) && j < index(19.7)) grid.fill(0,j*size+index(-22.65),j*size+index(-7.65));
+    if (apartment && j >= index(6.98) && j < index(19.7)) grid.fill(0,j*size+index(-22.65),j*size+index(-7.65));
   }
   const parts: Part[] = [];
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {

@@ -2,10 +2,12 @@ import { createElement, Download, History, RotateCcw, Save, Undo2, Upload, X, ty
 import { openDatabase, readSlots, writeSlots, type Changes } from './database.ts';
 import { readSnapshot, validateSnapshot, type SaveSnapshot } from './snapshot.ts';
 import { workshopDb } from './workshop.ts';
+import { sampleScene, type StreetScene } from '../city/types.ts';
 
 export { validateSnapshot, type SaveSnapshot };
 
 export interface SaveHooks {
+  layout?: StreetScene;
   model?: string;
   capture(): SaveSnapshot;
   apply(snapshot: SaveSnapshot | null): void;
@@ -60,7 +62,8 @@ function menu() {
 
 function exportFile(snapshot: SaveSnapshot) {
   const link = document.createElement('a');
-  link.download = '纽约街角-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
+  const prefix = snapshot.scene === sampleScene ? '纽约街角-20栋-' : '纽约街角-';
+  link.download = prefix + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
   link.href = URL.createObjectURL(new Blob([JSON.stringify(snapshot)], { type: 'application/json' }));
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(link.href), 30000);
@@ -75,7 +78,7 @@ export async function installSaves(hooks: SaveHooks) {
   const transient = '本地存储不可用，仅本次有效，请导出文件。';
   const failed = '写入失败，已保留原存档。可导出文件。';
   if (hooks.model) ui.reset.lastChild!.textContent = '重建模型';
-  const valid = (value: unknown) => validateSnapshot(value, hooks.validPart, hooks.model);
+  const valid = (value: unknown) => validateSnapshot(value, hooks.validPart, hooks.model, hooks.layout);
   function buttons() {
     ui.restore.disabled = busy || !slots.manual;
     ui.undo.disabled = busy || !slots.before;
@@ -85,11 +88,11 @@ export async function installSaves(hooks: SaveHooks) {
   }
   buttons();
   try {
-    db = await openDatabase(hooks.model ? workshopDb : undefined);
+    db = await openDatabase(hooks.model ? workshopDb : hooks.layout === sampleScene ? 'nyc-'+sampleScene : undefined);
     const data = await readSlots(db);
     for (const key of ['manual', 'before', 'auto'] as const) {
       if (data[key] === undefined) continue;
-      const snapshot = readSnapshot(data[key], hooks.validPart, hooks.model);
+      const snapshot = readSnapshot(data[key], hooks.validPart, hooks.model, hooks.layout);
       if (snapshot) slots[key] = snapshot;
       else ui.notify('存档版本不符或数据损坏，已跳过。');
     }
@@ -194,7 +197,7 @@ export async function installSaves(hooks: SaveHooks) {
     if (!file) return;
     try {
       if (file.size > 4 * 1024 * 1024) throw new Error('文件过大');
-      const value = readSnapshot(JSON.parse(await file.text()), hooks.validPart, hooks.model);
+      const value = readSnapshot(JSON.parse(await file.text()), hooks.validPart, hooks.model, hooks.layout);
       if (!value) throw new Error('存档校验失败');
       await command('restore', value);
     } catch {

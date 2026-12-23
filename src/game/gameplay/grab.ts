@@ -9,9 +9,9 @@ import {bladePart} from '../world/blade.ts';
 export async function setupGrip(scene: Scene, world: WorldState, impact: Parameters<typeof createRubble>[2],
                                 emit:Parameters<typeof createRubble>[3]) {
   const {parts, objects} = world.blueprint;
-  const physics = await createSignPhysics(parts, objects,world.blueprint.yard?.limit);
+  const physics = await createSignPhysics(parts, objects,world.blueprint.yard?.limit,world.blueprint.city);
   const rubble = createRubble(world,physics.world,impact,emit);
-  const sign = world.blueprint.yard ? undefined : createBlade(scene);
+  const sign = parts.some(p=>p.id===bladePart.id) ? createBlade(scene) : undefined;
   const id = bladePart.id;
   const initial = physics.snapshot();
   let started = -1;

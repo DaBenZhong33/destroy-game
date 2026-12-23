@@ -3,8 +3,8 @@ import {Vector3} from 'three/webgpu';
 import { Earcut } from 'three/src/extras/Earcut.js';
 import orchard from '../city/orchard.json' with { type: 'json' };
 import { district } from '../city/district.ts';
-import type { Obstacle } from '../city/types.ts';
-import { streetLimit, streetHalfWidth } from '../gameplay/walk.ts';
+import type { City, Obstacle } from '../city/types.ts';
+import { streetArea, streetHalfWidth } from '../gameplay/walk.ts';
 import type { ApartmentPart } from '../world/apartment.ts';
 import {assemblies, road, bedrock} from '../destruction/assemblies.ts';
 import {bladePart} from '../world/blade.ts';
@@ -31,8 +31,8 @@ type Contact = (a:number, b:number, id?:string, blade?:BladeMotion)=>void;
 let ready: Promise<void> | undefined;
 
 // 用与画面相同的地块和人行道边界生成静态表面；主楼只使用可移除分件。
-function street(world: R.World, objects: readonly Obstacle[], parts:readonly ApartmentPart[]) {
-  const city = district(orchard);
+function street(world: R.World, objects: readonly Obstacle[], parts:readonly ApartmentPart[], city: City) {
+  const {limit: edge, setbacks} = streetArea(city.layout);
   const groups = assemblies(parts);
   const dug = parts.some(p=>road(p.id));
   const vertices: number[] = [], triangles: number[] = [];
@@ -57,12 +57,12 @@ function street(world: R.World, objects: readonly Obstacle[], parts:readonly Apa
   }
   if (!dug) for (const s of city.sidewalks) extrude(s.rings, .15);
   for (const b of city.buildings) {
-    if (b.id !== '120' && !groups.has('front/'+b.id) && b.rings[0].some(([x, z]) => Math.abs(x) < 48 && Math.abs(z) < 48)) {
+    if (b.id !== '120' && !groups.has('front/'+b.id) && b.rings[0].some(([x, z]) => Math.max(Math.abs(x), Math.abs(z)) < edge+6)) {
       extrude(b.rings, b.height);
     }
   }
   if (triangles.length) world.createCollider(R.ColliderDesc.trimesh(new Float32Array(vertices), new Uint32Array(triangles)));
-  const edge = streetLimit, half = streetHalfWidth;
+  const half = streetHalfWidth;
   world.createCollider(R.ColliderDesc.cuboid(edge, .5, edge).setTranslation(0, (dug ? bedrock : 0)-.5, 0));
   function barrier(x0: number, x1: number, z0: number, z1: number) {
     world.createCollider(R.ColliderDesc.cuboid((x1 - x0) / 2, 40, (z1 - z0) / 2)
@@ -74,11 +74,25 @@ function street(world: R.World, objects: readonly Obstacle[], parts:readonly Apa
   barrier(-edge, edge, edge, edge + 1);
   barrier(-edge, -half, -edge, -half);
   barrier(half, edge, -edge, -half);
-  barrier(half, edge, half, edge);
-  const lot = city.buildings.find(b => b.id === '120')!.rings[0];
-  const west = Math.min(...lot.map(p => p[0])), south = Math.max(...lot.map(p => p[1]));
-  barrier(-edge, west, half, edge);
-  barrier(west, -half, south, edge);
+  const lot = city.buildings.find(b => b.id === '120')?.rings[0];
+  if (lot) {
+    barrier(half, edge, half, edge);
+    const west = Math.min(...lot.map(p => p[0])), south = Math.max(...lot.map(p => p[1]));
+    barrier(-edge, west, half, edge);
+    barrier(west, -half, south, edge);
+  } else {
+    for (const side of [-1, 1]) {
+      const fill = (reach: number, from: number, to: number) =>
+        side < 0 ? barrier(-edge,-reach,from,to) : barrier(reach,edge,from,to);
+      let start = half;
+      for (const bay of setbacks) if (bay.side === side) {
+        fill(half,start,bay.from);
+        fill(bay.reach,bay.from,bay.to);
+        start = bay.to;
+      }
+      fill(half,start,edge);
+    }
+  }
   for (const o of objects) {
     if (groups.has('prop/'+o.id)) continue;
     const h = o.id.startsWith('car:') ? 1.6 : o.id === 'hydrant' ? .9 : o.id === 'mailbox' ? 1.28 : 3;
@@ -86,7 +100,7 @@ function street(world: R.World, objects: readonly Obstacle[], parts:readonly Apa
   }
 }
 
-export async function createSignPhysics(parts: readonly ApartmentPart[], objects: readonly Obstacle[], limit?:number) {
+export async function createSignPhysics(parts: readonly ApartmentPart[], objects: readonly Obstacle[], limit?:number, city?:City) {
   await (ready ??= R.init());
   const world = new R.World({ x: 0, y: -9.81, z: 0 });
   const floor = !limit && parts.some(p=>road(p.id)) ? bedrock : 0;
@@ -98,7 +112,7 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
       world.createCollider(R.ColliderDesc.cuboid(.2,12,limit).setTranslation(side*(limit+.2),12,0));
       world.createCollider(R.ColliderDesc.cuboid(limit,12,.2).setTranslation(0,12,side*(limit+.2)));
     }
-  } else street(world, objects, parts);
+  } else street(world, objects, parts, city ?? district(orchard));
   const colliders = new Map<string, R.Collider[]>();
   const installed = new Map<string, readonly ApartmentPart[]>();
   const surfaces = new Map<number, ApartmentPart>();

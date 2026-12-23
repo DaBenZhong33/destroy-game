@@ -72,23 +72,23 @@ export class StreetFront extends Front {
   private readonly limit: number;
 
   constructor(batch: Blocks, x: number, z: number, nx: number, nz: number, id: string,
-              layer: ReturnType<typeof frontage>, height: number) {
+              layer: ReturnType<typeof frontage>, height: number, cap = top) {
     super(batch, x, z, nx, nz, 3);
     this.horizontal = Math.abs(this.tx) > .9;
     this.along = Math.sign(this.horizontal ? this.tx : this.tz);
     this.inward = this.horizontal ? -this.along : this.along;
     this.id = id;
     this.layer = layer;
-    this.limit = Math.min(top, height);
+    this.limit = Math.min(cap, height);
   }
 
-  reachable(occupied: (x: number, z: number) => boolean) {
+  reachable(occupied: (x: number, z: number) => boolean, extent = streetLimit) {
     const x = this.x + this.tx * this.length / 2, z = this.z + this.tz * this.length / 2;
     const normal = Math.abs(this.horizontal ? z : x);
     const nearest = Math.abs(this.horizontal ? x : z) - this.length / 2;
     if (Math.max(Math.abs(this.tx), Math.abs(this.tz)) < .999) return false;
-    if (this.street) return normal < streetHalfWidth + 5 && nearest < streetLimit + 5;
-    if (normal > streetLimit + 4 || nearest > streetHalfWidth + 3) return false;
+    if (this.street) return normal < streetHalfWidth + 5 && nearest < extent + 5;
+    if (normal > extent + 4 || nearest > streetHalfWidth + 3) return false;
     // 地块共用的侧墙藏在建筑内部，无需给每层窗户都分配碰撞体。
     const u = this.cornerLeft ? Math.min(1, this.length/2) : Math.max(this.length-1, this.length/2);
     return !occupied(this.x + u*this.tx - this.tz*.45, this.z + u*this.tz + this.tx*.45);
@@ -137,12 +137,20 @@ export class StreetFront extends Front {
     if (pitch>0) panel.profile = awningProfile(panel,this.angle,pitch,h,d);
   }
 
+  entrance(u:number, w:number, tile=12) {
+    const h=2.39, y=.16+h/2;
+    this.openings.push({left:u-w/2,right:u+w/2,bottom:.16,top:.16+h});
+    this.solid(u,y,-.018,w,h,.078,0x394249,'wood',tile);
+  }
+
   override panel(u: number, y: number, v: number, w: number, h: number, tile: number) {
     if (y + h/2 > this.limit) return super.panel(u, y, v, w, h, tile);
-    const glass = tile < 12;
-    if (glass) this.openings.push({ left: u-w/2, right: u+w/2, bottom: y-h/2, top: y+h/2 });
-    const depth = glass ? .046 : .009;
-    this.solid(u, y, v-depth/2, w, h, depth, glass ? 0x648292 : 0x726150, glass ? 'glass' : 'wood', tile);
+    const glass = tile < 12 || tile === 13;
+    const shutter = tile === 48;
+    if (glass || shutter) this.openings.push({ left: u-w/2, right: u+w/2, bottom: y-h/2, top: y+h/2 });
+    const depth = glass || shutter ? .046 : .009;
+    this.solid(u, y, v-depth/2, w, h, depth, glass ? 0x648292 : shutter ? 0x858480 : 0x726150,
+      glass ? 'glass' : shutter ? 'metal' : 'wood', tile);
   }
 
   override box(u: number, y: number, v: number, w: number, h: number, d: number,
@@ -153,16 +161,17 @@ export class StreetFront extends Front {
   }
 
   // 按各排实窗高度切成水平带，避开整张玻璃后的实心砖墙。
-  masonry(fixed: Blocks, height: number, color: T.Color) {
+  masonry(fixed: Blocks, height: number, color: T.Color, smooth = false) {
     const edges = [...new Set([-.04, this.limit, ...this.openings.flatMap(p => [p.bottom, p.top])])].sort((a,b) => a-b);
     for (let i=1; i<edges.length; i++) {
       const y = (edges[i] + edges[i-1]) / 2, h = edges[i] - edges[i-1];
       let start = 0;
       const fill = (end: number) => {
-        const count = Math.ceil((end-start) / 3.2);
+        const aligned = Math.max(Math.abs(this.tx),Math.abs(this.tz)) >= .999;
+        const count = Math.ceil((end-start) / (aligned ? 3.2 : .12));
         if (end-start < .005 || h < .005) return;
         const width = (end-start) / count;
-        for (let k=0; k<count; k++) this.solid(start + (k+.5)*width, y, -.14, width, h, .28, color, 'brick');
+        for (let k=0; k<count; k++) this.solid(start + (k+.5)*width, y, -.14, width, h, .28, color, smooth?'concrete':'brick');
       };
       for (const p of this.openings.filter(p => p.bottom < y && p.top > y).sort((a,b) => a.left-b.left)) {
         fill(p.left);
@@ -171,6 +180,10 @@ export class StreetFront extends Front {
       fill(this.length);
     }
     if (height > this.limit) {
+      if (smooth) {
+        super.box(this.length/2,(height+this.limit)/2,-.14,this.length,height-this.limit,.28,color);
+        return;
+      }
       fixed.walls.quad(this.x, this.z, this.x + this.tx*this.length, this.z + this.tz*this.length,
         this.limit, height-this.limit, color, undefined, [0, (this.limit+.04)/3.6, this.length/3.52, (height+.04)/3.6]);
     }

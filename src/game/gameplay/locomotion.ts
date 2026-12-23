@@ -97,7 +97,7 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
 
   function allowed(x: number, z: number) {
     if (limit) return Math.max(Math.abs(x),Math.abs(z)) <= limit-radius;
-    return (inStreet(x, z) || interior?.(x, z, 0)) && !neighbors.some(hit => hit(x, z, .38)) &&
+    return (inStreet(x, z, city.layout) || interior?.(x, z, 0)) && !neighbors.some(hit => hit(x, z, .38)) &&
       !obstacles.some(o => Math.abs(o.x - x) < o.halfX + .27 && Math.abs(o.z - z) < o.halfZ + .27);
   }
   function safe({x, y, z}: Pick<Player, 'x' | 'y' | 'z'>) {

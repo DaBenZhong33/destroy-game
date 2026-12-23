@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {Scene,Texture} from 'three/webgpu'
+import {city as source} from '../scripts/nyc/sites.mjs'
+import {json} from '../scripts/nyc/io.mjs'
+import {sampleDistrict,shopTop,spans} from '../src/game/city/sample.ts'
+import {sampleFacade} from '../src/game/city/sampleFacade.ts'
+import {sampleScene} from '../src/game/city/types.ts'
+import {district} from '../src/game/city/district.ts'
+import {Blocks} from '../src/game/assets/facadeGeometry.ts'
+import {frontage} from '../src/game/world/frontage.ts'
+import {assemblies,unanchored} from '../src/game/destruction/assemblies.ts'
+import {inStreet} from '../src/game/gameplay/walk.ts'
+import {roadTiles} from '../src/game/city/road.ts'
+import {validateSnapshot,readSnapshot} from '../src/game/persistence/snapshot.ts'
+
+const {city,plans}=sampleDistrict(source)
+
+function build(buildings) {
+  const fixed=new Blocks(),layer=frontage()
+  for (const b of buildings) if(plans.has(b.id)) sampleFacade(fixed,layer,b,plans.get(b.id))
+  return {fixed,parts:layer.finish(new Scene(),new Texture(),new Texture()).fronts}
+}
+const {fixed,parts}=build(city.buildings)
+
+test('实楼场景：独立快照保留 20 栋真实位置、完整外环与高度，旧样板不变',()=>{
+  const original=district(source)
+  assert.equal(original.buildings.find(b=>b.id==='120').height,7.75)
+  assert.equal(city.buildings.length,source.buildings.length)
+  assert.equal(city.buildings.find(b=>b.id==='b719052-v1').height,16.776)
+  assert(!city.buildings.some(b=>b.id==='120'))
+  assert.equal(plans.size,20)
+  for(const site of json('data/nyc/sites.json')) {
+    const actual=city.buildings.find(b=>b.id===site.id),raw=source.buildings.find(b=>b.id===site.key)
+    assert.equal(actual.height,raw.height)
+    assert.deepEqual(actual.rings,raw.rings)
+    assert.equal(plans.get(site.id).record.id,site.id)
+  }
+  assert(Math.abs(Math.max(...fixed.walls.xyz.filter((_,i)=>i%3===1))-47.244)<1e-5)
+  assert.throws(()=>sampleDistrict(original))
+})
+
+test('实楼场景：合并共线短边，保留内凹与转角，不给窄缝塞橱窗',()=>{
+  assert.equal(spans([[0,0],[1,0],[1,1]],[0,1]).length,2)
+  assert.equal(plans.get('b719052-v1').fronts.length,2)
+  const side=plans.get('b175067-v1').fronts.filter(r=>r.face.id==='o')
+  assert.equal(side.length,5)
+  assert.equal(side.filter(r=>!r.doors&&!r.shops).length,2)
+  for(const r of side.filter(r=>r.width<3))assert(r.rows.every(n=>!n))
+})
+
+test('实楼场景：逐面颜色、开口数与档案一致，玻璃和门后没有实墙',()=>{
+  const groups=assemblies(parts)
+  assert.equal(groups.size,20)
+  let faces=0,colors=0
+  for(const [id,{fronts,record}] of plans) {
+    const all=groups.get('front/'+id)
+    assert(all.length>0)
+    assert.equal(unanchored('front/'+id,all).length,0,id+' 初始部件悬空')
+    for(const face of record.faces) {
+      faces++
+      const runs=fronts.filter(r=>r.face.id===face.id)
+      const prefix='front/'+id+'/'+face.id+'/'
+      const members=all.filter(p=>p.id.startsWith(prefix))
+      const walls=members.filter(p=>p.material==='brick'||p.material==='concrete')
+      const windows=members.filter(p=>p.material==='glass'&&p.y>shopTop)
+      const doors=members.filter(p=>p.material==='wood'&&Math.abs(p.height-2.39)<1e-6)
+      assert(walls.length && windows.length,prefix)
+      assert.equal(doors.length,runs.reduce((n,r)=>n+r.doors,0))
+      assert.deepEqual(members.map(p=>p.id),members.map((_,i)=>prefix+i))
+      const expected=face.color.value??(face.material.value==='玻璃'?'#526574':'#948c80')
+      if(face.color.value)colors++
+      assert(walls.every(p=>p.color===parseInt(expected.slice(1),16)),prefix)
+      const {rise,rows,cap}=runs[0]
+      for(let i=0;i<rows.length;i++) {
+        if(face.rows.value?.[i+1]!=null)assert.equal(rows[i],face.rows.value[i+1])
+        if(shopTop+rise*(i+1)>cap+.001)continue
+        const visible=windows.filter(w=>Math.abs(w.y-shopTop-rise*(i+.49))<.001)
+        assert.equal(visible.length,runs.reduce((n,r)=>n+r.rows[i],0),prefix)
+      }
+      for(const opening of [...windows,...doors]) {
+        const horizontal=face.id==='r'
+        const across=(a,b)=>horizontal?Math.abs(a.x-b.x)<b.width/2:Math.abs(a.z-b.z)<b.depth/2
+        assert(!walls.some(w=>across(opening,w)&&Math.abs(opening.y-w.y)<w.height/2),opening.id)
+      }
+    }
+  }
+  assert.equal(faces,24)
+  assert.equal(colors,20)
+})
+
+test('实楼场景：调整遍历次序不改变部件复现，尺寸和归属有效',()=>{
+  const again=new Map(build([...city.buildings].reverse()).parts.map(p=>[p.id,p]))
+  assert.equal(again.size,parts.length)
+  for(const p of parts) {
+    assert([p.width,p.height,p.depth].every(n=>Number.isFinite(n)&&n>0),p.id)
+    assert.match(p.id,/^front\/b\d+-v1\/(?:o|r|side)\/\d+$/)
+    assert.deepEqual(p,again.get(p.id))
+  }
+})
+
+test('实楼场景：向最远临街面、退界处和原门槛铺设独立路基',()=>{
+  const roads=roadTiles(city)
+  const support=(x,z)=>roads.some(p=>Math.abs(x-p.x)<=p.width/2 && Math.abs(z-p.z)<=p.depth/2)
+  for(const [x,z] of [[2,-53.49],[53.32,-3],[-11,38],[10,26],[9,15],[-15,7.5]]) {
+    assert(inStreet(x,z,city.layout) && support(x,z))
+  }
+  assert(!inStreet(57,0,city.layout))
+  assert(!inStreet(-10,28,city.layout))
+  assert(!inStreet(-11,38))
+  assert(!inStreet(53,0))
+})
+
+test('实楼场景：存档要求版本和部件同时匹配，旧档迁移、侧招和样板区应力不得串入',()=>{
+  const save={scene:sampleScene,version:2,player:{x:53,y:0,z:2,yaw:0,pitch:0},
+    stress:Array(24).fill(0),failed:[],rubble:[],damage:[],
+    cuts:[{id:'road/1/1:2',x:53,y:0,z:2,radius:.1}],
+    sign:{detached:false,held:false,sleeping:true,x:-8.02,y:4.5,z:6.77,qx:0,qy:0,qz:0,qw:1}}
+  const part=id=>id===save.cuts[0].id
+  const read=s=>readSnapshot(s,part,undefined,sampleScene)
+  assert.equal(read(save),save)
+  assert(!validateSnapshot(save,part))
+  assert(!readSnapshot(save,part,'asset'))
+  for(const patch of [{scene:'orchard-1'},{scene:'workshop',model:'asset'},{player:{...save.player,x:56.1}},
+    {player:{...save.player,x:-11,z:28}},{stress:Array(24).fill(1)},{failed:[0]},
+    {sign:{...save.sign,detached:true}},{cuts:[{...save.cuts[0],id:'decor/301'}]}])
+    assert.equal(read({...save,...patch}),undefined)
+})
