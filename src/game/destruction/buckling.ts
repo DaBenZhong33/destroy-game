@@ -52,8 +52,11 @@ export function fractureFrame(boxes:Part[]) {
   const spans=new Map<string,Part[]>();
   for (const p of boxes) {
     const kind=face(p);
-    const key=kind==='side' ? kind+(p.width>p.depth?'x':'z') :
-      p.role==='column' || p.role==='beam' ? p.id : kind;
+    // 以梁板开间分裂。跨层焊死的背墙会把整块楼板夹在原高。
+    const bay=(v:number)=>Math.floor(v/5);
+    const key=p.role==='column' || p.role==='beam' ? p.id :
+      p.role==='slab' || p.role==='roof' ? [kind,bay(p.x),bay(p.z)].join('/') :
+      [kind,kind==='side' && p.width>p.depth,Math.floor(p.y/3.78)].join('/');
     if (!spans.has(key)) spans.set(key,[]);
     spans.get(key)!.push(p);
   }

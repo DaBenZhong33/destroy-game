@@ -291,7 +291,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       if (instability) {
         const {sway}=instability;
         const spin=new Vector3(sway.z,0,-sway.x).multiplyScalar(.45);
-        rubble.spawn(boxes,0,sway.clone().multiplyScalar(1.8),spin);
+        rubble.spawn(boxes,0,sway.clone().multiplyScalar(1.8),spin,undefined,undefined,true);
       } else if (id.startsWith('prop/tree:') || id.startsWith('prop/pole:')) {
         const push = new Vector3(dir.x,0,dir.z).multiplyScalar(1.3);
         const spin = new Vector3(push.z,0,-push.x).multiplyScalar(.46);

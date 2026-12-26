@@ -123,7 +123,8 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     d.inverse.copy(d.matrix).invert();
   }
 
-  function spawn(boxes: Part[], level: number, velocity: Point, spin: Point, transform?: Matrix4, saved?: DebrisSave) {
+  function spawn(boxes: Part[], level: number, velocity: Point, spin: Point, transform?: Matrix4, saved?: DebrisSave,
+                 sheared=false) {
     const {center, extent} = bounds(boxes);
     const position = center.clone(), q = new Quaternion();
     if (transform) {
@@ -147,10 +148,11 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       const volume = b.width*b.height*b.depth;
       const c = physics.createCollider(R.ColliderDesc.cuboid(b.width*.493,b.height*.493,b.depth*.493)
         .setTranslation(b.x-center.x,b.y-center.y,b.z-center.z)
-        .setFriction(.65).setMass(b.id===bladePart.id ? volume*bladeDensity :
+        .setFriction(sheared ? .035 : .65).setMass(b.id===bladePart.id ? volume*bladeDensity :
           b.grid ? volume*materials[b.material].density : structural(b) ? volume*320 : Math.max(.6,volume*105))
         .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),body);
       owners.set(c.handle, {piece:d,box:b});
+      if (sheared) c.setFrictionCombineRule(R.CoefficientCombineRule.Min);
     }
     d.mass = body.mass();
     body.setLinvel(velocity,true);
@@ -168,7 +170,17 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     sync(d);
     return d;
   }
+  function restoreFriction(d: Debris) {
+    // 失稳瞬间的滑移面破碎后，堆叠恢复正常的干摩擦。
+    for (let i=0;i<d.body.numColliders();i++) {
+      const c=d.body.collider(i);
+      if (c.frictionCombineRule()!==R.CoefficientCombineRule.Min) continue;
+      c.setFriction(.65);
+      c.setFrictionCombineRule(R.CoefficientCombineRule.Average);
+    }
+  }
   function freeze(d: Debris) {
+    if (d.age<120) restoreFriction(d);
     d.body.setLinvel(d.velocity.setScalar(0),false);
     d.body.setAngvel(d.spin.setScalar(0),false);
     d.body.setBodyType(R.RigidBodyType.Fixed,false);
@@ -389,6 +401,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       d.age++;
       sync(d);
       if (d.age === 120) {
+        restoreFriction(d);
         d.body.setAngularDamping(3);
         d.body.setLinearDamping(1.5);
       }

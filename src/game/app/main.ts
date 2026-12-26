@@ -144,9 +144,24 @@ async function start() {
     if (e.code === 'KeyR' && !e.repeat && !pause.open) void saves.rebuild();
   });
   const checking = options.has('check');
+  const inspect = checking && options.has('steps');
   const timings = {physics:0,damage:0,effects:0,render:0};
   if (checking) Object.assign(window, { preview: Object.assign(world, {
     impacts,
+    ...(inspect && {
+      walk,
+      staticWalk:locomotion(initial.city,initial.objects,initial.parts,world.missing,initial.yard?.limit,world.surfaceIndex),
+      aim(from:number[],aim:number[],tool:number) {
+        const origin=new Vector3().fromArray(from);
+        const hit=resolveTarget(world,rubble,origin,new Vector3().fromArray(aim).sub(origin),tool);
+        return hit && {kind:hit.kind,id:hit.part.id,point:hit.point,distance:hit.distance,allowed:hit.allowed,
+          serial:hit.kind==='debris'?hit.piece.serial:undefined};
+      },
+      // 截帧时停在确定的物理步。仍由原输入、落锤、固定步和投影链执行。
+      advance(steps:number) {
+        frame(last+steps*1000/60,steps);
+      },
+    }),
     target(tool = buttons.tool) {
       const hit = resolveTarget(world,rubble,camera.position,dir,tool);
       return hit ? {kind:hit.kind,id:hit.part.id,point:hit.point,distance:hit.distance,allowed:hit.allowed} : null;
@@ -168,13 +183,13 @@ async function start() {
   window.addEventListener('resize', resize);
   resize();
   let last = performance.now(), eye = player.y;
-  function frame(now: number) {
+  function frame(now: number, steps?:number) {
     const elapsed = (now - last) / 1000;
     last = now;
     if (pause.open) action.cancel();
     let redraw = false;
     if (checking) timings.physics=timings.damage=timings.effects=0;
-    if (!pause.open || !stable()) clock(elapsed, dt => {
+    function simulate(dt:number) {
       if (!pause.open) input(dt, walk);
       else walk(player, 0, 0, 0, false, dt);
       camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
@@ -209,7 +224,10 @@ async function start() {
       view.effects.tick(dt);
       if (checking) timings.effects+=performance.now()-start;
       world.tick++;
-    });
+    }
+    if (steps!==undefined) {
+      for (let i=0;i<steps;i++) simulate(1/60);
+    } else if (!pause.open || !stable()) clock(elapsed,simulate);
     if (redraw) {
       view.sync();
       sun.shadow.needsUpdate = true;
@@ -226,7 +244,7 @@ async function start() {
     if (checking) timings.render=performance.now()-renderStart;
     const target = resolveTarget(world,rubble,camera.position,dir,buttons.tool);
     tools.draw(buttons.tool, buttons.active, !!target?.allowed, world.sign.held || rubble.held);
-    requestAnimationFrame(frame);
+    if (!inspect) requestAnimationFrame(frame);
   }
   frame(last);
   status.hidden = true;
