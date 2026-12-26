@@ -17,10 +17,12 @@ export function controls(canvas: HTMLCanvasElement, player: Player, reset: () =>
   const thumb = stick.firstElementChild as HTMLElement;
   const keys = new Map<string,number>();
   let drag: number | undefined, move: number | undefined, lastX = 0, lastY = 0;
-  let sx = 0, sy = 0;
+  let sx = 0, sy = 0, sprint = false;
   const clearStick = () => {
     move = undefined;
     sx = sy = 0;
+    sprint = false;
+    stick.classList.remove('sprint');
     thumb.style.transform = '';
   };
   function clear(reason: string, time = performance.now()) {
@@ -110,9 +112,13 @@ export function controls(canvas: HTMLCanvasElement, player: Player, reset: () =>
     const b = stick.getBoundingClientRect();
     const x = e.clientX - b.x - b.width / 2, y = e.clientY - b.y - b.height / 2;
     const radius = b.width * .32;
-    const scale = Math.max(radius, Math.hypot(x, y));
-    sx = x / scale;
-    sy = -y / scale;
+    const length = Math.hypot(x,y);
+    const tilt = length / (b.width / 2);
+    const scale = Math.min(1, Math.max(0, (tilt - .1) / .58)) / Math.max(1,length);
+    sx = x * scale;
+    sy = -y * scale;
+    sprint = tilt >= (sprint ? .75 : .88);
+    stick.classList.toggle('sprint', sprint);
     thumb.style.transform = `translate(${sx * radius}px,${-sy * radius}px)`;
   };
   stick.addEventListener('pointerdown', e => {
@@ -132,7 +138,7 @@ export function controls(canvas: HTMLCanvasElement, player: Player, reset: () =>
     const axis = (a: string, b: string) => Number(down(a)) - Number(down(b));
     const x = axis('ArrowRight', 'ArrowLeft'), y = axis('ArrowDown', 'ArrowUp');
     turn('keyboard', x, y, x * dt * 1.9, y * dt * 1.45, time);
-    const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 6 : 3.5;
+    const speed = sprint || down('ShiftLeft') || down('ShiftRight') ? 6 : 3.5;
     walk(player, sx + axis('KeyD', 'KeyA'), sy + axis('KeyW', 'KeyS'), dt * speed, jump, dt);
     jump = false;
   }

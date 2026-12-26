@@ -2,6 +2,7 @@ import type { City, Obstacle } from '../city/types.ts';
 import type { ApartmentPart } from '../world/apartment.ts';
 import type { Matrix4 } from 'three/webgpu';
 import { inStreet, prepare, type Player } from './walk.ts';
+import { playerMotion } from './playerMotion.ts';
 import {assemblies, road, bedrock} from '../destruction/assemblies.ts';
 import {playerRadius as radius, SurfaceIndex} from '../world/surfaces.ts';
 
@@ -14,17 +15,18 @@ function directions(count: number, offset = 0) {
 }
 const escapeDirections = directions(12);
 
-type Piece = {boxes: readonly ApartmentPart[]; matrix: Matrix4};
-type Rotated = {x: number; y: number; z: number; w: number; h: number; d: number; box: ApartmentPart; m: Matrix4['elements']};
+type Piece = {boxes: readonly ApartmentPart[]; matrix: Matrix4; body?: {isFixed(): boolean; isSleeping(): boolean}};
+type Rotated = {x: number; y: number; z: number; w: number; h: number; d: number; box: ApartmentPart; m: Matrix4['elements']; body?: Piece['body']};
+type Landing = Pick<Player, 'x' | 'y' | 'z'>;
 
 // 残块是旋转盒，玩家脚印是水平正方形。沿两者的面法向和边叉积做分离轴测试，
 // 同时裁剪脚印所在竖柱的相交高度，得到斜面在此处的实际支撑和头顶净空。
-function column(p: Rotated, dx: number, dz: number, span: {low: number; high: number}) {
+function column(p: Rotated, dx: number, dz: number, span: {low: number; high: number}, footprint = radius) {
   const {m, box} = p;
   let low = -p.h, high = p.h;
   function clip(nx: number, ny: number, nz: number, half: number) {
     const dist = dx * nx + dz * nz;
-    const extent = half + radius * (Math.abs(nx) + Math.abs(nz));
+    const extent = half + footprint * (Math.abs(nx) + Math.abs(nz));
     if (Math.abs(ny) < 1e-9) return extent < 1e-9 || Math.abs(dist) < extent;
     const a = (-extent - dist) / ny, b = (extent - dist) / ny;
     low = Math.max(low, Math.min(a, b));
@@ -62,12 +64,13 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
   const fragments: Rotated[] = [], span = {low: 0, high: 0};
   function rubble(pieces: Iterable<Piece>) {
     let used = 0;
-    for (const {boxes, matrix} of pieces) {
+    for (const {boxes, matrix, body} of pieces) {
       const m = matrix.elements;
       for (const box of boxes) {
         const p = fragments[used++] ??= {x: 0, y: 0, z: 0, w: 0, h: 0, d: 0, box, m};
         const a = box.width / 2, b = box.height / 2, c = box.depth / 2;
         p.box = box;
+        p.body = body;
         p.m = m;
         p.x = m[0] * box.x + m[4] * box.y + m[8] * box.z + m[12];
         p.y = m[1] * box.x + m[5] * box.y + m[9] * box.z + m[13];
@@ -92,6 +95,7 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
       else ceiling = Math.min(ceiling, p.y - p.height / 2);
     }
     const fixedCeiling = ceiling;
+    let blocker: Rotated | undefined;
     let lift = feet;
     for (const p of blockers ?? fragments) {
       // 侧向探路只需要知道是否挡身；实际移动和存档仍取完整断面。
@@ -100,11 +104,14 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
       if (Math.abs(dx) >= p.w || Math.abs(dz) >= p.d || !column(p, dx, dz, span)) continue;
       if (span.high <= feet + step + epsilon) floor = Math.max(floor, span.high);
       else {
-        ceiling = Math.min(ceiling, span.low);
+        if (span.low < ceiling) {
+          ceiling = span.low;
+          blocker = p;
+        }
         if (span.low < feet + height - epsilon) lift = Math.max(lift, span.high);
       }
     }
-    return { floor, ceiling, lift, fixedCeiling };
+    return { floor, ceiling, lift, fixedCeiling, blocker };
   }
 
   function allowed(x: number, z: number) {
@@ -113,10 +120,59 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
       !neighbors.some(hit => hit(x, z, .38)) &&
       !obstacles.some(o => Math.abs(o.x - x) < o.halfX + .27 && Math.abs(o.z - z) < o.halfZ + .27);
   }
-  function safe({x, y, z}: Pick<Player, 'x' | 'y' | 'z'>) {
+  function safe({x, y, z}: Landing) {
     if (!allowed(x, z)) return false;
     const space = clearance(x, z, y, 0);
     return Math.abs(space.floor - y) < .01 && space.ceiling >= y + height - epsilon;
+  }
+  // 普通行走允许脚尖搭边。主动翻越则要求落点中心和四角均有停稳的支承。
+  function supported(x: number, y: number, z: number) {
+    const local = index.at(x, z);
+    if (local) for (const p of local) {
+      if (!missing.has(p.id) && Math.abs(x - p.x) <= p.width / 2 && Math.abs(z - p.z) <= p.depth / 2 &&
+          Math.abs(p.y + p.height / 2 - y) < .01) return true;
+    }
+    for (const p of fragments) {
+      const dx = x - p.x, dz = z - p.z;
+      if (Math.abs(dx) >= p.w || Math.abs(dz) >= p.d || !p.body) continue;
+      if (column(p, dx, dz, span, 0) && Math.abs(span.high - y) < .01 &&
+          (p.body.isFixed() || p.body.isSleeping())) return true;
+    }
+    return false;
+  }
+  function footing({x, y, z}: Landing) {
+    const edge = radius * .8;
+    return supported(x, y, z) && supported(x - edge, y, z - edge) && supported(x + edge, y, z - edge) &&
+      supported(x - edge, y, z + edge) && supported(x + edge, y, z + edge);
+  }
+  function ledge(p: Player, ux: number, uz: number) {
+    if (!safe(p)) return;
+    // 只抓近处第一处高于普通跳跃的棱边，不自动跨过窄栏或隔空吸向远处平台。
+    let top: number | undefined;
+    for (let i = 1; i <= 24; i++) {
+      const x = p.x + ux * i * .05, z = p.z + uz * i * .05;
+      const {floor, ceiling} = clearance(x, z, p.y, 1.2);
+      if (ceiling < floor + height - epsilon) return;
+      if (top === undefined) {
+        if (i > 8) return;
+        if (floor <= p.y + maxStep + epsilon) continue;
+        if (floor < p.y + .81 - epsilon) return;
+        top = floor;
+      }
+      if (Math.abs(top - floor) > .01) return;
+      const target = {x, y: floor, z};
+      if (footing(target)) return target;
+    }
+  }
+  function canClimb(p: Player, target: Landing) {
+    if (!footing(target) || clearance(p.x, p.z, p.y, 0).ceiling < target.y + height - epsilon) return false;
+    const dx = target.x - p.x, dz = target.z - p.z;
+    const count = Math.ceil(Math.hypot(dx, dz) / .05);
+    for (let i = 1; i <= count; i++) {
+      const x = p.x + dx * i / count, z = p.z + dz * i / count;
+      if (!allowed(x, z) || clearance(x, z, target.y, 0).ceiling < target.y + height - epsilon) return false;
+    }
+    return true;
   }
   function sideExit(player: Player, dx: number, dz: number, stride: number, range: number) {
     if (stride <= 0) return;
@@ -163,21 +219,37 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
     }
   }
   function movePlayer(player: Player, right: number, forward: number, distance: number, jump: boolean, dt: number) {
-    if (jump && player.grounded) {
-      player.vy = 5.05;
-      player.grounded = false;
-    }
-    const step = player.grounded ? maxStep : 0;
     const stride = distance / Math.max(1, Math.hypot(right, forward));
     const cos = Math.cos(player.yaw), sin = Math.sin(player.yaw);
     const dx = (right * cos - forward * sin) * stride;
     const dz = (-right * sin - forward * cos) * stride;
+    stepPlayer(player, dx, dz, jump && player.grounded, dt);
+  }
+  function stepPlayer(player: Player, dx: number, dz: number, jump: boolean, dt: number, intent?: {x: number; z: number}) {
+    if (jump) {
+      player.vy = 5.05;
+      player.grounded = false;
+    }
+    const step = player.grounded ? maxStep : 0;
     let space = clearance(player.x, player.z, player.y, step);
 
-    function move(x: number, z: number) {
+    function move(x: number, z: number, slide = false): boolean {
       if (!allowed(x, z)) return false;
       const next = clearance(x, z, player.y, step);
-      if (Math.max(player.y, next.floor) + height > next.ceiling + epsilon) return false;
+      if (Math.max(player.y, next.floor) + height > next.ceiling + epsilon) {
+        // 竖直残墙的两条局部水平轴，按撞上的面投影再用完整净空复查。
+        const p = next.blocker;
+        if (slide && p && Math.abs(p.m[5]) > .99999) {
+          for (const i of [0, 8]) {
+            const nx = p.m[i], nz = p.m[i + 2];
+            const extent = (i ? p.box.depth : p.box.width) / 2 + radius * (Math.abs(nx) + Math.abs(nz));
+            if (Math.abs((player.x - p.x) * nx + (player.z - p.z) * nz) + epsilon < extent) continue;
+            const dot = dx * nx + dz * nz;
+            if (move(x - dot * nx, z - dot * nz)) return true;
+          }
+        }
+        return false;
+      }
       player.x = x;
       player.z = z;
       space = next;
@@ -186,20 +258,20 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
 
     // 仅在移动残块已穿入玩家且下方没有退路时脱困，优先侧移，整片压下时站到落板上。
     if (space.lift > player.y && space.ceiling < space.floor + height - epsilon) {
-      if (framed) {
+      if (framed || intent) {
         // 每帧只执行已查通路径的第一步，落物移开即可中止。
         const stride = Math.min(maxEscapeStep, dt * 6);
         const room = space.fixedCeiling - height - player.y;
         const rise = space.lift - player.y;
         const range = rise > room ? Infinity : Math.min(height, rise);
-        const exit = sideExit(player, dx, dz, stride, range);
+        const exit = sideExit(player, intent?.x ?? dx, intent?.z ?? dz, stride, range);
         if (exit) {
           player.x += stride * exit.ux;
           player.z += stride * exit.uz;
         } else player.y += Math.max(0, Math.min(stride, rise, room));
         player.vy = 0;
         player.grounded = safe(player);
-        return;
+        return 'escape' as const;
       }
       escape: for (let r = .15; r<=1.81; r+=.15) {
         for (const {ux, uz} of escapeDirections) {
@@ -220,8 +292,10 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
         }
       }
     }
-    if (dx) move(player.x + dx, player.z);
-    if (dz) move(player.x, player.z + dz);
+    if (!intent || ((dx || dz) && !move(player.x + dx, player.z + dz, true) && dx && dz)) {
+      if (dx) move(player.x + dx, player.z);
+      if (dz) move(player.x, player.z + dz);
+    }
     // 下楼连续贴合踏步；超过单级高度的落差才进入自由落体。
     if (player.grounded && player.y - space.floor <= maxStep + epsilon) {
       player.y = space.floor;
@@ -240,5 +314,5 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
       player.vy = 0;
     }
   }
-  return Object.assign(movePlayer, {safe, refresh, rubble});
+  return Object.assign(movePlayer, {safe, refresh, rubble}, playerMotion({step: stepPlayer, ledge, canClimb}));
 }

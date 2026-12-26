@@ -1,5 +1,9 @@
 # SYS-02 物理与交互
 
+[玩家控制](../../src/game/gameplay/playerMotion.ts) 按 60 Hz 积分世界水平速度，满幅 6 步起速、松手最多 4 步制动，空中有限修正；离边 5 步、落地预按 6 步。暂停、失焦、解锁、恢复和脱困清除瞬时状态，不写存档。真人输入走 `walk.control`，坍塌规划器用 `walk` 精确位移，两者共用脚面和头顶碰撞。禁止将规划器路线当作加减速测试。
+
+[主动翻越](../../src/game/gameplay/locomotion.ts) 只在站稳时向前输入分量至少 0.6 并新按跳跃时尝试。0.21 米内自动上下阶；0.81 至 1.2 米的近处边沿须有中心和四角支承，残骸必须固定或休眠。沿途逐步复查净空和落点，障碍变化则转回正常物理，不锁视角。详见[移动专项](../../tests/player-motion.test.mjs)。
+
 [固定步时钟](../../src/game/app/clock.ts)驱动[夹取与物理步](../../src/game/gameplay/grab.ts)。Rapier 中[侧灯牌](../../src/game/physics/sign.ts)有独立姿态，[残骸](../../src/game/physics/rubble.ts)管理断裂后的实体。主循环把接触结果反馈给破坏系统。
 
 [实楼样本](../nyc/destruction.md)从 WorldState.buildingLoads.failed 撤下失托实体，先更新静态碰撞、余料和缺件，再以原位静止状态生成局部连通刚体。样本地块不再填充隐形墙，基底及外圈覆盖背墙，玩家可穿过破口接近现有内柱。

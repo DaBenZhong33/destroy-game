@@ -79,7 +79,7 @@ async function start() {
   let frameMs = 0;
   const { player } = world;
   const input = controls(canvas, player, () => { grip.release(); world.home(); },
-    () => action.cancel(), checking ? sample => {
+    () => { action.cancel(); walk.cancel(); }, checking ? sample => {
       if (look.length >= 512) look.splice(0,128);
       look.push({tick:world.tick,frameMs,...sample});
     } : undefined);
@@ -207,8 +207,8 @@ async function start() {
     function simulate(dt:number,axis?:[number,number],time?:number) {
       if (inspect && !track.length) track.push([player.x,player.y,player.z]);
       if (!pause.open && axis) walk(player,axis[0],axis[1],6*dt,false,dt);
-      else if (!pause.open) input.step(dt, walk, time);
-      else walk(player, 0, 0, 0, false, dt);
+      else if (!pause.open) input.step(dt, walk.control, time);
+      else walk.control(player, 0, 0, 0, false, dt);
       // 在命中前更新视点；补步也逐步平滑，最终绘制复用末步眼高。
       eye = player.grounded && Math.abs(eye - player.y) < .45
         ? eye + (player.y - eye) * (1 - Math.exp(-dt * 20)) : player.y;

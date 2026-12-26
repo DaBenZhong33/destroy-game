@@ -142,6 +142,27 @@ async function touch(page) {
   await send('touchMove', [{id:2,x:210,y:400}]);
   await send('touchEnd', []);
   check(await read(page, 60), initial, '重新触摸回正');
+
+  const center = {id:3, x:x+width/2, y:y+width/2};
+  await send('touchStart', [{...center, y:center.y-3}]);
+  check(await read(page, 20), initial, '摇杆中心死区');
+  const speed = async (ratio, expected) => {
+    await page.evaluate(() => {
+      window.steered = false;
+      document.querySelector('#stick').addEventListener('pointermove', () => { window.steered = true; }, {once:true});
+    });
+    await send('touchMove', [{...center,y:center.y-width/2*ratio}]);
+    await page.waitForFunction(() => window.steered, null, {timeout:3000});
+    assert.equal(await page.locator('#stick.sprint').count(), Number(expected === 6));
+    const start = await read(page, 10), end = await read(page, 6);
+    const actual = Math.hypot(end.x-start.x,end.z-start.z) * 10;
+    assert.ok(Math.abs(actual-expected)<.01, `摇杆 ${ratio}，速度 ${actual}，预期 ${expected}`);
+  };
+  await speed(.72,3.5);
+  await speed(.95,6);
+  await send('touchEnd', []);
+  const stopped = await read(page, 5);
+  check(await read(page, 15), stopped, '触屏制动');
 }
 
 const browser = await chromium.launch({channel: process.env.BROWSER_CHANNEL || 'chrome'});
