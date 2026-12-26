@@ -6,4 +6,6 @@
 
 [实楼样本](../nyc/scene.md)从[独立档案](../../data/nyc/archive.json)和完整快照读取 20 栋。[分面布局](../../src/game/city/sample.ts)合并共线街边，[样本立面](../../src/game/city/sampleFacade.ts)在原环上排门窗。临街墙色优先取逐面观测，缺色明确回退。带门牌的首层与上部楼层共用分段坐标。样本仅有外壳，不装配 120 号室内、灯牌或水塔。
 
+规划：[V2.11](../milestones/V2.11.md) 确定楼板标高和预留洞口，[V2.14](../milestones/V2.14.md) 在同一结构上生成房间、楼梯、装修与陈设。按需加载室内细节时，须联查[步行与物理边界](world.md)、[承重](destruction.md)和[存档](persistence.md)，不能因卸载房间而移除楼体支撑或重置破坏。
+
 回归查[公寓](../../tests/apartment.test.mjs)、[立面](../../tests/frontage.test.mjs)、[窗户](../../tests/windows.test.mjs)及[逐面测试](../../tests/nyc-sample.test.mjs)。
