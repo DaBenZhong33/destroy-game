@@ -67,7 +67,7 @@ async function start() {
   const dir = new Vector3();
   const stroke = strokes(tools.start, (area,single) => {
     const hit = resolveTarget(world,rubble,camera.position,dir,area?1:0);
-    if (options.has('check')) Object.assign(world,{lastStrike:hit ? {
+    if (options.has('check')) Object.assign(world,{lastSwing:{tick:world.tick,yaw:player.yaw,pitch:player.pitch},lastStrike:hit ? {
       tick:world.tick,kind:hit.kind,id:hit.part.id,point:hit.point,distance:hit.distance,allowed:hit.allowed,
       local:hit.kind==='blade' ? bladeLocal(world,hit.point).point :
         hit.kind==='debris' ? hit.point.clone().applyMatrix4(hit.piece.inverse) : hit.point,
@@ -155,7 +155,7 @@ async function start() {
   const inspect = checking && options.has('steps');
   const timings = {physics:0,damage:0,effects:0,render:0};
   if (checking) Object.assign(window, { preview: Object.assign(world, {
-    impacts, look,
+    impacts, look, viewAngles:input.view,
     ...(inspect && {
       walk,track,grounding:rubble.roots,
       staticWalk:locomotion(initial.city,initial.objects,initial.parts,world.missing,initial.yard?.limit,world.surfaceIndex),
@@ -166,8 +166,8 @@ async function start() {
           serial:hit.kind==='debris'?hit.piece.serial:undefined};
       },
       // 截帧时停在确定的物理步。仍由原输入、落锤、固定步和投影链执行。
-      advance(steps:number,axes?:[number,number][]) {
-        frame(last+steps*1000/60,steps,axes);
+      advance(steps:number,axes?:[number,number][],endTime?:number) {
+        frame(last+steps*1000/60,steps,axes,endTime);
       },
     }),
     target(tool = buttons.tool) {
@@ -197,18 +197,19 @@ async function start() {
   window.addEventListener('resize', resize);
   resize();
   let last = performance.now(), eye = player.y;
-  function frame(now: number, steps?:number,axes?:[number,number][]) {
+  function frame(now: number, steps?:number,axes?:[number,number][],endTime?:number) {
     const elapsed = (now - last) / 1000;
     frameMs = elapsed * 1000;
     last = now;
     if (pause.open) action.cancel();
     let redraw = false;
     if (checking) timings.physics=timings.damage=timings.effects=0;
-    function simulate(dt:number,axis?:[number,number],time?:number) {
+    function simulate(dt:number,time:number,axis?:[number,number]) {
       if (inspect && !track.length) track.push([player.x,player.y,player.z]);
       if (!pause.open && axis) walk(player,axis[0],axis[1],6*dt,false,dt);
       else if (!pause.open) input.step(dt, walk.control, time);
       else walk.control(player, 0, 0, 0, false, dt);
+      if (!pause.open) action.step(time);
       // 在命中前更新视点；补步也逐步平滑，最终绘制复用末步眼高。
       eye = player.grounded && Math.abs(eye - player.y) < .45
         ? eye + (player.y - eye) * (1 - Math.exp(-dt * 20)) : player.y;
@@ -247,8 +248,10 @@ async function start() {
       if (inspect) track.push([player.x,player.y,player.z]);
     }
     if (steps!==undefined) {
-      for (let i=0;i<steps;i++) simulate(1/60,axes?.[i]);
-    } else if (!pause.open || !stable()) clock(elapsed,(dt,lag)=>simulate(dt,undefined,now-lag*1000));
+      // 手动单步默认从已派发输入开始；定时回放显式给出本批最后一步的时刻。
+      const first = endTime === undefined ? performance.now() : endTime - (steps-1)*1000/60;
+      for (let i=0;i<steps;i++) simulate(1/60, first+i*1000/60, axes?.[i]);
+    } else if (!pause.open || !stable()) clock(elapsed,(dt,lag)=>simulate(dt,now-lag*1000));
     if (redraw) {
       view.sync();
       sun.shadow.needsUpdate = true;
@@ -256,7 +259,8 @@ async function start() {
     saves.checkWaiting();
     if (pause.open && stable()) eye = player.y;
     camera.position.set(player.x, eye + 1.64, player.z);
-    camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+    const angles = input.view();
+    camera.rotation.set(angles.pitch, angles.yaw, 0, 'YXZ');
     camera.getWorldDirection(dir);
     const renderStart = checking ? performance.now() : 0;
     renderer.render(scene, camera);

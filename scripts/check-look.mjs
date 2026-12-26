@@ -130,7 +130,7 @@ async function touch(page) {
   });
   await send('touchStart', [stick, {id:1,x:210,y:400}]);
   await send('touchMove', [stick, {id:1,x:290,y:300}]);
-  check(await read(page), initial, '双指转向', -.4, .375);
+  check({...await read(page), ...await page.evaluate(()=>preview.viewAngles())}, initial, '双指即时转向', -.4, .375);
   await send('touchCancel', []);
   await page.locator('canvas').evaluate(canvas => {
     canvas.dispatchEvent(new PointerEvent('pointermove', {

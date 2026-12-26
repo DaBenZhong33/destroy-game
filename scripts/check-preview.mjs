@@ -41,7 +41,7 @@ async function walk(page, touch) {
   return initial;
 }
 async function verticalLook(page, touch) {
-  const read = () => page.evaluate(() => window.preview.player);
+  const read = () => page.evaluate(() => ({...preview.player,...preview.viewAngles()}));
   const {pitch: initialPitch, ...initial} = await read();
   const check = async offset => {
     const {pitch, ...rest} = await read();
