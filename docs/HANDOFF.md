@@ -1,6 +1,6 @@
 # 开发交接
 
-**当前：[V2.12 审查修复](milestones/V2.12.md#审查修复)。** 基于 `05027af` 独立修复，未合并。六项回归通过，预览 `ad785b6` 已重新取证。完整发布复跑通过，硬件验证待汇总。实际设备的视角失控反馈仍需玩家复核；如复现，查看 `#check` 的 `preview.look` 与 `preview.lastSwing`。
+**当前：[V2.12 审查修复](milestones/V2.12.md#审查修复)。** 基于 `05027af` 独立修复，未合并。六项回归通过，预览 `ad785b6` 已重新取证。完整发布复跑 39 项通过，[硬件基准](milestones/V2.12.md#候选硬件复测)持续拆除三轮 P99 超限，暂不按性能达标交付。实际设备的视角失控反馈仍需玩家复核；如复现，查看 `#check` 的 `preview.look` 与 `preview.lastSwing`。
 
 - [跨栋接缝](nyc/structure.md#跨栋接缝)已修复，重跑 `node scripts/check-parts.mjs --sample` 检查离线实体盒。原布局 4 与 4-demo 不兼容，保留旧库。
 - [新证据](nyc/collapse/README.md)覆盖 40 次停稳原位备份、导出和复击重建，44,298 步无异常抬升。默认路线 36/40，通过[变更瞄点补测](milestones/V2.12.md#回归)另外 4 条。保留 [I-10](ISSUES.md) 原路线及无根件限制。未开展逐栋重开恢复。
