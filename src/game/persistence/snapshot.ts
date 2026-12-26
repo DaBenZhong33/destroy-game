@@ -1,6 +1,8 @@
 import { Box3, Quaternion, Vector3 } from 'three/webgpu';
 import archive from '../../../data/nyc/archive.json' with {type:'json'};
-import { inStreet, streetArea } from '../gameplay/walk.ts';
+import source from '../city/orchard.json' with {type:'json'};
+import { inStreet, prepare, streetArea } from '../gameplay/walk.ts';
+import { playerRadius } from '../world/surfaces.ts';
 import { isSample, type StreetScene } from '../city/types.ts';
 import type { Cut } from '../destruction/fracture.ts';
 import { assemblyId, bedrock } from '../destruction/assemblies.ts';
@@ -35,6 +37,12 @@ const within = (v: unknown, min: number, max: number): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
 // 实楼按本栋档案高度给屋顶周围的共振落点留两米余量，其他场景沿用原限高。
 const sampleTops = new Map(archive.buildings.map(b => ['front/'+b.id, b.height.value+2]));
+const sampleCeiling = Math.max(...sampleTops.values());
+// 与 sampleDistrict 和 locomotion 一致：只放行当前布局已装配实楼的米制轮廓。
+const interiors = archive.buildings.map(({id,pieces}) => ({
+  floor:'front/'+id+'/ground/0',
+  inside:prepare(source.buildings.find(b=>b.id===pieces[0].key)!),
+}));
 function localBounds(id:string, box: Record<string,unknown>, layout:StreetScene, debris?:Record<string,unknown>) {
   const top = isSample(layout) && id.startsWith('front/') ? sampleTops.get(assemblyId(id)) ?? 16 : 16;
   // 混合残骸的每个来源都须允许该高度，不能借一片高楼材料绕过限制。
@@ -84,13 +92,17 @@ export function readSnapshot(value: unknown, validPart: (id: string) => boolean,
 
 export function validateSnapshot(value: unknown, validPart: (id: string) => boolean, model?:string,
                                  layout:StreetScene='orchard-1'): value is SaveSnapshot {
+  const sample = isSample(layout);
   if (!record(value) || value.version !== 2 || value.scene !== (model ? 'workshop' : layout) ||
-      value.model !== model || (model && isSample(layout))) return false;
+      value.model !== model || (model && sample) || (!sample && layout!=='orchard-1')) return false;
   const {limit} = streetArea(layout);
   const { player: p, damage, cuts, failed, stress, rubble, sign: s, retained } = value;
-  if (!record(p) || !within(p.x, -limit, limit) || !within(p.z, -limit, limit) || !within(p.y, bedrock-.01, 12) ||
-      (isSample(layout) && !inStreet(p.x,p.z,layout)) ||
+  if (!record(p) || !within(p.x, -limit, limit) || !within(p.z, -limit, limit) ||
+      !within(p.y, bedrock-.01, sample ? sampleCeiling : 12) ||
       !within(p.pitch, -Math.PI / 2, Math.PI / 2) || !Number.isFinite(p.yaw)) return false;
+  const {x,z} = p;
+  if (sample && !inStreet(x,z,layout) &&
+      !interiors.some(({floor,inside})=>inside(x,z,playerRadius) && validPart(floor))) return false;
   if (!Array.isArray(damage) || damage.length > 10000) return false;
   const seen = new Set<string>();
   for (const d of damage) {
@@ -134,7 +146,7 @@ export function validateSnapshot(value: unknown, validPart: (id: string) => bool
     }
   }
   for (const r of rubble) {
-    if (!record(r) || !Number.isInteger(r.level) || !within(r.level, 0, 4) || !rotation(r) ||
+    if (!record(r) || !Number.isInteger(r.level) || !within(r.level, 0, sample ? 5 : 4) || !rotation(r) ||
         !within(r.x, -100, 100) || !within(r.z, -100, 100) ||
         !Array.isArray(r.boxes) || !r.boxes.length) return false;
     if (r.age !== undefined && (!Number.isSafeInteger(r.age) || !within(r.age, 0, 120))) return false;

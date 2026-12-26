@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import archive from '../data/nyc/archive.json' with {type:'json'}
 import {customScene,sampleScene} from '../src/game/city/types.ts'
+import {inStreet} from '../src/game/gameplay/walk.ts'
 import {readSnapshot} from '../src/game/persistence/snapshot.ts'
 
 const rotation={qx:0,qy:0,qz:0,qw:1}
@@ -14,6 +15,54 @@ const base={
   sign:{...rotation,detached:false,held:false,sleeping:true,x:-8.02,y:4.5,z:6.77},
 }
 const read=(save,layout=save.scene)=>readSnapshot(save,()=>true,undefined,layout)
+
+// 固定 537c388 的停稳落脚点；后续实击重录不能覆盖这些历史回归。
+const landings=[
+  [1158170,-11.759283,12.631101,35.148966],
+  [175067,12.155599,7.925294,13.505765],
+  [28458,18.033011,2.068105,-10.602514],
+  [299184,18.812356,3.380843,8.638793],
+  [382407,12.126071,3.527179,39.898959],
+  [509883,-9.486549,2.71155,-37.040296],
+  [788526,13.598148,3.48898,-50.975044],
+  [92850,-8.968597,2.31785,-30.205642],
+]
+
+test('实楼存档：原街道外七个地坪落点和玻璃塔高处残骸可备份并导入原布局',()=>{
+  for(const scene of [sampleScene,customScene]) for(const [id,x,y,z] of landings) {
+    const save={...base,scene,player:{...base.player,x,y,z}}
+    const valid=part=>part==='front/b'+id+'-v1/ground/0'
+    assert.equal(inStreet(x,z,scene),id===1158170)
+    assert.deepEqual(readSnapshot(JSON.parse(JSON.stringify(save)),valid,undefined,scene),save)
+    if(!inStreet(x,z,scene)) assert.equal(readSnapshot(save,()=>false,undefined,scene),undefined)
+    assert.equal(read(save,scene===sampleScene?customScene:sampleScene),undefined)
+  }
+})
+
+test('实楼存档：不放行空地、损坏坐标、越界、非法视角或其他场景的高处玩家',()=>{
+  for (const patch of [{x:50,z:50},{x:56.01},{x:NaN},{z:Infinity},{y:-.32},{y:50},
+    {pitch:Math.PI},{yaw:Infinity}]) {
+    assert.equal(read({...base,player:{...base.player,...patch}}),undefined)
+  }
+  const player={...base.player,y:12.631101}
+  assert.equal(read({...base,scene:'orchard-1',player}),undefined)
+  assert.equal(readSnapshot({...base,scene:'workshop',model:'asset',player},()=>true,'asset'),undefined)
+  assert.equal(read({...base,scene:'orchard20-4'}),undefined)
+})
+
+test('实楼存档：支持滑移解裂至第五级，仍检查级别、盒径、姿态与总量',()=>{
+  const piece={...body,level:5}
+  for (const scene of [sampleScene,customScene]) {
+    assert.ok(read({...base,scene,rubble:[piece]}))
+    for(const patch of [{level:6},{level:4.1},{qw:.5},{boxes:[{...piece.boxes[0],width:21}]}]) {
+      assert.equal(read({...base,scene,rubble:[{...piece,...patch}]}),undefined)
+    }
+  }
+  const low={...piece,y:1,boxes:[{...piece.boxes[0],y:1}]}
+  assert.equal(read({...base,scene:'orchard-1',rubble:[low]}),undefined)
+  assert.equal(read({...base,rubble:Array(1025).fill(piece)}),undefined)
+  assert.equal(read({...base,rubble:[{...piece,boxes:Array(12001).fill(piece.boxes[0])}]}),undefined)
+})
 
 test('实楼存档：两种样本均可恢复逐栋屋顶切口及高层余料、残骸',()=>{
   const cuts=archive.buildings.map(b=>({

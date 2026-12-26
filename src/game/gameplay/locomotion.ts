@@ -84,6 +84,7 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
       if (top <= feet + step + epsilon) floor = Math.max(floor, top);
       else ceiling = Math.min(ceiling, p.y - p.height / 2);
     }
+    const fixedCeiling = ceiling;
     let lift = feet;
     for (const p of fragments) {
       const dx = x - p.x, dz = z - p.z;
@@ -94,7 +95,7 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
         if (span.low < feet + height - epsilon) lift = Math.max(lift, span.high);
       }
     }
-    return { floor, ceiling, lift };
+    return { floor, ceiling, lift, fixedCeiling };
   }
 
   function allowed(x: number, z: number) {
@@ -132,14 +133,41 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
 
     // 仅在移动残块已穿入玩家且下方没有退路时脱困，优先侧移，整片压下时站到落板上。
     if (space.lift > player.y && space.ceiling < space.floor + height - epsilon) {
-      // 实楼公共边另一侧可能就是邻楼。不能一次跨过整面墙脱困；
-      // 只允许一个移动步的侧让，超过时沿当前脚印上到落板表面。
-      const reach=framed?Math.min(.1,dt*6):1.81;
-      escape: for (let r = framed?reach:.15; r>0 && r<=reach; r+=.15) {
+      if (framed) {
+        // 查找比翻越更近的侧出口。只沿原地已发生挤压的残骸脱困，
+        // 路径逐步检查固定墙和楼板；每帧只执行第一步，落物移开即可中止。
+        const stride=Math.min(.1,dt*6);
+        const room=space.fixedCeiling-height-player.y;
+        const rise=space.lift-player.y;
+        const range=rise>room ? 3 : Math.min(1.8,rise);
+        const blocked=new Set<number>();
+        for (let r=stride; r>0 && r<=range+epsilon; r+=stride) {
+          for (let i=0; i<12; i++) {
+            if (blocked.has(i)) continue;
+            const ux=Math.cos(i*Math.PI/6), uz=Math.sin(i*Math.PI/6);
+            const x=player.x+r*ux, z=player.z+r*uz;
+            const next=clearance(x,z,player.y,0);
+            if (!allowed(x,z) || next.fixedCeiling<player.y+height-epsilon) {
+              blocked.add(i);
+              continue;
+            }
+            if (next.ceiling<player.y+height-epsilon) continue;
+            player.x+=stride*ux;
+            player.z+=stride*uz;
+            player.grounded=safe(player);
+            player.vy=0;
+            return;
+          }
+        }
+        player.y+=Math.max(0,Math.min(stride,rise,room));
+        player.vy=0;
+        player.grounded=safe(player);
+        return;
+      }
+      escape: for (let r = .15; r<=1.81; r+=.15) {
         for (let i = 0; i < 12; i++) {
           const angle = i * Math.PI / 6;
           if (move(player.x + r * Math.cos(angle), player.z + r * Math.sin(angle))) {
-            if (framed) return;
             break escape;
           }
         }

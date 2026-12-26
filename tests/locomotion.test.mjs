@@ -24,10 +24,49 @@ test('实楼：落板挤压的侧让与自身移动合计不超过一个奔跑�
   const walk=locomotion({buildings:[],sidewalks:[]},[],[wall])
   const p=playerAt(0,0,0)
   walk.rubble([{boxes:[{...block,height:.2}],matrix:new Matrix4().makeTranslation(0,.6,0)}])
-  walk(p,0,-1,6*dt,false,dt)
-  assert(Math.hypot(p.x,p.z)<=6*dt)
+  for(let i=0;i<10&&!walk.safe(p);i++) {
+    const {x,y,z}=p
+    walk(p,0,-1,6*dt,false,dt)
+    assert(Math.hypot(p.x-x,p.z-z)<=6*dt+1e-6)
+    assert(p.y-y<=.21)
+    assert(p.z<.1)
+  }
   assert(walk.safe(p))
-  close(p.y,.7)
+  assert(p.z<=-.4||Math.abs(p.y-.7)<1e-6)
+})
+
+test('实楼：厚板压顶时沿脚印逐步脱困，不能一次越过整堆或在堆内报停稳',()=>{
+  const walk=locomotion({buildings:[],sidewalks:[]},[],[{...block,x:10,role:'wall'}])
+  const p=playerAt(0,0,0)
+  const stack=Array.from({length:8},(_,i)=>({boxes:[{...block,width:6,height:1.8,depth:6}],
+    matrix:new Matrix4().makeTranslation(0,.9+1.8*i,0)}))
+  walk.rubble(stack)
+  for(let i=0;i<180&&!walk.safe(p);i++) {
+    const y=p.y
+    walk(p,0,0,0,false,dt)
+    assert(p.y>y&&p.y-y<=.21+1e-6)
+    assert.equal(p.grounded,walk.safe(p))
+  }
+  assert(walk.safe(p))
+  close(p.y,14.4)
+})
+
+test('实楼：固定楼板截住上方时沿侧面退出，落块移走后不继续上升',()=>{
+  const slab={...block,role:'slab',y:2,height:.2,depth:5}
+  const walk=locomotion({buildings:[],sidewalks:[]},[],[slab])
+  const p=playerAt(0,0,0)
+  walk.rubble([{boxes:[{...block,height:.5,depth:1}],matrix:new Matrix4().makeTranslation(0,.45,0)}])
+  for(let i=0;i<20&&!walk.safe(p);i++) {
+    const {x,z}=p
+    walk(p,0,0,0,false,dt)
+    assert(Math.hypot(p.x-x,p.z-z)<=.100001)
+    close(p.y,0)
+  }
+  assert(walk.safe(p))
+  assert(Math.abs(p.z)>=.8-1e-6)
+  walk.rubble([])
+  walk(p,0,0,0,false,dt)
+  close(p.y,0)
 })
 
 test('刷新静态墙并替换成斜靠的残块，空角可走，搬开后原处不再阻挡', () => {
