@@ -92,6 +92,92 @@ test('实楼：固定楼板下的宽残骸可逐步侧移到可存档位置，�
   }
 });
 
+// 门心在 x=3.5 的墙上，余下三面封死。1.2 米门扣掉脚印后只剩左右各 .3 米。
+function doorway(angle) {
+  const center = 3.5 * Math.tan(angle);
+  const walls = [
+    {...block, id: 'back', y: 1, x: -3.5, width: .1, depth: 8},
+    ...[-1, 1].flatMap(s => [
+      {...block, id: 'side' + s, y: 1, z: s * 3.5, width: 8, depth: .1},
+      {...block, id: 'door' + s, y: 1, x: 3.5, z: center + s * 3.6, width: .1, depth: 6},
+    ]),
+  ];
+  return locomotion({buildings: [], sidewalks: []}, [], [lowSlab, ...walls]);
+}
+
+test('实楼：6.4 米残骸下沿玩家输入穿过 0 至 30 度的斜向窄门', () => {
+  for (const degrees of [0, 5, 10, 15, 20, 25, 30]) {
+    const angle = degrees * Math.PI / 180;
+    const walk = doorway(angle);
+    const start = () => ({...playerAt(0, 0, 0), yaw: -angle});
+    const control = start();
+    for (let i = 0; i < 50; i++) walk(control, 1, 0, 6 * dt, false, dt);
+    assert(control.x > 4 && walk.safe(control), `${degrees} 度门本身不可通行`);
+
+    const p = start();
+    walk.rubble([pile(6.4)]);
+    for (let i = 0; i < 720 && !walk.safe(p); i++) {
+      const {x, z} = p;
+      walk(p, 1, 0, 6 * dt, true, dt);
+      assert(Math.hypot(p.x - x, p.z - z) <= .100001);
+      close(p.z, p.x * Math.tan(angle));
+      assert.equal(p.grounded, walk.safe(p));
+    }
+    assert(p.x >= 3.5 && walk.safe(p), `${degrees} 度出口仍被困`);
+    close(p.y, 0);
+  }
+});
+
+test('实楼：窄门每半度扫查，静止、反向或斜推撞墙也能逐步脱困', () => {
+  for (let degrees = -30; degrees <= 30; degrees += .5) {
+    const angle = degrees * Math.PI / 180;
+    const walk = doorway(angle), fixed = doorway(angle);
+    walk.rubble([pile(6.4)]);
+    // 对准门心、静止、朝后墙、沿世界 X 轴、偏离门心约 11 度。
+    for (const [right, yaw] of [[1, -angle], [0, 0], [-1, 0], [1, 0], [1, -angle - .19]]) {
+      const p = {...playerAt(0, 0, 0), yaw};
+      for (let i = 0; i < 90 && !walk.safe(p); i++) {
+        const {x, z} = p;
+        walk(p, right, 0, 6 * dt, true, dt);
+        assert(Math.hypot(p.x - x, p.z - z) <= .100001);
+        assert(fixed.safe(p), '不得抬升或穿过固定墙');
+      }
+      assert(p.x >= 3.5 && walk.safe(p), `${degrees} 度出口、输入 ${right}、朝向 ${yaw} 仍被困`);
+    }
+  }
+});
+
+test('实楼：密集残块跨格探路与整板一致，离开堆积前不能报停稳', () => {
+  const angle = -20 * Math.PI / 180;
+  const walk = doorway(angle), solid = doorway(angle);
+  walk.rubble([{
+    boxes: Array.from({length: 32 * 32}, (_, i) => ({
+      ...block, x: (i % 32 - 15.5) * .2, z: (Math.floor(i / 32) - 15.5) * .2,
+      width: .2, depth: .2, height: .5,
+    })),
+    matrix: new Matrix4().makeTranslation(0, .45, 0),
+  }]);
+  solid.rubble([pile(6.4)]);
+  const p = playerAt(0, 0, 0), reference = playerAt(0, 0, 0);
+  for (let i = 0; i < 90 && !walk.safe(p); i++) {
+    walk(p, 0, 0, 0, false, dt);
+    solid(reference, 0, 0, 0, false, dt);
+    assert.deepEqual(p, reference);
+    assert.equal(walk.safe(p), solid.safe(reference));
+  }
+  assert(p.x >= 3.5 && walk.safe(p));
+});
+
+test('实楼：玩家输入指向可达出口时优先于更近的固定方向', () => {
+  const walk = locomotion({buildings: [], sidewalks: []}, [], [lowSlab]);
+  walk.rubble([pile(6.4)]);
+  const p = playerAt(0, 0, 0);
+  walk(p, -.3, .4, stride, false, dt);
+  close(p.x, -.06);
+  close(p.z, -.08);
+  close(p.y, 0);
+});
+
 test('实楼：宽残骸下没有可用出口时不穿墙，打开一侧后重新探路', () => {
   const walls = [-1, 1].flatMap(s => [
     {...block, id: 'x' + s, x: s * 3.5, y: 1, width: .2, depth: 8},

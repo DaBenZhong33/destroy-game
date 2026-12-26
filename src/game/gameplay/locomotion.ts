@@ -5,10 +5,14 @@ import { inStreet, prepare, type Player } from './walk.ts';
 import {assemblies, road, bedrock} from '../destruction/assemblies.ts';
 import {playerRadius as radius, SurfaceIndex} from '../world/surfaces.ts';
 
-const height = 1.8, maxStep = .21, epsilon = 1e-6;
-const escapeDirections = Array.from({length: 12}, (_, i) => ({
-  ux: Math.cos(i * Math.PI / 6), uz: Math.sin(i * Math.PI / 6),
-}));
+const height = 1.8, maxStep = .21, maxEscapeStep = .1, epsilon = 1e-6;
+function directions(count: number, offset = 0) {
+  return Array.from({length: count}, (_, i) => {
+    const angle = (i + offset) * 2 * Math.PI / count;
+    return {ux: Math.cos(angle), uz: Math.sin(angle)};
+  });
+}
+const escapeDirections = directions(12);
 
 type Piece = {boxes: readonly ApartmentPart[]; matrix: Matrix4};
 type Rotated = {x: number; y: number; z: number; w: number; h: number; d: number; box: ApartmentPart; m: Matrix4['elements']};
@@ -76,7 +80,7 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
     fragments.length = used;
   }
 
-  function clearance(x: number, z: number, feet: number, step: number) {
+  function clearance(x: number, z: number, feet: number, step: number, blockers?: Rotated[]) {
     let floor = dug ? bedrock : sidewalks.some(hit => hit(x, z, radius)) ? .15 : 0;
     let ceiling = Infinity;
     const local = index.at(x,z);
@@ -89,7 +93,9 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
     }
     const fixedCeiling = ceiling;
     let lift = feet;
-    for (const p of fragments) {
+    for (const p of blockers ?? fragments) {
+      // 侧向探路只需要知道是否挡身；实际移动和存档仍取完整断面。
+      if (blockers && ceiling < feet + height - epsilon) break;
       const dx = x - p.x, dz = z - p.z;
       if (Math.abs(dx) >= p.w || Math.abs(dz) >= p.d || !column(p, dx, dz, span)) continue;
       if (span.high <= feet + step + epsilon) floor = Math.max(floor, span.high);
@@ -111,6 +117,50 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
     if (!allowed(x, z)) return false;
     const space = clearance(x, z, y, 0);
     return Math.abs(space.floor - y) < .01 && space.ceiling >= y + height - epsilon;
+  }
+  function sideExit(player: Player, dx: number, dz: number, stride: number, range: number) {
+    if (stride <= 0) return;
+    const head = player.y + height - epsilon;
+    const blockers = fragments.filter(p => p.y + p.h > player.y + epsilon && p.y - p.h < head);
+    // 密集探测只在本步内复用经过的米格。旋转盒的水平包围范围已含脚印半径。
+    const cells = new Map<string, Rotated[]>();
+    function nearby(x: number, z: number) {
+      if (blockers.length < 32) return blockers;
+      const i = Math.floor(x), j = Math.floor(z), key = i + ',' + j;
+      let local = cells.get(key);
+      if (!local) {
+        local = blockers.filter(p => Math.abs(p.x - i - .5) <= p.w + .5 && Math.abs(p.z - j - .5) <= p.d + .5);
+        cells.set(key, local);
+      }
+      return local;
+    }
+    let reach = 0;
+    function search(dirs: typeof escapeDirections) {
+      const open = new Set(dirs);
+      for (let r = stride; open.size && r <= range + epsilon; r += stride) {
+        reach = Math.max(reach, r);
+        for (const dir of open) {
+          const x = player.x + r * dir.ux, z = player.z + r * dir.uz;
+          const next = allowed(x, z) && clearance(x, z, player.y, 0, nearby(x, z));
+          if (!next || next.fixedCeiling < head) open.delete(dir);
+          else if (next.ceiling >= head) return dir;
+        }
+      }
+    }
+
+    const length = Math.hypot(dx, dz);
+    if (length > epsilon) {
+      const preferred = search([{ux: dx / length, uz: dz / length}]);
+      if (preferred) return preferred;
+    }
+    const nearest = search(escapeDirections);
+    if (nearest || range !== Infinity) return nearest;
+
+    // 顶板封住上方才补查中线。最远处半个扇区的弧长不超过一步时停止。
+    for (let count = escapeDirections.length; Math.PI * reach / count > maxEscapeStep; count *= 2) {
+      const exit = search(directions(count, .5));
+      if (exit) return exit;
+    }
   }
   function movePlayer(player: Player, right: number, forward: number, distance: number, jump: boolean, dt: number) {
     if (jump && player.grounded) {
@@ -137,33 +187,18 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
     // 仅在移动残块已穿入玩家且下方没有退路时脱困，优先侧移，整片压下时站到落板上。
     if (space.lift > player.y && space.ceiling < space.floor + height - epsilon) {
       if (framed) {
-        // 能翻越时只找近侧出口；固定顶板挡住时，各方向搜到净空、固定墙或场地边界。
-        // 每帧只执行第一步，落物移开即可中止。
-        const stride=Math.min(.1,dt*6);
-        const room=space.fixedCeiling-height-player.y;
-        const rise=space.lift-player.y;
-        const range=rise>room ? Infinity : Math.min(height,rise);
-        const open=new Set(escapeDirections);
-        for (let r=stride; r>0 && r<=range+epsilon && open.size; r+=stride) {
-          for (const direction of open) {
-            const {ux,uz}=direction;
-            const x=player.x+r*ux, z=player.z+r*uz;
-            const next=allowed(x,z) && clearance(x,z,player.y,0);
-            if (!next || next.fixedCeiling<player.y+height-epsilon) {
-              open.delete(direction);
-              continue;
-            }
-            if (next.ceiling<player.y+height-epsilon) continue;
-            player.x+=stride*ux;
-            player.z+=stride*uz;
-            player.grounded=safe(player);
-            player.vy=0;
-            return;
-          }
-        }
-        player.y+=Math.max(0,Math.min(stride,rise,room));
-        player.vy=0;
-        player.grounded=safe(player);
+        // 每帧只执行已查通路径的第一步，落物移开即可中止。
+        const stride = Math.min(maxEscapeStep, dt * 6);
+        const room = space.fixedCeiling - height - player.y;
+        const rise = space.lift - player.y;
+        const range = rise > room ? Infinity : Math.min(height, rise);
+        const exit = sideExit(player, dx, dz, stride, range);
+        if (exit) {
+          player.x += stride * exit.ux;
+          player.z += stride * exit.uz;
+        } else player.y += Math.max(0, Math.min(stride, rise, room));
+        player.vy = 0;
+        player.grounded = safe(player);
         return;
       }
       escape: for (let r = .15; r<=1.81; r+=.15) {
