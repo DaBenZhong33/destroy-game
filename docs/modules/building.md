@@ -4,10 +4,10 @@
 
 [立面](../../src/game/city/facades.ts)读轮廓和高度，普通楼由编号选砖色，样板用固定色。[样板房间](../../src/game/world/apartment.ts)、[外壳](../../src/game/world/shell.ts)及[窗户](../../src/game/world/windows.ts)共同提供部件。其他楼没有完整室内，高层显示不代表可拆。
 
-[实楼样本](../nyc/scene.md)从[独立档案](../../data/nyc/archive.json)和完整快照读取 20 栋。[分面布局](../../src/game/city/sample.ts)合并共线街边，[样本立面](../../src/game/city/sampleFacade.ts)在原环上排门窗。临街墙色优先取逐面观测，缺色明确回退。带门牌的首层与上部楼层共用分段坐标。样本仅有外壳，不装配 120 号室内、灯牌或水塔。
+[实楼样本](../nyc/scene.md)从[独立档案](../../data/nyc/archive.json)和完整快照读取 20 栋。[分面布局](../../src/game/city/sample.ts)合并共线街边，[样本立面](../../src/game/city/sampleFacade.ts)在原环上排门窗。临街墙色优先取逐面观测，缺色明确回退。带门牌的首层与上部楼层共用分段坐标。[全楼生成](../nyc/structure.md)共用同一套墙带、柱梁、楼板和屋顶实体，不装配 120 号室内、灯牌或水塔。
 
 [墙体拼接](../../src/game/world/frontage.ts)：同环相邻厚墙形成凸直角时，一面通长，另一面只缩短端块，优先保留临街面。碰撞盒以共同角点定位，显示沿原方向；相邻厚墙变为薄片后恢复全长。凹角、斜边、单面薄片不套用直角规则。新增生成器须验证[转角不重复占材、不漏缝](../milestones/V2.9.md#缺陷回归)。
 
-规划：[V2.11](../milestones/V2.11.md) 确定楼板标高和预留洞口，[V2.14](../milestones/V2.14.md) 在同一结构上生成房间、楼梯、装修与陈设。按需加载室内细节时，须联查[步行与物理边界](world.md)、[承重](destruction.md)和[存档](persistence.md)，不能因卸载房间而移除楼体支撑或重置破坏。
+[V2.11](../milestones/V2.11.md) 已确定楼板标高和预留洞口，[V2.14](../milestones/V2.14.md) 在同一结构上生成房间、楼梯、装修与陈设。按需加载室内细节时，须联查[步行与物理边界](world.md)、[承重](destruction.md)和[存档](persistence.md)，不能因卸载房间而移除楼体支撑或重置破坏。
 
 回归查[公寓](../../tests/apartment.test.mjs)、[立面](../../tests/frontage.test.mjs)、[窗户](../../tests/windows.test.mjs)及[逐面测试](../../tests/nyc-sample.test.mjs)。

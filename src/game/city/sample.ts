@@ -8,7 +8,7 @@ export type Run = {
 };
 export type SampleFront = Run & {
   key:string; face:Face; color:string; rows:number[]; doors:number; shops:number; plaque:number;
-  style:Style; escape:boolean; height:number; rise:number; cap:number;
+  style:Style; escape:boolean; height:number; rise:number;
 };
 export type SamplePlan = {record:Record; fronts:SampleFront[]};
 export const shopTop = 3.78;
@@ -68,8 +68,6 @@ function plan(record:Record, b:Building):SamplePlan {
   const height=record.height.value, floors=record.floors.value;
   if (height!==b.height || floors<2) throw new Error('实楼高度或层数不符 '+record.id);
   const rise=(height-shopTop)/(floors-1);
-  // 在完整楼层交界结束可拆墙，避免上下两种网格在同一个窗洞中重叠。
-  const cap=shopTop+Math.ceil((10.5-shopTop)/rise)*rise;
   const fronts=record.faces.flatMap(face=>{
     const key=b.id+'/'+face.id, style=styles.get(key)??plain;
     const color=face.color.value??(face.material.value==='玻璃'?'#526574':'#948c80');
@@ -83,7 +81,7 @@ function plan(record:Record, b:Building):SamplePlan {
       const plaque=28+archive.buildings.indexOf(record);
       const doors=wide ? face.doors.value??Math.max(1,shops) : 0;
       return {...run,key,face,style,color,rows,doors,shops,plaque,escape:wide && face.escape.value===true,
-        height,rise,cap};
+        height,rise};
     });
   });
   return {record,fronts};

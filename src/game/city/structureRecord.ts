@@ -1,6 +1,23 @@
 import type {Part} from '../engine/types.ts';
 import {shopTop,type SamplePlan} from './sample.ts';
 import {sampleScene,type StreetScene} from './types.ts';
+import type {Building} from './types.ts';
+
+export type Rect={x0:number;x1:number;z0:number;z1:number};
+export function core(b:Building,plan:SamplePlan) {
+  const xs=b.rings[0].map(p=>p[0]), zs=b.rings[0].map(p=>p[1]);
+  const x=(Math.min(...xs)+Math.max(...xs))/2, z=(Math.min(...zs)+Math.max(...zs))/2;
+  const alongX=Math.max(...xs)-Math.min(...xs)>Math.max(...zs)-Math.min(...zs);
+  function rect(u:number,v:number,w:number,d:number) {
+    const [a,c,dx,dz]=alongX ? [x+u,z+v,w/2,d/2] : [x+v,z+u,d/2,w/2];
+    return {x0:a-dx,x1:a+dx,z0:c-dz,z1:c+dz};
+  }
+  const holes=[{type:'stairs',...rect(0,0,4.1,2)}];
+  if (plan.record.floors.value>=7) holes.push({type:'lift',...rect(0,3,2,2)});
+  const beams=[-1,1].map(s=>rect(0,s*1.16,4.96,.28));
+  const columns=[-1,1].flatMap(s=>[-1,1].map(t=>rect(t*2.31,s*1.16,.34,.28)));
+  return {holes,beams,columns};
+}
 
 export const bearingMember = (p:Part) => !!p.role && !['trim','door','window'].includes(p.role);
 
@@ -31,9 +48,10 @@ export function contacts(parts:readonly Part[], visit:(a:Part,b:Part)=>void) {
   }
 }
 
-export function structureRecord(plan:SamplePlan, parts:readonly Part[], layout:StreetScene=sampleScene) {
+export function structureRecord(b:Building,plan:SamplePlan, parts:readonly Part[], layout:StreetScene=sampleScene) {
   const {id,pieces,height,floors}=plan.record;
   const stories=levels(plan);
+  const {holes}=core(b,plan);
   const members=parts.map(p=>{
     if (!p.id.startsWith('front/'+id+'/') || !p.role) throw new Error('未登记的结构部件 '+p.id);
     const level=p.role==='foundation' ? 0 :
@@ -49,6 +67,7 @@ export function structureRecord(plan:SamplePlan, parts:readonly Part[], layout:S
   });
   return {id,layout,source:{pieces,height,floors},
     structure:{method:'template',confidence:'low',source:'orchard-frame-1'},
-    stories:stories.map(s=>({...s,entrances:members.filter(p=>p.level===s.level && p.role==='door').map(p=>p.id)})),
+    stories:stories.map(s=>({...s,holes:s.level===1?[]:holes,
+      entrances:members.filter(p=>p.level===s.level && p.role==='door').map(p=>p.id)})),
     members};
 }

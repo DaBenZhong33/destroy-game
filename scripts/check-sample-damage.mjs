@@ -5,7 +5,7 @@ import {launch,streetPage} from './nyc/browser.mjs'
 import {sampleScene} from '../src/game/city/types.ts'
 
 const corner='front/b719052-v1/o/'
-const wall=corner+'170', pane=corner+'8', rail=corner+'63'
+const wall=corner+'287', pane=corner+'8', rail=corner+'63'
 const tower='front/b1158170-v1/o/', row='front/b28458-v1/r/'
 await mkdir('checks',{recursive:true})
 const folder=await mkdtemp('checks/sample-damage-')
@@ -146,12 +146,13 @@ async function run({page,ready,press,check,name},touch) {
   assert.deepEqual(materials,['brick','glass','glass','glass','metal'])
 
   // 从垂直的两条街瞄准同一角柱，另一面墙退到柱后，不能挡住或重复受击。
-  const post='front/b719052-v1/r/385', adjoining=corner+'174'
+  const post=corner+'331', adjoining='front/b719052-v1/r/505'
   await aim(-6.55,7.835)
   await damage(post,adjoining,'墙角东面',6,true)
-  assert.equal(await page.evaluate(()=>preview.target()?.id),'front/b719052-v1/r/386','墙角未贯通至下一段墙')
-  await aim(-7.25,6.6,.24,Math.PI-Math.atan(.5))
-  await damage(post,adjoining,'墙角北面',1,true)
+  assert.equal(await page.evaluate(()=>preview.target()?.id),adjoining,'墙角未贯通至下一段墙')
+  await aim(-7.68,6.95,0,Math.PI)
+  await damage(post,adjoining,'墙角北面',6,true)
+  assert.equal(await page.evaluate(()=>preview.target()?.id),corner+'332','北面未贯通至下一段墙')
   await faceWall()
   const intact=await damage(wall,pane,'砖墙')
   assert.equal(await page.evaluate(()=>preview.target()?.id),wall,'浅坑被误判为打穿')
@@ -166,7 +167,7 @@ async function run({page,ready,press,check,name},touch) {
   else await page.keyboard.press('Digit2')
   await aim(19.055,-4.75,.97,0)
   await damage(row+'30',row+'8','二层宽窗')
-  assert.equal(await page.evaluate(()=>preview.target()),null,'二层宽窗仍有遮挡')
+  assert.match(await page.evaluate(()=>preview.target()?.id),/^front\/b28458-v1\/slab\//,'二层宽窗未贯通至上方楼板')
   await aim(-4.6,11.46,.38)
   await strike(corner+'48')
   await ticks(30)
@@ -183,7 +184,7 @@ async function run({page,ready,press,check,name},touch) {
   await aim(-4.6,10,-.54)
   await shot('失托')
   const sampleFile=await backup(sampleScene)
-  for(const scene of ['orchard20-1','orchard20-2']){
+  for(const scene of ['orchard20-1','orchard20-2','orchard20-3','orchard20-3-demo']){
     await reject(Buffer.from(JSON.stringify({...JSON.parse(sampleFile.toString('utf8')),scene})),fallen)
   }
   await reject(oldFile,fallen)

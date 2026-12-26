@@ -9,7 +9,7 @@ export const cell = (p: Point) => index(columns, p.x) + 4 * index(rows, p.z) + (
 export const structural = (p: Part) => p.kind === 'wall' || p.kind === 'floor' || p.kind === 'step';
 export const baseId = (id: string) => id.split('@')[0];
 export const foundation = (p: Pick<Part,'id'>) => baseId(p.id) === '120/slab/ground' || p.id.startsWith('shell/threshold');
-export const groundPart = (p: Pick<Part,'id'>) => road(p.id) || foundation(p);
+export const groundPart = (p: Pick<Part,'id'>) => road(p.id) || foundation(p) || /^front\/b\d+-v1\/ground\//.test(p.id);
 
 export function partition(parts: Part[]): Part[] {
   // 只沿跨度分区，保持薄板厚度、门洞和台阶原样。纹理始终按分区前坐标采样。

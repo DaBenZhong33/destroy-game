@@ -32,7 +32,7 @@ if (sample) {
   const sampleParts=data.parts.filter(p=>p.id.startsWith('front/b'));
   const buildings = Map.groupBy(sampleParts,p=>p.id.split('/')[1]);
   assert.deepEqual(new Set(buildings.keys()),new Set(sites.map(s=>s.id)));
-  assert.equal(sampleParts.length,7169);
+  assert.equal(sampleParts.length,33387);
   console.log('街具部件',parts.size-sampleParts.length);
   for(const kind of ['bin','pole','tree','hydrant','car']){
     assert(data.parts.some(p=>p.id.startsWith('prop/'+kind+':')),kind);
@@ -44,6 +44,10 @@ if (sample) {
     const byFace = Map.groupBy(group,p=>p.id.split('/')[2]);
     const side = byFace.get('side') ?? [];
     byFace.delete('side');
+    for(const role of ['ground','foundation','column','beam','slab','roof']) {
+      assert(byFace.get(role)?.every(p=>p.role===role),id+' '+role);
+      byFace.delete(role);
+    }
     assert.deepEqual(new Set(byFace.keys()),new Set(Object.keys(faces)),id);
     const fronts = [...byFace.values()].flat();
     const walls = fronts.filter(p=>p.material==='brick' || p.material==='concrete');

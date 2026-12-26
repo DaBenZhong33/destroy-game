@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu';
+import archive from '../../../data/nyc/archive.json' with {type:'json'};
 import type { City } from './types.ts';
 import type { ApartmentPart as Part } from '../world/apartment.ts';
 import type { WorldState } from '../world/state.ts';
@@ -19,7 +20,7 @@ export function roadTiles(city: City) {
   const apartment = !isSample(city.layout);
   const grid = new Uint8Array(size * size).fill(1);
   const index = (n: number) => Math.min(size, Math.max(0, Math.ceil((n + limit) * 10 - .5)));
-  for (const {rings} of city.sidewalks) {
+  function fill(rings: number[][][], value: number) {
     const rows: number[][] = Array.from({length: size}, () => []);
     for (const ring of rings) for (let i = 1; i < ring.length; i++) {
       const [x,z] = ring[i - 1], [u,v] = ring[i];
@@ -30,9 +31,10 @@ export function roadTiles(city: City) {
     }
     rows.forEach((row,j) => {
       row.sort((a,b) => a-b);
-      for (let i = 1; i < row.length; i += 2) grid.fill(2, j*size+row[i-1], j*size+row[i]);
+      for (let i = 1; i < row.length; i += 2) grid.fill(value, j*size+row[i-1], j*size+row[i]);
     });
   }
+  for (const {rings} of city.sidewalks) fill(rings, 2);
   for (const {points} of city.curbs) for (let i = 1; i < points.length; i++) {
     const [x,z] = points[i-1], dx = points[i][0]-x, dz = points[i][1]-z;
     const steps = Math.ceil(Math.hypot(dx,dz)*30);
@@ -41,6 +43,11 @@ export function roadTiles(city: City) {
       if (Math.max(Math.abs(u),Math.abs(v)) > limit) continue;
       for (let j = index(v-.09); j < index(v+.09); j++) grid.fill(3,j*size+index(u-.09),j*size+index(u+.09));
     }
+  }
+  // 实楼首层自带地坪。按外环逐格退让，保留凹入入口与退界处的人行道。
+  if (!apartment) {
+    const ids = new Set(archive.buildings.map(b => b.id));
+    for (const {id, rings} of city.buildings) if (ids.has(id)) fill(rings, 0);
   }
   // 120 号首层楼板和门槛已有独立的可拆实体。
   const edgeX = (i: number) => apartment && i === index(-22.65) ? -22.65 : apartment && i === index(-7.65) ? -7.65 : i/10-limit;

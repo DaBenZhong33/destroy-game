@@ -66,7 +66,7 @@ export function frontage() {
 
 // 路口轮廓带有约半度的测绘偏转。碰撞和切削用短轴对齐分段，贴图仍沿测绘方向连续取样。
 export class StreetFront extends Front {
-  private readonly openings: Opening[] = [];
+  readonly openings: Opening[] = [];
   private readonly horizontal: boolean;
   private readonly along: number;
   private readonly inward: number;

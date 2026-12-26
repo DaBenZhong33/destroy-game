@@ -82,7 +82,7 @@ export class WorldState {
     if (!local) return rising ? Infinity : 0;
     let y = rising ? Infinity : bedrock;
     for (const p of local) {
-      if (ceiling===undefined && !road(p.id) && !p.id.startsWith('120/slab/ground')) continue;
+      if (ceiling===undefined && !road(p.id) && !p.id.startsWith('120/slab/ground') && p.role!=='ground') continue;
       if (Math.abs(p.x-x)>p.width/2+1e-6 || Math.abs(p.z-z)>p.depth/2+1e-6) continue;
       if (ceiling!==undefined && (rising ? p.y+p.height/2<ceiling : p.y-p.height/2>ceiling)) continue;
       if (this.missing.has(p.id)) continue;

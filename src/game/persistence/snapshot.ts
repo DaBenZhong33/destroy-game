@@ -1,8 +1,9 @@
 import { Box3, Quaternion, Vector3 } from 'three/webgpu';
+import archive from '../../../data/nyc/archive.json' with {type:'json'};
 import { inStreet, streetArea } from '../gameplay/walk.ts';
 import { isSample, type StreetScene } from '../city/types.ts';
 import type { Cut } from '../destruction/fracture.ts';
-import { bedrock } from '../destruction/assemblies.ts';
+import { assemblyId, bedrock } from '../destruction/assemblies.ts';
 import { groundPart } from '../destruction/structure.ts';
 
 type Pose = { x: number; y: number; z: number; qx: number; qy: number; qz: number; qw: number };
@@ -32,10 +33,15 @@ const record = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const within = (v: unknown, min: number, max: number): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
-// 街边整根装饰条的另一端可伸出可步行区。
-function localBounds(id:string, box: Record<string,unknown>, layout:StreetScene) {
+// 实楼按本栋档案高度给屋顶周围的共振落点留两米余量，其他场景沿用原限高。
+const sampleTops = new Map(archive.buildings.map(b => ['front/'+b.id, b.height.value+2]));
+function localBounds(id:string, box: Record<string,unknown>, layout:StreetScene, debris?:Record<string,unknown>) {
+  const top = isSample(layout) && id.startsWith('front/') ? sampleTops.get(assemblyId(id)) ?? 16 : 16;
+  // 混合残骸的每个来源都须允许该高度，不能借一片高楼材料绕过限制。
+  if (debris && !within(debris.y,-2,Math.max(32,top))) return false;
+  // 街边整根装饰条的另一端可伸出可步行区。
   const limit = streetArea(layout).limit + (id.startsWith('front/') ? 13 : 3);
-  return within(box.x,-limit,limit) && within(box.y,-1,16) && within(box.z,-limit,limit);
+  return within(box.x,-limit,limit) && within(box.y,-1,top) && within(box.z,-limit,limit);
 }
 
 function rotation(v: Record<string, unknown>) {
@@ -129,7 +135,7 @@ export function validateSnapshot(value: unknown, validPart: (id: string) => bool
   }
   for (const r of rubble) {
     if (!record(r) || !Number.isInteger(r.level) || !within(r.level, 0, 4) || !rotation(r) ||
-        !within(r.x, -100, 100) || !within(r.y, -2, 32) || !within(r.z, -100, 100) ||
+        !within(r.x, -100, 100) || !within(r.z, -100, 100) ||
         !Array.isArray(r.boxes) || !r.boxes.length) return false;
     if (r.age !== undefined && (!Number.isSafeInteger(r.age) || !within(r.age, 0, 120))) return false;
     if (r.damped !== undefined && (r.damped !== true || r.age !== 120)) return false;
@@ -137,7 +143,7 @@ export function validateSnapshot(value: unknown, validPart: (id: string) => bool
     if (count > 12000) return false;
     for (const b of r.boxes) {
       if (!record(b) || typeof b.id !== 'string' || !validPart(b.id) ||
-          !localBounds(b.id,b,layout) ||
+          !localBounds(b.id,b,layout,r) ||
           !within(b.width, Number.MIN_VALUE, 20) || !within(b.height, Number.MIN_VALUE, 20) ||
           !within(b.depth, Number.MIN_VALUE, 20)) return false;
     }
