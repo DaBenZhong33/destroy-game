@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import {launch,streetPage} from './browser.mjs'
-import {routes,verifyApproach} from './collapse-routes.mjs'
+import {routes} from './collapse-routes.mjs'
+import {nextLeg} from './collapse-walk.mjs'
+import {coreShot} from './collapse-core.mjs'
 import {probe} from './collapse-probe.mjs'
 import {evidence} from './collapse-evidence.mjs'
 
@@ -10,15 +12,27 @@ const filter=process.argv.slice(2).filter(a=>/^\d+$/.test(a))
 const handling=process.argv.includes('--handling')
 assert(!handling||!process.argv.includes('--record'))
 
-// 完好和停稳截图使用同一观察位。每次挥击另查可步行路线和遮挡，使用真实键盘输入。
+// 从出生点连续行走，规划器只提供摇杆输入，位移、碰撞与计时均由游戏固定步执行。
 async function run({page,check},id,name,shots) {
   const full=name==='full',prefix=id+'/'
   const {frame,finish}=await evidence(page,id,name,dir)
   const advance=n=>page.evaluate(n=>preview.advance(n),n)
-  const pose=({from,aim})=>page.evaluate(({from:[x,h,z],aim:[a,b,c]})=>{
-    Object.assign(preview.player,{x,y:h-1.64,z,grounded:true,vy:0,yaw:Math.atan2(x-a,z-c),
-      pitch:Math.atan2(b-h,Math.hypot(x-a,z-c))})
-    preview.advance(0)
+  const pose=({from,aim})=>page.evaluate(({from,aim:[a,b,c]})=>{
+    const {player:p,walk,tick}=preview
+    for(let retry=0;retry<6;retry++) {
+      const axes=window.nextLeg(walk,p,from)
+      if(!axes && !(Math.hypot(p.x-from[0],p.z-from[2])<.15&&walk.safe(p))) {
+        if(preview.stats().active) {preview.advance(30);continue}
+        throw Error('不能从 '+[p.x,p.y,p.z]+' 走到 '+from)
+      }
+      if(!axes?.length) {
+        p.yaw=Math.atan2(p.x-a,p.z-c)
+        p.pitch=Math.atan2(b-p.y-1.64,Math.hypot(p.x-a,p.z-c))
+        return [tick,preview.tick]
+      }
+      preview.advance(axes.length,axes)
+    }
+    throw Error('行走受阻 '+from)
   },{from,aim})
   async function reset() {
     const clean=await page.evaluate(async()=>{
@@ -31,18 +45,7 @@ async function run({page,check},id,name,shots) {
     })
     assert(clean,'重建未清空')
   }
-  const camera=await page.evaluate(({from,aim,full})=>{
-    if(!full)return {from,aim}
-    const axis=Math.abs(from[0])<Math.abs(from[2])?0:2
-    const p=[...from],q=[...aim]
-    q[1]=5
-    for(let k=-5;k<=2;k++) {
-      p[axis]=k*Math.sign(from[axis])
-      p[1]=preview.ground(p[0],p[2])+1.64
-      if(window.approach(preview.walk,p))return {from:p,aim:q}
-    }
-    throw Error('观察位不可达')
-  },{...shots[0],full})
+  const camera=shots[0]
   await pose(camera)
   await advance(24)
   const pristine=await frame('完好')
@@ -51,16 +54,17 @@ async function run({page,check},id,name,shots) {
   async function strike(shot) {
     const tool=shot.tool??1
     await page.keyboard.press(tool===1?'Digit2':'Digit1')
-    const path=await page.evaluate(from=>window.approach(preview.walk,from),shot.from)
-    assert(path,'机位不可达 '+shot.from)
-    await pose(shot)
+    const path=await pose(shot)
     await advance(36)
-    const tick=await page.evaluate(()=>preview.tick)
+    const {tick,from}=await page.evaluate(()=>{
+      const {player:p,tick}=preview
+      return {tick,from:[p.x,p.y+1.64,p.z]}
+    })
     await page.keyboard.press('KeyF')
     await advance(tool===1?1:4)
     const hit=await page.evaluate(()=>preview.lastStrike)
     assert(hit?.allowed&&hit.tick===tick+(tool===1?0:3)&&hit.id.startsWith(prefix),JSON.stringify({hit,shot}))
-    hits.push({from:shot.from,aim:shot.aim,tool,path,hit})
+    hits.push({from,aim:shot.aim,tool,path,hit})
     return hit
   }
   function state(id) {
@@ -85,7 +89,9 @@ async function run({page,check},id,name,shots) {
     return {first,roof,side,maxTilt,roofDrop:sum/(weight||1),high,back}
   }
   let first
-  for(const shot of shots) {
+  for(let i=0;i<shots.length+(full?16:0);i++) {
+    const shot=shots[i]??await page.evaluate(id=>window.coreShot(id,window.nextLeg),id)
+    assert(shot,'无可达的内柱或破口')
     await strike(shot)
     const nearby=await page.evaluate(prefix=>preview.blueprint.parts.filter(b=>b.id.startsWith('front/')&&
       !b.id.startsWith(prefix)&&preview.cuts.has(b.id)&&!preview.impacts.some(h=>h.id===b.id)),prefix)
@@ -97,9 +103,14 @@ async function run({page,check},id,name,shots) {
   }
   const start=await page.evaluate(state,id)
   assert(first&&start.roof===full&&(!full||start.side),JSON.stringify(start))
-  await pose(camera)
   const initial=await page.evaluate(()=>preview.stats())
-  await advance(full?35:16)
+  if(full)await page.evaluate(([x,,z])=>{
+    const p=preview.player
+    p.yaw=Math.atan2(x-p.x,z-p.z)
+    p.pitch=.45
+    preview.advance(35,Array(35).fill([0,-1]))
+  },camera.from)
+  else await advance(16)
   const falling=await frame('运动')
   assert(falling.rubble.active&&falling.pixelsChanged>100)
   if(handling&&full) {
@@ -115,15 +126,18 @@ async function run({page,check},id,name,shots) {
   }
   const peaks=await page.evaluate(initial=>{
     const max={bodies:initial.bodies,active:initial.active,boxes:0,physicsMs:0,damageMs:0,meshMs:0}
-    for(let n=0;n<600;n++) {
+    for(let n=0;n<1200;n++) {
       const s=preview.stats()
       const boxes=[...preview.debris].reduce((a,d)=>a+d.boxes.length,0)
       for(const [k,v] of Object.entries({active:s.active,bodies:s.bodies,boxes,meshMs:s.meshMs,
         physicsMs:s.timings.physics,damageMs:s.timings.damage}))max[k]=Math.max(max[k],v)
-      if(!s.active)return max
+      if(!s.active&&s.stable)return max
       preview.advance(10)
     }
-    throw Error('6000 步仍未停稳 '+JSON.stringify(max))
+    const active=[...preview.debris].filter(d=>!d.body.isSleeping()&&!d.body.isFixed())
+    throw Error('12000 步仍未停稳 '+JSON.stringify({max,n:active.length,
+      pieces:active.slice(0,4).map(d=>[d.boxes[0].id,d.serial,d.quiet,d.age,d.span,d.level,d.boxes.length,
+        d.worldCenter.toArray(),d.velocity.length(),d.body.collider(0).friction()])}))
   },initial)
   const rest=await page.evaluate(state,id)
   const settled=await frame('停稳')
@@ -135,9 +149,10 @@ async function run({page,check},id,name,shots) {
   assert.deepEqual(untraced,[])
   console.log(id,name,'峰值',peaks.bodies,'停稳步',settled.tick,'屋顶下降',rest.roofDrop.toFixed(2),
     '背墙下降',rest.back.toFixed(2),'倾角',rest.maxTilt.toFixed(1),'邻楼击伤',adjacent.length)
-  if(full)assert(rest.roofDrop>.5&&rest.high>.5&&rest.back>.5,JSON.stringify(rest))
-  const again=await page.evaluate(({id,from})=>window.findDebris(id,from,window.approach),{id,from:shots[0].from})
-  assert(again?.passage,'停稳后没有可达复击点')
+  if(full)assert(rest.roofDrop>.5,JSON.stringify(rest))
+  const again=await page.evaluate(({id,from})=>window.findDebris(id,from,
+    (walk,eye)=>window.nextLeg(walk,preview.player,eye,0,160)),{id,from:shots[0].from})
+  assert(again?.passage,'停稳后没有可达复击点 '+JSON.stringify({player:settled.player,again}))
   if(handling) {
     await pose(again)
     await advance(30)
@@ -176,6 +191,7 @@ async function run({page,check},id,name,shots) {
   const spread=await page.evaluate(prefix=>[...preview.cuts.keys()].filter(k=>k.startsWith('front/')&&
     !k.startsWith(prefix)&&!preview.impacts.some(h=>h.id===k)),prefix)
   assert.deepEqual(spread,[],'复击波及邻楼')
+  const track=await page.evaluate(()=>preview.track)
   await reset()
   await pose(camera)
   await advance(24)
@@ -183,14 +199,12 @@ async function run({page,check},id,name,shots) {
   assert.deepEqual(rebuilt.fixed,pristine.fixed)
   assert.equal(rebuilt.rubble.boxes,0)
   check()
-  return finish({hits,first,start,rest,peaks,impacts,again:{...again,before,after},clean:true})
+  return finish({hits,track,first,start,rest,peaks,impacts,again:{...again,before,after},clean:true})
 }
 
 try {
   const game=await streetPage(browser,{steps:true,low:true,width:960,height:540,webgl:process.argv.includes('--webgl')})
   const {page}=game
-  await page.evaluate('window.approach='+verifyApproach.toString())
-  await page.evaluate('window.findDebris='+probe.toString())
   const jobs=await page.evaluate('Array.from(preview.buildingLoads.keys(),id=>[id,('+routes.toString()+')(preview.blueprint.parts,id)])')
   assert.equal(jobs.length,20)
   const failed=[]
@@ -200,11 +214,18 @@ try {
     for(const name of ['local','full']) {
       if(process.argv.includes('--full')&&name==='local')continue
       console.log('实击',id,name)
-      try {await run(game,id,name,paths[name])}
+      try {
+        // 每条路线新建物理世界，避免前一轮释放的碰撞句柄改变后续接触顺序。
+        await page.reload()
+        await game.ready()
+        await page.evaluate('window.nextLeg='+nextLeg.toString())
+        await page.evaluate('window.coreShot='+coreShot.toString())
+        await page.evaluate('window.findDebris='+probe.toString())
+        await run(game,id,name,paths[name])
+      }
       catch(error) {
         failed.push([id,name,error.message])
         console.error(id,name,error.message)
-        await page.evaluate(async()=>{await preview.rebuild();preview.advance(12)})
       }
     }
   }

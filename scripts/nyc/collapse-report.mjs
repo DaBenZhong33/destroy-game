@@ -1,93 +1,44 @@
 import assert from 'node:assert/strict'
 import {readdir,readFile,writeFile} from 'node:fs/promises'
-import jpeg from 'jpeg-js'
+import {inspect,sum,supportPath} from './collapse-check.mjs'
 
 const dir='docs/nyc/collapse/'
 const structures=JSON.parse(await readFile('data/nyc/structure.json','utf8'))
 const files=await readdir(dir)
 assert.equal(new Set(structures.map(b=>b.id)).size,20)
 for(const ext of ['.json','.jpg'])assert.equal(files.filter(n=>n.endsWith(ext)).length,40,ext+' 数量不符')
-const xyz=v=>v?.length===3&&v.every(Number.isFinite)
 const label={local:'局部',full:'整楼'}
 
-async function inspect({id,layout,inventory},route) {
-  const stem=id+'-'+route,file=stem+'.json',prefix='front/'+id+'/',full=route==='full'
-  const data=JSON.parse(await readFile(dir+file,'utf8'))
-  const {frames,extra,scene,image}=data
-  const {first,start,rest,hits,again,peaks,impacts,clean}=extra
-  assert.equal(data.id+'/',prefix,file)
-  assert.equal(data.route,route,file)
-  assert.equal(scene.layout,layout,file)
-  assert.equal(image,stem+'.jpg',file)
-  const {width,height}=jpeg.decode(await readFile(dir+image))
-  assert.equal(width*scene.height,height*scene.width*4,image)
-  assert.deepEqual(frames.map(f=>f.name),['完好','运动','停稳','重建'],file)
-  const [before,moving,settled,rebuilt]=frames
-  assert.equal(before.fixed.parts,inventory.length,file)
-  assert.equal(before.fixed.cut+before.fixed.missing+before.stats.bodies,0,file)
-  assert.deepEqual(before.neighbours,{},file)
-  assert(moving.rubble.active>0&&settled.rubble.bodies>0&&settled.stats.active===0,file)
-  for(const f of [moving,settled]) {
-    assert(f.pixelsChanged>100&&f.rubble.boxes>0,file)
-    assert.equal(f.rubble.boxes,f.rubble.colliders,file)
-    assert.equal(f.fixed.boxes,f.fixed.supported,file)
-    assert(f.rubble.samples.length&&f.rubble.samples.every(s=>s.source.startsWith(prefix)&&xyz(s.at)),file)
-  }
-  assert(clean&&rebuilt.rubble.boxes===0&&rebuilt.stats.bodies===0,file)
-  assert.deepEqual(rebuilt.fixed,before.fixed,file)
-  assert.deepEqual(rebuilt.neighbours,{},file)
-  assert(first.startsWith(prefix)&&start.roof===full&&rest.roof===full,file)
-  if(full)assert(start.side&&rest.roofDrop>.5&&rest.high>.5&&rest.back>.5,file)
-
-  assert(hits.length>=2,file)
-  for(const [i,{hit,path,from,aim,tool}] of hits.entries()) {
-    assert(path?.length&&xyz(from)&&xyz(aim)&&(tool===0||tool===1),file)
-    assert(hit.allowed&&hit.id.startsWith(prefix)&&hit.distance<=(tool===1?8:3),file)
-    assert(hit.tick>(i?hits[i-1].hit.tick:before.tick),file)
-  }
-  const last=hits.at(-2).hit,second=hits.at(-1).hit
-  assert(last.tick<moving.tick&&moving.tick<settled.tick&&settled.tick<second.tick,file)
-  assert(second.kind==='debris'&&second.id===again.hit.id&&again.before>again.after,file)
-  const p=again.passage
-  assert(p.staticSafe&&xyz(p.actual)&&xyz(p.point),file)
-  const passage=p.blocked?'阻挡':Math.abs(p.actual[1]-p.point[1])>.01?'高差':'通行'
-  for(const h of impacts) {
-    assert(h.source&&h.id&&xyz(h.point)&&h.speed>0&&h.mass>0&&h.tick<=settled.tick,file)
-  }
-  const adjacent=impacts.filter(h=>h.id.startsWith('front/')&&!h.id.startsWith(prefix))
-  for(const h of adjacent)assert(settled.neighbours[h.id.split('/',2).join('/')]?.cut,file+' 缺少邻楼切口：'+h.id)
-  for(const [key,n] of Object.entries(settled.neighbours)) {
-    const ids=new Set(adjacent.filter(h=>h.id.startsWith(key+'/')).map(h=>h.id))
-    assert(ids.size&&ids.size===n.cut,file+' 邻楼切口与接触记录不符：'+key)
-  }
-  for(const k of ['bodies','active','boxes','physicsMs','damageMs','meshMs'])
-    assert(Number.isFinite(peaks[k])&&peaks[k]>=0,file)
-  const sample=settled.rubble.samples.find(s=>s.source===first)??settled.rubble.samples[0]
-  const delta=sample.box[1]-sample.at[1]
-  const drop=full?[rest.roofDrop,rest.high,rest.back]:[delta]
-  const link='['+id+']('+file+')'
-  const row=[link+' [图]('+image+')',hits.length-1,settled.tick-last.tick,
-    drop.map(v=>v.toFixed(2)).join(' / '),settled.rubble.bodies,passage,
-    (again.before-again.after).toFixed(6),impacts.length+' / '+adjacent.length,
-    [peaks.bodies,peaks.active,peaks.boxes].join(' / '),peaks.physicsMs.toFixed(1)]
-  return {id,link,row,route,rest,peaks,adjacent,settled,passage}
+async function load(building,route) {
+  const base=dir+building.id+'-'+route
+  const data=JSON.parse(await readFile(base+'.json','utf8'))
+  return inspect(building,route,data,await readFile(base+'.jpg'))
 }
 
 const local=[],full=[]
 for(const b of structures) {
-  local.push(await inspect(b,'local'))
-  full.push(await inspect(b,'full'))
+  local.push(await load(b,'local'))
+  full.push(await load(b,'full'))
 }
 const all=[...local,...full]
 const count=fn=>all.filter(fn).length
 const pair=full.findIndex((r,i)=>!local[i].adjacent.length&&!Object.keys(local[i].settled.neighbours).length&&
-  r.adjacent.some(h=>h.source.startsWith('front/'+r.id+'/')))
+  r.adjacent.some(h=>h.id.startsWith('front/b')&&h.source.startsWith('front/'+r.id+'/')))
 const chain=full[pair],control=local[pair]
 const tilt=full.find(r=>r.rest.maxTilt>=85)
 assert(chain&&control&&tilt,'缺少倾倒或同栋连锁与未波及对照')
 const contact=chain.adjacent.find(h=>h.id.startsWith('front/b')&&h.source.startsWith('front/'+chain.id+'/'))
 assert(contact,'缺少样本楼之间的撞击')
 const peak=k=>Math.max(...all.map(r=>r.peaks[k]))
+const corner=full.find(r=>r.id==='b719052-v1')
+const lifts=all.flatMap(r=>r.walk.lifts.map(l=>({...l,link:r.link})))
+const maxLift=lifts.sort((a,b)=>b.rise-a.rise)[0]
+const retained=full.find(r=>r.id==='b127667-v1')
+const side=full.find(r=>r.id==='b28458-v1')
+const reviewed=side.settled.review
+assert(reviewed?.length&&reviewed.every(b=>b.source==='front/b28458-v1/side/14'),'缺少侧墙复核')
+const witness=reviewed.reduce((a,b)=>a.volume>=b.volume?a:b)
+const chainIds=supportPath(side.support.graph,witness.serial)
 const lines=[
   '# 20 栋实击记录',
   '',
@@ -100,6 +51,20 @@ const lines=[
     '击数不含最后一次复击，停稳步为最后一次致塌击打到首次采样无活跃刚体的步数。复击减量只计对应源件的动态体积。'+
     '通行按相同起点和方向比较有无残骸的移动结果，只描述探针经过的位置。',
   '',
+  '## 复核',
+  '',
+  '- '+retained.link+' 原两击只局部失托；[独立复现](../../../tests/nyc-collapse.test.mjs)验证仍有 20 根柱、10 根梁、224 块板和 51 块屋顶支撑。整楼路线继续命中内柱后才失稳。',
+  '- '+corner.link+' 整楼路线相邻击打之间的实走水平路程与耗时（含复击、等待）依次为 '+
+    corner.walk.intervals.slice(1).map(i=>i.distance.toFixed(2)+' 米 / '+(i.steps/60).toFixed(2)+' 秒').join('、')+
+    '。首段换位实际行走 '+(corner.walk.intervals[1].walkSteps/60).toFixed(2)+' 秒。该路线逐步峰值 '+corner.walk.peak.toFixed(3)+' 米/秒。40 条路线均从出生点核对到复击，单步水平位移不超过 0.1 米（另容许坐标舍入误差 0.000002 米）。'+
+    '轨迹 extra.track 按固定步编号记录脚下坐标，path 是行走起止步，hit.tick + 1 对应落锤帧。',
+  '- 所有致塌机位及停稳后复击换位均未出现单步上升超过 0.21 米的情况。'+
+    (maxLift?'落块运动期间有 '+count(r=>r.walk.lifts.length)+' 条路线出现超过台阶高度的防埋抬升，最大为 '+maxLift.link+' 第 '+maxLift.t+' 步的 '+maxLift.rise.toFixed(2)+' 米。这是游戏脱困造成的竖向位置突变，不是步行或脚本设置坐标。':''),
+  '- '+side.link+' 原高层侧墙 `side/14` 的 '+reviewed.length+' 个剩余盒见停稳帧 review。最大盒中心高度从 '+
+    witness.from[1].toFixed(3)+' 米变为 '+witness.at[1].toFixed(3)+' 米，实际接触链为 `'+chainIds.join(' → ')+'`。',
+  '- 所有停稳帧共查 '+all.reduce((n,r)=>n+r.support.graph.size,0)+' 个刚体实例（含邻楼和街具），每件均沿接触到达固定支点。'+
+    '停稳帧 grounding 以 [刚体序号, 下级序号或固定支点编号] 记录，缺边、闭环或无支点均不通过。小位移不单独判为悬空。',
+  '',
   '## 对照',
   '',
   '- 倾倒：'+tilt.link+' 整楼路线停稳后，原高于 5 米的墙段最大转角 '+tilt.rest.maxTilt.toFixed(1)+'°，屋顶平均下降 '+tilt.rest.roofDrop.toFixed(2)+' 米。转角是单个墙段值，不是整栋刚性转角。',
@@ -109,16 +74,27 @@ const lines=[
   '## 负载读法',
   '',
   '负载列为全场总刚体、活跃刚体、残骸盒的独立采样峰，40 条路线最高分别为 '+[peak('bodies'),peak('active'),peak('boxes')].join('、')+'。'+
-    '物理耗时是推进批次累计值的采样峰（首批局部 16 步、整楼 35 步，随后每批 10 步），不等于单帧耗时。撞伤按实际新增损伤事件计，邻楼数值是其中的次数。'
+  '物理耗时是推进批次累计值的采样峰，不等于单帧耗时。撞伤按实际新增损伤事件计，邻楼数值是其中的次数。'
 ]
 for(const rows of [local,full]) {
   const route=rows[0].route
   lines.push('','## '+label[route],'',
-    route==='full'?'下降依次为屋顶按体积加权的平均值、原高于 5 米墙段的最大值、其中侧背墙的最大值。':
+    route==='full'?'下降依次为原二层及以上临街墙、侧背墙、楼板、屋顶的体积加权平均值。':
       '下降取停稳样本中首个失效墙柱的代表盒，若该源件未被抽中则取首个样本。负值表示向上移位。','',
     '| 楼号与图 | 击数 | 停稳步 | 下降 m | 本栋残骸数 | 通行 | 复击减量 m³ | 撞伤总计 / 邻楼 | 负载峰 | 物理峰 ms |',
     '| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |',
     ...rows.map(r=>'| '+r.row.join(' | ')+' |'))
+}
+lines.push('','## 逐层支撑','',
+  '按结构档案中原楼层与角色核对所有固定、动态盒。整楼路线二层及以上无原位固定盒。下表统计二层及以上四类主件（临街墙、侧背墙、楼板、屋顶）。'+
+  '小下降包括上移，三维小位移按盒中心直线距离，两者阈值均为 0.5 米（含）。最长接触链按全场到固定支点的边数计。','',
+  '停稳帧 layers 逐层列出各类原件数和体积、原位固定盒数量和体积、残骸盒数量和体积、加权下降 drop 和三维位移 travel。'+
+  'low、small 分别为小下降与三维小位移盒数，后缀 Volume 为对应体积。bodies 和 smallBodies 可查实际接触路径。','',
+  '| 楼号 | 上层数 | 动态盒 | 动态体积 m³ | 小下降 m³ | 三维小位移盒 | 三维小位移 m³ | 最长接触链 |',
+  '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |')
+for(const {link,support:{high,maxDepth}} of full) {
+  lines.push('| '+[link,new Set(high.map(g=>g.level)).size,sum(high,'boxes'),sum(high,'volume').toFixed(3),
+    sum(high,'lowVolume').toFixed(3),sum(high,'small'),sum(high,'smallVolume').toFixed(3),maxDepth].join(' | ')+' |')
 }
 await writeFile(dir+'README.md',lines.join('\n')+'\n')
 console.log('已核验并汇总',all.length,'条实击路线')

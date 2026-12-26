@@ -39,28 +39,11 @@ export function routes(parts,id) {
     tap.tool=0
     full.unshift(...Array(6).fill(tap))
   }
+  // 只复用上轮实际命中过的临街瞄点，后续内柱按破口和当时的支承重新选取。
+  const count=({1158170:7,122442:4,15298:8,382407:4,719052:3,731963:4,788526:4})[id.slice(7,-3)]??2
+  full.length=Math.min(count,full.length)
+  // 这些临街面仅凿底墩后，门楣仍能随首层余料托住上层；从街面再击门楣。
+  if(['382407','510185','731963'].includes(id.slice(7,-3)))full.push(shot(inner[0],3.2))
+  if(id==='front/b731963-v1')full.push(shot(first,3.1,1.5),shot(last,3.1,-1.5))
   return {local:[shot(inner[0],.92)],full}
-}
-
-// 从路口沿车道中线走到机位。遇到停车或灯杆时提前/延后转上人行道。
-// 每 5 厘米实际调用一次玩家移动，返回可重放的拐点，不改动游戏中的玩家。
-export function verifyApproach(walk,[x,h,z]) {
-  const orchard=Math.abs(x)<Math.abs(z)
-  const [along,normal]=orchard?[z,x]:[x,z]
-  const pos=(u,v)=>orchard?[v,u]:[u,v]
-  if(!walk.safe({x,y:h-1.64,z}))return null
-  for(const offset of [0,-1,1,-2,2,-3,3,-4,4,-5,5,-6,6]) {
-    const turn=along+offset
-    const path=[[0,0],pos(turn,0),pos(turn,normal),[x,z]]
-    const player={x:0,y:0,z:0,yaw:0,pitch:0,grounded:true,vy:0}
-    if(!walk.safe(player))return null
-    const clear=path.every(([tx,tz])=>{
-      const dx=tx-player.x,dz=tz-player.z
-      const len=Math.hypot(dx,dz),n=Math.ceil(len/.05)
-      for(let i=0;i<n;i++)walk(player,dx/len,-dz/len,len/n,false,1/60)
-      return Math.hypot(tx-player.x,tz-player.z)<1e-5 && walk.safe(player)
-    })
-    if(clear && Math.abs(player.y+1.64-h)<.01)return path
-  }
-  return null
 }
