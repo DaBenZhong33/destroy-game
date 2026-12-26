@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
+import { sampleScene } from '../src/game/city/types.ts';
 
 const { values } = parseArgs({ options: {
   smoke: { type: 'boolean' }, single: { type: 'boolean' }, webgl: { type: 'boolean' }, sample: { type: 'boolean' },
@@ -14,7 +15,7 @@ const scenarios = { explore: '街道探索', rebuild: '周期重建连续破坏'
 const channel = process.env.BROWSER_CHANNEL || 'chrome';
 const url = pathToFileURL('纽约街角-预览.html');
 const previewSha256 = createHash('sha256').update(await readFile(url)).digest('hex');
-const layout = values.sample ? 'orchard20-1' : 'orchard-1';
+const layout = values.sample ? sampleScene : 'orchard-1';
 url.hash = 'check&low' + (values.sample ? '&sample' : '') + (values.webgl ? '&webgl' : '');
 
 async function sample({ scenario, seconds, sampleStreet }) {

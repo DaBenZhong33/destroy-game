@@ -2,7 +2,7 @@ import {Color} from 'three/webgpu';
 import {fireEscape} from './fireEscape.ts';
 import type {Blocks} from '../assets/facadeGeometry.ts';
 import {shops} from '../assets/facadeTextures.ts';
-import {StreetFront,type frontage} from '../world/frontage.ts';
+import {StreetFront,type frontage,type WallJoints} from '../world/frontage.ts';
 import {shopTop, type SampleFront, type SamplePlan} from './sample.ts';
 import type {Building} from './types.ts';
 
@@ -128,29 +128,44 @@ function trim(f:StreetFront,r:SampleFront) {
 
 export function sampleFacade(fixed:Blocks,layer:Layer,b:Building,plan:SamplePlan) {
   fixed.walls.roof(b.rings,b.height);
-  const used=new Set<number>();
-  for (const r of plan.fronts) {
-    const [x,z]=r.start, [a,c]=r.end;
-    const f=new StreetFront(fixed,x,z,a,c,b.id+'/'+r.face.id,layer,b.height,r.cap);
-    for (const i of r.edges) used.add(i);
-    if (r.width>=3) {
-      ground(f,r);
-      windows(f,r);
-      trim(f,r);
-      if (r.escape) fireEscape(f,r.rows.length,r.rise,r.style.ladder);
-    }
-    f.masonry(fixed,b.height,new Color(r.color),r.face.material.value!=='砖');
-  }
-  // 背面与凹槽侧边没有观测。保留完整外轮廓和近街侧墙，编号独立于两面档案。
-  const other=new Color('#847c72');
   for (const [index,ring] of b.rings.entries()) {
+    type Wall = {f:StreetFront; run?:SampleFront; smooth:boolean; joints:WallJoints};
+    const walls:Wall[]=[];
+    const edges=new Map<number,Wall>();
+    function add(indices:number[],run?:SampleFront) {
+      const [x,z]=ring[indices.at(-1)!+1], [a,c]=ring[indices[0]];
+      const f=new StreetFront(fixed,x,z,a,c,b.id+'/'+(run?.face.id??'side'),layer,b.height,run?.cap);
+      const wall:Wall={f,run,smooth:run?.face.material.value!=='砖',joints:{}};
+      walls.push(wall);
+      for (const i of indices) edges.set(i,wall);
+    }
+    if (!index) for (const r of plan.fronts) add(r.edges,r);
     for (let i=0;i<ring.length-1;i++) {
-      if (!index && used.has(i)) continue;
+      if (edges.has(i)) continue;
       const [x,z]=ring[i+1], [a,c]=ring[i];
-      if (Math.min(Math.abs(x),Math.abs(a),Math.abs(z),Math.abs(c))<=13) {
-        const f=new StreetFront(fixed,x,z,a,c,b.id+'/side',layer,b.height);
-        f.masonry(fixed,b.height,other,true);
-      } else fixed.walls.quad(x,z,a,c,-.04,b.height+.04,other);
+      if (Math.min(Math.abs(x),Math.abs(a),Math.abs(z),Math.abs(c))<=13) add([i]);
+      else fixed.walls.quad(x,z,a,c,-.04,b.height+.04,new Color('#847c72'));
+    }
+    // 反向读取环：当前边末端接前一边起点。只拼凸直角，优先保留临街面。
+    for (const [i,a] of edges) {
+      const next=edges.get(i===0?ring.length-2:i-1);
+      if (!next || a.f.tx*next.f.tz-a.f.tz*next.f.tx>-.999) continue;
+      if (a.run && !next.run) {
+        a.joints.end=0;
+        next.joints.start=a.smooth?b.height:a.run.cap;
+      } else {
+        a.joints.end=next.smooth?b.height:next.run!.cap;
+        next.joints.start=0;
+      }
+    }
+    for (const {f,run:r,smooth,joints} of walls) {
+      if (r && r.width>=3) {
+        ground(f,r);
+        windows(f,r);
+        trim(f,r);
+        if (r.escape) fireEscape(f,r.rows.length,r.rise,r.style.ladder);
+      }
+      f.masonry(fixed,b.height,new Color(r?.color??'#847c72'),smooth,joints);
     }
   }
 }

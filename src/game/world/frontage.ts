@@ -8,6 +8,9 @@ import {awningProfile} from './awning.ts';
 
 const white = new T.Color(0xffffff);
 const top = 10.58;
+const wallDepth = .28;
+// 直角两端共用轮廓顶点。0 表示通长，正数表示退让一墙厚直到相邻厚墙的顶面。
+export type WallJoints = { start?: number; end?: number };
 type Draw = (batch: Blocks, part: Part) => void;
 type Opening = { left: number; right: number; bottom: number; top: number };
 
@@ -95,7 +98,8 @@ export class StreetFront extends Front {
   }
 
   private solid(u: number, y: number, v: number, w: number, h: number, d: number,
-                paint: T.ColorRepresentation, material: Part['material'], tile?: number, roll = 0, pitch = 0) {
+                paint: T.ColorRepresentation, material: Part['material'], tile?: number, roll = 0, pitch = 0,
+                corner?: number) {
     const x = this.x + this.tx * u - this.tz * v, z = this.z + this.tz * u + this.tx * v;
     const span = Math.abs(w * Math.cos(roll)) + Math.abs(h * Math.sin(roll));
     const depth = Math.abs(d * Math.cos(pitch)) + Math.abs(h * Math.sin(pitch));
@@ -103,11 +107,16 @@ export class StreetFront extends Front {
     const tint = new T.Color(paint);
     const box = { x, y, z, width: this.horizontal ? span : depth, depth: this.horizontal ? depth : span,
       height, material, color: tint.getHex() };
+    // 轴对齐的端盒从同一角点量距，避免测绘偏角使不同长度的端盒相互穿入。
+    if (corner !== undefined) {
+      box.x = this.x + this.tx * corner + (this.horizontal ? this.along * (u-corner) : -this.inward * v);
+      box.z = this.z + this.tz * corner + (this.horizontal ? -this.inward * v : this.along * (u-corner));
+    }
     const wall = material === 'brick';
     const panel = this.layer.add(this.id, box, (batch, b) => {
       const len = this.horizontal ? b.width : b.depth, thick = this.horizontal ? b.depth : b.width;
-      const du = this.along * (this.horizontal ? b.x - x : b.z - z);
-      const dv = -this.inward * (this.horizontal ? b.z - z : b.x - x);
+      const du = this.along * (this.horizontal ? b.x - box.x : b.z - box.z);
+      const dv = -this.inward * (this.horizontal ? b.z - box.z : b.x - box.x);
       const bx = x + du * this.tx - dv * this.tz, bz = z + du * this.tz + dv * this.tx;
       if (b.slope) {
         batch.trim.add(bx,b.y,bz,len,b.height,thick/Math.cos(pitch),tint,this.angle,0,pitch);
@@ -161,7 +170,7 @@ export class StreetFront extends Front {
   }
 
   // 按各排实窗高度切成水平带，避开整张玻璃后的实心砖墙。
-  masonry(fixed: Blocks, height: number, color: T.Color, smooth = false) {
+  masonry(fixed: Blocks, height: number, color: T.Color, smooth = false, joints: WallJoints = {}) {
     const edges = [...new Set([-.04, this.limit, ...this.openings.flatMap(p => [p.bottom, p.top])])].sort((a,b) => a-b);
     for (let i=1; i<edges.length; i++) {
       const y = (edges[i] + edges[i-1]) / 2, h = edges[i] - edges[i-1];
@@ -171,7 +180,17 @@ export class StreetFront extends Front {
         const count = Math.ceil((end-start) / (aligned ? 3.2 : .12));
         if (end-start < .005 || h < .005) return;
         const width = (end-start) / count;
-        for (let k=0; k<count; k++) this.solid(start + (k+.5)*width, y, -.14, width, h, .28, color, smooth?'concrete':'brick');
+        for (let k=0; k<count; k++) {
+          // 只截端块，保留原有分段、开口和部件编号。
+          const first = start===0 && k===0 && joints.start!==undefined;
+          const last = end===this.length && k===count-1 && joints.end!==undefined;
+          const left = first && joints.start ? wallDepth : 0;
+          const right = last && joints.end ? wallDepth : 0;
+          const span = width-left-right;
+          if (span <= 0) throw new Error('墙角退让超出端块 '+this.id);
+          this.solid(start + (k+.5)*width + (left-right)/2, y, -wallDepth/2, span, h, wallDepth,
+            color, smooth?'concrete':'brick', undefined, 0, 0, first ? 0 : last ? this.length : undefined);
+        }
       };
       for (const p of this.openings.filter(p => p.bottom < y && p.top > y).sort((a,b) => a.left-b.left)) {
         fill(p.left);
@@ -181,7 +200,15 @@ export class StreetFront extends Front {
     }
     if (height > this.limit) {
       if (smooth) {
-        super.box(this.length/2,(height+this.limit)/2,-.14,this.length,height-this.limit,.28,color);
+        // 相邻砖墙在可拆区以上只有薄片，侧墙须在该高度恢复全长。
+        const levels = [joints.start??0,joints.end??0,height].filter(y=>y>this.limit).sort((a,b)=>a-b);
+        let bottom = this.limit;
+        for (const y of new Set(levels)) {
+          const left = (joints.start??0)>=y ? wallDepth : 0;
+          const right = (joints.end??0)>=y ? wallDepth : 0;
+          super.box((this.length+left-right)/2,(y+bottom)/2,-wallDepth/2,this.length-left-right,y-bottom,wallDepth,color);
+          bottom = y;
+        }
         return;
       }
       fixed.walls.quad(this.x, this.z, this.x + this.tx*this.length, this.z + this.tz*this.length,

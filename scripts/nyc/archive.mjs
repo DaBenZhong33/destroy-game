@@ -9,7 +9,8 @@ import {materials,checkMaterials} from './materials.mjs'
 import {delta,tolerance} from './colors.mjs'
 import {regions} from './masks.mjs'
 
-export const scene='orchard20-1'
+import {sampleScene as scene} from '../../src/game/city/types.ts'
+export {scene}
 const file=name=>'data/nyc/'+name+'.json'
 const table=(name,version)=>({ref:file(name),version})
 function official(name) {

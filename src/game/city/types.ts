@@ -8,7 +8,7 @@ export interface Building extends Footprint {
   height: number;
 }
 
-export const sampleScene = 'orchard20-1';
+export const sampleScene = 'orchard20-2';
 export type StreetScene = 'orchard-1' | typeof sampleScene;
 
 export interface City {

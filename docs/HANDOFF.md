@@ -2,8 +2,8 @@
 
 **当前：[NYC-015 对照验收](milestones/V2.9.md)，人工复核：批准，仅待确认是否扩大生产。**
 
-- [地面最高破坏难度](modules/destruction.md)已更新到离线预览。[存档](modules/persistence.md)仍为版本 2，旧切口按原网格回放。类型检查、165 项单测、`npm.cmd test` 与 `node scripts/check-street.mjs` 通过。桌面和竖屏均验证路坑续挖、通行和重建；另在实楼样本测得普通锤首击凿深 2.5 厘米。未重跑全量发布回归和性能基准。
-- 用户已批准 NYC-007 至 009 和 NYC-015 的[本批视觉结果](nyc/acceptance.md)。如需追溯逐面证据，查看本机 `checks/nyc/review.html`。缺页面时按[复核步骤](nyc/acceptance.md#复核步骤)重建，照片按[清单](nyc/coverage.md)校验。助手初判和测试导出均不能替代用户结论。`#sample` 直达，布局 `orchard20-1`。
+- [实楼墙角修复](milestones/V2.9.md#缺陷回归)已更新到离线预览，`#sample` 直达。布局 `orchard20-2` 与旧布局分库，[存档格式](modules/persistence.md)仍为版本 2。类型检查、166 项单测、`npm.cmd test`、7,169 件抽测与双后端桌面及竖屏实击通过。未重跑全量发布回归和性能基准。后续楼体及室内生成须保留转角检查。
+- 用户已批准 NYC-007 至 009 和 NYC-015 的[本批视觉结果](nyc/acceptance.md)。如需追溯逐面证据，查看本机 `checks/nyc/review.html`。缺页面时按[复核步骤](nyc/acceptance.md#复核步骤)重建，照片按[清单](nyc/coverage.md)校验。助手初判和测试导出均不能替代用户结论。
 - 样本验收时的[回归](nyc/acceptance.md#回归记录)与[九轮硬件基准](nyc/performance.md)通过。持续拆除三轮平均 59.88 FPS，仅扫过 2 栋。[成本](nyc/cost.md)为已标注输入的本地复算，人工耗时未知。
 - 后续若补充证据，优先核对 28458、299184 的 B 候选外观和 122442 双凸窗。127667、15298、788526 需补能辨楼界的照片。NYC-007 至 009 仍缺独立人工标注，先查[五处超差和一处疑似跨楼](nyc/acceptance.md#参考框复查)。保留冻结选区和成绩。人工判断、工时及修正依据另记。
 - NYC-015 验收并确认范围后，再进入 [V2.10 街景分级与模板生成系统](milestones/V2.10.md)。先在同一路口试用 B 级老式商业街模板，NYC-016 至 021 均未开始。

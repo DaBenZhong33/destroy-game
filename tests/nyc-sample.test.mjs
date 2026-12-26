@@ -89,6 +89,44 @@ test('实楼场景：逐面颜色、开口数与档案一致，玻璃和门后�
   assert.equal(colors,20)
 })
 
+test('实楼场景：49 处凸直角只有一份墙料，接缝两侧不留空洞',()=>{
+  const groups=assemblies(parts)
+  let corners=0
+  for(const building of city.buildings.filter(b=>plans.has(b.id))) {
+    const walls=groups.get('front/'+building.id).filter(p=>p.material==='brick'||p.material==='concrete')
+    const ring=building.rings[0].slice(0,-1)
+    for(const [i,[x,z]] of ring.entries()) {
+      const [ax,az]=ring.at(i-1), [bx,bz]=ring[(i+1)%ring.length]
+      const a=Math.hypot(ax-x,az-z), b=Math.hypot(bx-x,bz-z)
+      const near=(u,v)=>Math.min(Math.abs(x),Math.abs(z),Math.abs(u),Math.abs(v))<=13
+      if(!near(ax,az)||!near(bx,bz)||((x-ax)*(bz-z)-(z-az)*(bx-x))/(a*b)<.999)continue
+      corners++
+      const sx=Math.sign((ax-x)/a+(bx-x)/b), sz=Math.sign((az-z)/a+(bz-z)/b)
+      const check=(dx,dz,y)=>{
+        const hits=walls.filter(w=>Math.abs(w.x-x-sx*dx)<w.width/2 &&
+          Math.abs(w.z-z-sz*dz)<w.depth/2 && Math.abs(w.y-y)<w.height/2)
+        assert.equal(hits.length,1,building.id+' 顶点 '+i+' 高度 '+y+' '+hits.map(p=>p.id))
+      }
+      for(const y of [.06,1.7,3.45]) {
+        check(.14,.14,y)
+        for(const d of [.279,.281]) {
+          check(d,.14,y)
+          check(.14,d,y)
+        }
+      }
+      // 高层玻璃可能距端点仅 3.7 厘米，只取窗洞之外的角柱。
+      check(.02,.02,10.54)
+    }
+    for(const p of walls)for(const q of walls) {
+      if(p.id>=q.id||p.id.split('/')[2]===q.id.split('/')[2])continue
+      const overlap=Math.min((p.width+q.width)/2-Math.abs(p.x-q.x),
+        (p.depth+q.depth)/2-Math.abs(p.z-q.z),(p.height+q.height)/2-Math.abs(p.y-q.y))
+      assert(overlap<1e-7,p.id+' 与 '+q.id+' 重叠 '+overlap)
+    }
+  }
+  assert.equal(corners,49)
+})
+
 test('实楼场景：调整遍历次序不改变部件复现，尺寸和归属有效',()=>{
   const again=new Map(build([...city.buildings].reverse()).parts.map(p=>[p.id,p]))
   assert.equal(again.size,parts.length)
@@ -121,7 +159,7 @@ test('实楼场景：存档要求版本和部件同时匹配，旧档迁移、�
   assert.equal(read(save),save)
   assert(!validateSnapshot(save,part))
   assert(!readSnapshot(save,part,'asset'))
-  for(const patch of [{scene:'orchard-1'},{scene:'workshop',model:'asset'},{player:{...save.player,x:56.1}},
+  for(const patch of [{scene:'orchard20-1'},{scene:'orchard-1'},{scene:'workshop',model:'asset'},{player:{...save.player,x:56.1}},
     {player:{...save.player,x:-11,z:28}},{stress:Array(24).fill(1)},{failed:[0]},
     {sign:{...save.sign,detached:true}},{cuts:[{...save.cuts[0],id:'decor/301'}]}])
     assert.equal(read({...save,...patch}),undefined)

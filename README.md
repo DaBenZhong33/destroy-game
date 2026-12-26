@@ -44,6 +44,8 @@ node scripts/bake-model.mjs examples/portal.obj checks/portal.json examples/port
 
 原街角、实楼样本与工坊均不自动保存。刷新、关闭或切换场景前，按 P 选择「手动备份」。重新打开时读取上次已保存的进度，细小临时碎屑不存档。跨浏览器、换路径或关闭隐私窗口前请先导出文件。
 
+实楼墙角修复后，20 栋样本使用新布局 `orchard20-2`，从完好状态开始。旧布局 `orchard20-1` 的备份保留在原库，只能用旧版预览读取。原街角和工坊不受影响。
+
 ## 本地开发
 
 开发环境使用 Node.js 24，首次安装依赖运行 `npm.cmd ci`。

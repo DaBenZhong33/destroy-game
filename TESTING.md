@@ -31,6 +31,7 @@
 | 输入、工坊、兼容性 | 长按、松开和取消；导入及改材质；渲染回退和失败提示 | check-strokes、check-workshop、check-fallback |
 | 20 栋实楼导览 | 离线往返原街角，按登记表核对实楼位置与高度，双后端桌面和竖屏逐面前往 24 处导览点 | check-sample |
 | [实楼局部破坏](docs/nyc/destruction.md) | 逐栋登记、逐件精凿；双后端桌面和竖屏实击砖墙、橱窗、玻璃塔和二层宽窗，检查失托、重建、重开续拆及原街角双向存档隔离 | check-parts --sample、check-sample-damage |
+| [转角墙体](docs/milestones/V2.9.md#缺陷回归) | 同楼直角无重复墙料、无空缝，两面精凿同一角柱，贯穿后不能多出一层墙；复查旧布局拒绝 | [实楼单测](tests/nyc-sample.test.mjs)、check-sample-damage |
 
 **尚未覆盖：20 栋实楼的整楼坍塌与室内场景。** 后续按[结构验收](docs/milestones/V2.11.md)、[逐栋实击](docs/milestones/V2.12.md)、[多楼性能与恢复](docs/milestones/V2.13.md)补充专项。[室内验收](docs/milestones/V2.14.md)还需逐栋步行进出、上下楼、破坏后离楼返回和重开续拆，并复测坍塌性能。现有街面导览和原街角样板不覆盖这些项目。
 

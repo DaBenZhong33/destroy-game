@@ -1,6 +1,6 @@
 # NYC-012 从源表到外观档案
 
-[档案 v1](../../data/nyc/archive.json) 对应独立布局 `orchard20-1`。20 栋由[登记表](../../data/nyc/sites.json)的稳定实楼号查 OTI 分片、BIN、HPD 门牌和层数。轮廓仍读原快照，[生产脚本](../../scripts/nyc/archive.mjs)每次重投官方要素核对环和楼高。四个角楼各有两面，共 24 面。未使用手工 120 号替换。
+[档案 v1](../../data/nyc/archive.json) 对应独立布局 `orchard20-2`。20 栋由[登记表](../../data/nyc/sites.json)的稳定实楼号查 OTI 分片、BIN、HPD 门牌和层数。轮廓仍读原快照，[生产脚本](../../scripts/nyc/archive.mjs)每次重投官方要素核对环和楼高。四个角楼各有两面，共 24 面。未使用手工 120 号替换。
 
 | 字段 | 证据与版本 | 缺失处理 |
 | --- | --- | --- |

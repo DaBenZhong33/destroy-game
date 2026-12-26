@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {pathToFileURL} from 'node:url'
 import {chromium} from 'playwright'
+import {sampleScene} from '../../src/game/city/types.ts'
 
 export const launch=()=>chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome'})
 
@@ -15,7 +16,7 @@ export async function streetPage(browser,{webgl=false,width=1280,height=720,samp
   url.hash='check'+(sample?'&sample':'')+(webgl?'&webgl':'')+(low?'&low':'')
   const backend=webgl?'webgl2':'webgpu'
   const check=()=>assert.deepEqual(errors,[])
-  async function ready(layout='orchard20-1') {
+  async function ready(layout=sampleScene) {
     await page.waitForSelector('canvas[data-ready][data-layout="'+layout+'"],canvas[data-ready="false"]',{timeout:60000})
     check()
     const state=await page.locator('canvas').evaluate(el=>({...el.dataset}))
@@ -31,6 +32,6 @@ export async function streetPage(browser,{webgl=false,width=1280,height=720,samp
     else await item.click()
   }
   await page.goto(url.href)
-  const state=await ready(sample?'orchard20-1':'orchard-1')
+  const state=await ready(sample?sampleScene:'orchard-1')
   return {page,ready,press,check,state,name:backend+'-'+width}
 }

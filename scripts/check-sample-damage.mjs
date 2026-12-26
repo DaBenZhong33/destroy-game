@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {mkdir,mkdtemp,readFile} from 'node:fs/promises'
 import {PNG} from 'pngjs'
 import {launch,streetPage} from './nyc/browser.mjs'
+import {sampleScene} from '../src/game/city/types.ts'
 
 const corner='front/b719052-v1/o/'
 const wall=corner+'170', pane=corner+'8', rail=corner+'63'
@@ -66,12 +67,15 @@ async function run({page,ready,press,check,name},touch) {
     const boxes=loose?[...preview.debris].flatMap(d=>d.boxes):preview.surfaces
     return boxes.filter(b=>b.id===id).reduce((v,b)=>v+b.width*b.depth*b.height,0)
   },{id,loose})
-  async function strike(id,kind='fixed') {
+  async function strike(id,kind='fixed',single=false) {
     const {target,previous}=await page.evaluate(()=>({target:preview.target(),previous:preview.lastStrike?.tick??-1}))
     assert.equal(target?.id,id,'瞄准时首个受阻部件不符')
     assert.equal(target.kind,kind)
     assert(target.allowed)
-    if(touch)await press('#use')
+    if(single) {
+      const {width,height}=page.viewportSize()
+      await page.mouse.click(width/2,height/2,{button:'right'})
+    } else if(touch)await press('#use')
     else await page.keyboard.press('KeyF')
     await page.waitForFunction(t=>preview.lastStrike?.tick>t,previous,{timeout:5000})
     const hit=await page.evaluate(()=>preview.lastStrike)
@@ -79,13 +83,14 @@ async function run({page,ready,press,check,name},touch) {
     assert.equal(hit.kind,kind)
     assert(hit.allowed)
   }
-  async function damage(id,neighbor,label,blows=1) {
+  async function damage(id,neighbor,label,blows=1,single=false) {
     const before=await volume(id), adjacent=await volume(neighbor)
     assert(before>0 && adjacent>0)
     const intact=await shot(label+'-前')
     let after=before
     for(let i=0;i<blows;i++) {
-      await strike(id)
+      if(single && i && await page.evaluate(()=>preview.target()?.id)!==id)break
+      await strike(id,'fixed',single)
       const remaining=await volume(id)
       assert(remaining>0 && remaining<after,id+' 没有局部减材')
       after=remaining
@@ -132,7 +137,7 @@ async function run({page,ready,press,check,name},touch) {
   await ticks(30)
   const oldFile=await backup('orchard-1'), old=await state(page)
   assert(old.cuts.length>0)
-  await switchTo('orchard20-1')
+  await switchTo(sampleScene)
   const pristine=await state(page)
   assert.equal(pristine.cuts.length,0)
   assert(await page.locator('#save-restore').isDisabled())
@@ -140,6 +145,13 @@ async function run({page,ready,press,check,name},touch) {
     [wall,pane,tower+'20',row+'30',rail])
   assert.deepEqual(materials,['brick','glass','glass','glass','metal'])
 
+  // 从垂直的两条街瞄准同一角柱，另一面墙退到柱后，不能挡住或重复受击。
+  const post='front/b719052-v1/r/385', adjoining=corner+'174'
+  await aim(-6.55,7.835)
+  await damage(post,adjoining,'墙角东面',6,true)
+  assert.equal(await page.evaluate(()=>preview.target()?.id),'front/b719052-v1/r/386','墙角未贯通至下一段墙')
+  await aim(-7.25,6.6,.24,Math.PI-Math.atan(.5))
+  await damage(post,adjoining,'墙角北面',1,true)
   await faceWall()
   const intact=await damage(wall,pane,'砖墙')
   assert.equal(await page.evaluate(()=>preview.target()?.id),wall,'浅坑被误判为打穿')
@@ -170,12 +182,13 @@ async function run({page,ready,press,check,name},touch) {
   assert.equal(fallen.failed.length,0,'立面失托不应触发样板房坍塌')
   await aim(-4.6,10,-.54)
   await shot('失托')
-  const sampleFile=await backup('orchard20-1')
+  const sampleFile=await backup(sampleScene)
+  await reject(Buffer.from(JSON.stringify({...JSON.parse(sampleFile.toString('utf8')),scene:'orchard20-1'})),fallen)
   await reject(oldFile,fallen)
   await switchTo('orchard-1')
   await message('已恢复上次进度')
   await reject(sampleFile,old)
-  await switchTo('orchard20-1')
+  await switchTo(sampleScene)
   await message('已恢复上次进度')
   compare(await state(page),fallen)
 
