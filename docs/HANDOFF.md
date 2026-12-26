@@ -5,7 +5,7 @@
 - [跨栋接缝](nyc/structure.md#跨栋接缝)已修复，重跑 `node scripts/check-parts.mjs --sample` 检查离线实体盒。原布局 4 与 4-demo 不兼容，保留旧库。
 - [8 个原失败落点](../tests/nyc-high-save.test.mjs)验证通过。[新证据](nyc/collapse/README.md)覆盖 40 次停稳原位备份、导出和复击重建，43,070 步无异常抬升。重建前进度与手动槽保留，未开展逐栋重开恢复。
 - 类型检查、220 项单测及日常回归通过。[碰撞](../tests/locomotion.test.mjs)覆盖 605 组斜门、密集拼接、5 至 12 米残骸及开墙脱困；[真人控制](../tests/player-motion.test.mjs)覆盖起停、台阶、斜墙、跳跃和翻越。未测触屏真机。
-- 抽跑 127667、284703、719052 局部及整楼路线通过。完整发布回归、夹取与 40 条实击按[逐栋取证](milestones/V2.12.md#逐栋取证)串行复跑。
+- 交互预览 `b782e04` 串行复跑 40 条实击及夹取通过。发布回归仅双后端 `check-sample` 的正交换位失败，修正测试后单独重跑通过。未重录历史取证，未重跑九轮硬件基准。
 - [街景记录](nyc/streetscape.md)区分快照与模板。保留[墙角](milestones/V2.9.md#缺陷回归)与[地面](modules/destruction.md)回归，原街角与实楼分库。
 - 离线预览 `#sample`、`#sample&custom` 分别使用 orchard20-5 和 orchard20-5-demo。旧档保留原库，导入拒绝。
 - [已知限制](ISSUES.md)：结构是游戏推断，预留洞口不代表通行。不提前做多楼优化、恢复及室内装配。

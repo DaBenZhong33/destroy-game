@@ -70,7 +70,13 @@ try {
         try {
           await page.waitForFunction(axis=>preview.player[axis]>=17,axis,{timeout:20000})
         } finally {await page.keyboard.up('w')}
+        // 先完成松键的四步制动，再检测停稳并切换到正交路线。
+        const waitSteps = async n => page.waitForFunction(t => preview.tick >= t,
+          await page.evaluate(() => preview.tick) + n)
+        await waitSteps(4)
         const pose=await page.evaluate(()=>({...preview.player}))
+        await waitSteps(4)
+        assert.deepEqual(await page.evaluate(()=>({...preview.player})),pose,'停止后不得继续漂移')
         assert(Math.abs((axis==='x'?pose.z:pose.x)+5.65)<.01)
         console.log(name,axis,'步行通过路口 34 米')
       }
