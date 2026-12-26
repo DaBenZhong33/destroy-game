@@ -97,14 +97,38 @@ async function run(width,height) {
     await strike();
     assert.ok((await hits('front/')).length);
     console.log('橱窗变化像素',changed(shop,await shot('shop-cut')));
+    await page.evaluate(()=>preview.rebuild());
     await page.keyboard.press('2');
     await pose(0,0,2.6,0,-Math.PI/4);
+    const ground = ()=>page.evaluate(()=>preview.ground(0,.9));
+    const street = await shot('street');
     await strike();
     assert.ok((await hits('road/')).length);
+    const shallow = await ground();
+    assert.ok(shallow<0 && shallow>=-.1,'共振首击应只留下浅坑：'+shallow);
+    await wait(75);
+    changed(street,await shot('shallow'));
+    await manualBackup(page);
+    await page.reload();
+    await ready();
+    assert.equal(await ground(),shallow,'重开后路坑深度改变');
+    await page.keyboard.press('2');
+    let depth = shallow;
+    for (let count=2;count<=4;count++) {
+      await strike();
+      const next = await ground();
+      assert.ok(next<depth,'未在坑底继续挖深：'+next);
+      depth = next;
+    }
+    assert.equal(depth,-.3);
+    console.log(width,'共振首击坑深（米）',-shallow,'四击到达基底');
     await wait(75);
     await shot('crater');
+    // 中心穿透不等于整个脚印都能落地。后退 60 厘米，沿近侧坑沿继续扩挖。
+    await pose(0,0,3.2,0,-Math.PI/4);
+    for (let i=0;i<4;i++) await strike();
     await page.keyboard.down('w');
-    await page.waitForFunction(()=>preview.player.y<-.25);
+    await page.waitForFunction(()=>preview.player.grounded && preview.player.y===-.3);
     await page.keyboard.up('w');
     await wait(12);
     assert.equal(await page.evaluate(()=>preview.player.y),-.3);
@@ -117,6 +141,7 @@ async function run(width,height) {
     console.log('树干断开',await page.evaluate(()=>preview.stats()));
     await page.evaluate(()=>preview.rebuild());
     assert.equal(await page.evaluate(()=>preview.cuts.size+preview.missing.size+preview.debris.size),0);
+    assert.equal(await ground(),0);
     assert.deepEqual(errors,[]);
   } finally {
     if (errors.length) console.error(errors);

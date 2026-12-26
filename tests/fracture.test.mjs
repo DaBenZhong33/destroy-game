@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { carve, chiselCut } from '../src/game/destruction/fracture.ts';
+import { areaCut, carve, chiselCut, retune } from '../src/game/destruction/fracture.ts';
 import { cast } from '../src/game/destruction/damage.ts';
 import { locomotion } from '../src/game/gameplay/locomotion.ts';
 
@@ -54,6 +54,60 @@ test('砖墙首击留背面，反向落锤和坑底追击可打通，重放不�
     assert.equal(ray(after,-2),undefined);
     assert.deepEqual(carve(wall,JSON.parse(JSON.stringify(cuts))),after);
   }
+});
+
+test('同尺寸地面比金属更难凿穿，窄路缘、首层地坪与门槛也按竖向薄层破坏',()=>{
+  const dir = {x:0,y:-1,z:0}, eye = {x:.05,y:1,z:.05};
+  const down = boxes => cast(boxes,new Set(),eye,dir,3);
+  const slab = {...wall,kind:'floor',material:'concrete',x:0,y:0,z:0,width:2,depth:2};
+  const metal = {...slab,id:'metal',material:'metal',height:.3};
+  const point = down([metal]).point;
+  const metalHammer = chiselCut(metal,point,dir);
+  const metalPulse = areaCut(metal,point);
+  function strikes(part,single) {
+    const cuts = [];
+    let hit = down([part]);
+    while (hit && cuts.length<20) {
+      cuts.push(chiselCut(part,hit.point,dir,single,hit.part));
+      hit = down(carve(part,cuts));
+    }
+    assert.equal(hit,undefined,part.id);
+    return cuts.length;
+  }
+  for (const [id,height,width] of [['road/1/a',.3,2],['road/2/b',.45,2],['road/3/c',.45,.2],
+      ['120/slab/ground@0',.18,2],['shell/threshold@1',.162,2]]) {
+    const part = {...slab,id,height,width,kind:id.startsWith('road/')?'fixture':'floor'};
+    const top = down([part]).point;
+    const hammer = chiselCut(part,top,dir);
+    const pulse = areaCut(part,top);
+    assert.ok(hammer.radius<metalHammer.radius && hammer.depth<metalHammer.depth,id);
+    assert.ok(pulse.radius<metalPulse.radius && pulse.depth<metalPulse.depth,id);
+    assert.deepEqual(retune(part,chiselCut(metal,top,dir)),hammer);
+    assert.ok(down(carve(part,[pulse])).point.y < top.y,id);
+    const plate = {...part,id:'metal',material:'metal'};
+    assert.equal(down(carve(plate,[areaCut(plate,top)])),undefined,id);
+    for (const single of [false,true]) {
+      const count = strikes(part,single);
+      assert.equal(count,Math.round(height/.025),id);
+      assert.ok(count>strikes(plate,single),id);
+    }
+  }
+  const upper = {...slab,id:'120/slab/2a@12',height:.18};
+  assert.equal(down(carve(upper,[areaCut(upper,down([upper]).point)])),undefined);
+  assert.deepEqual(retune(metal,chiselCut({...metal,id:'road/1/a'},point,dir)),metalHammer);
+});
+
+test('旧路面切口按原厚度恢复，薄层续凿和再次读档保留两次损伤',()=>{
+  const p = {...wall,id:'road/1/a',kind:'fixture',material:'concrete',x:0,y:-.15,z:0,width:2,height:.3,depth:2};
+  const eye = {x:.05,y:1,z:.05}, dir = {x:0,y:-1,z:0};
+  const down = boxes => cast(boxes,new Set(),eye,dir,3);
+  const old = {x:.05,y:-1e-6,z:.05,radius:.075,depth:.05,axis:'y',single:true};
+  const hit = down(carve(p,[old]));
+  assert.ok(Math.abs(hit.point.y+.05)<1e-8);
+  const cuts = [old,chiselCut(p,hit.point,dir,true,hit.part)];
+  const boxes = carve(p,cuts);
+  assert.ok(Math.abs(down(boxes).point.y+.075)<1e-8);
+  assert.deepEqual(carve(p,JSON.parse(JSON.stringify(cuts))),boxes);
 });
 
 test('混凝土踏步和楼板从上向下逐层凿深，保留未受击区域和共振贯穿',()=>{

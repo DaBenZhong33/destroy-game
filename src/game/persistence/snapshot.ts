@@ -3,6 +3,7 @@ import { inStreet, streetArea } from '../gameplay/walk.ts';
 import { sampleScene, type StreetScene } from '../city/types.ts';
 import type { Cut } from '../destruction/fracture.ts';
 import { bedrock } from '../destruction/assemblies.ts';
+import { groundPart } from '../destruction/structure.ts';
 
 type Pose = { x: number; y: number; z: number; qx: number; qy: number; qz: number; qw: number };
 
@@ -98,6 +99,7 @@ export function validateSnapshot(value: unknown, validPart: (id: string) => bool
         !localBounds(c.id,c,layout)) return false;
     if (c.released !== undefined && c.released !== true) return false;
     if (c.single !== undefined && (c.single !== true || c.depth === undefined)) return false;
+    if (c.thin !== undefined && (c.thin !== true || c.depth === undefined || !groundPart({id:c.id}))) return false;
     if (c.axis !== undefined || c.depth !== undefined) {
       if (!within(c.depth,.001,8) || (c.axis !== 'x' && c.axis !== 'y' && c.axis !== 'z')) return false;
     }

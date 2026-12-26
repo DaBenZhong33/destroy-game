@@ -1,5 +1,6 @@
 import type { ApartmentPart as Part } from '../world/apartment.ts';
 import type { Point } from './damage.ts';
+import {road} from './assemblies.ts';
 
 const columns = [-22.65, -19.18, -15.75, -11.6, -7.65];
 const rows = [7.7, 11.55, 15.7, 19.7];
@@ -7,7 +8,8 @@ const index = (edges: number[], v: number) => edges.slice(1, -1).filter(n => v >
 export const cell = (p: Point) => index(columns, p.x) + 4 * index(rows, p.z) + (p.y >= 3.95 ? 12 : 0);
 export const structural = (p: Part) => p.kind === 'wall' || p.kind === 'floor' || p.kind === 'step';
 export const baseId = (id: string) => id.split('@')[0];
-export const foundation = (p: Part) => baseId(p.id) === '120/slab/ground' || p.id.startsWith('shell/threshold');
+export const foundation = (p: Pick<Part,'id'>) => baseId(p.id) === '120/slab/ground' || p.id.startsWith('shell/threshold');
+export const groundPart = (p: Pick<Part,'id'>) => road(p.id) || foundation(p);
 
 export function partition(parts: Part[]): Part[] {
   // 只沿跨度分区，保持薄板厚度、门洞和台阶原样。纹理始终按分区前坐标采样。

@@ -26,6 +26,7 @@
 | 侧招与雨棚 | 摘下整牌，撞破真实布面；不得有隐藏玻璃支撑；重开后缺口和姿态一致 | check-preview、check-continuation |
 | 店招、斜雨棚 | 正面、斜侧和侧墙视角；命中点发生变化，未受击文字及棚边保留；不加厚、不遮窗 | check-shop-signs、check-awning |
 | 门窗、墙体、路面、车辆、树木 | 单格、浅坑、打通、落地、再拆、重建；检查相邻目标和实际通行性 | check-windows、check-depth、check-street |
+| 地面最高破坏难度 | 同厚度锤击、精凿和共振对比金属；马路固定机位共振首击浅坑、备份重开、累计四击挖到基底、扩宽后步行入坑与重建 | [切削单测](tests/fracture.test.mjs)、check-street |
 | 碎片、坍塌 | 支撑被切断后掉落，保留部分不凭空消失；残骸停稳、搬运和再次切削 | check-chips、check-collapse、check-rubble |
 | 输入、工坊、兼容性 | 长按、松开和取消；导入及改材质；渲染回退和失败提示 | check-strokes、check-workshop、check-fallback |
 | 20 栋实楼导览 | 离线往返原街角，按登记表核对实楼位置与高度，双后端桌面和竖屏逐面前往 24 处导览点 | check-sample |

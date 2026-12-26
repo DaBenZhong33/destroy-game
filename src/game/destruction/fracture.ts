@@ -1,10 +1,12 @@
 import type { Part as ApartmentPart } from '../engine/types.ts';
 import {materials} from '../engine/materials.ts';
 import type { Point } from './damage.ts';
+import {groundPart} from './structure.ts';
 
 type Axis = keyof Point;
-export type Cut = Point & { radius: number; depth?: number; axis?: Axis; released?: true; single?: true };
+export type Cut = Point & { radius: number; depth?: number; axis?: Axis; released?: true; single?: true; thin?: true };
 const size = { x: 'width', y: 'height', z: 'depth' } as const;
+const ground = {hardness:7, radius:.075, depth:.026, pulseDepth:.085, layer:.025};
 
 export function thicknessAxis(part: ApartmentPart): Axis {
   if (part.kind === 'step') return 'z';
@@ -27,7 +29,8 @@ export function chiselCut(part: ApartmentPart, point: Point, dir: Point, single 
       const r = hit[size[a]]/2 - 1e-6;
       return Math.min(hit[a]+r, Math.max(hit[a]-r, point[a]+dir[a]*1e-6));
     };
-    return {x:inside('x'),y:inside('y'),z:inside('z'),radius:.075,axis,depth:.05,single:true};
+    const cell: Cut = {x:inside('x'),y:inside('y'),z:inside('z'),radius:.075,axis,depth:.05,single:true};
+    return groundPart(part) ? {...cell,depth:ground.layer,thin:true} : cell;
   }
   return retune(part,{x:point.x,y:point.y,z:point.z,axis,radius:0});
 }
@@ -35,13 +38,22 @@ export function chiselCut(part: ApartmentPart, point: Point, dir: Point, single 
 // 跨材料命中共享锤心与法线，不把较软材料的挖掘范围传给后面的硬件。
 export function retune(part: ApartmentPart,cut:Cut):Cut {
   if (cut.single) return cut;
+  if (groundPart(part)) return {...cut,radius:ground.radius,depth:ground.depth,thin:true};
   const {radius,depth} = materials[part.material];
   const pitch = part.grid?.pitch ?? 0;
-  return {...cut,radius:Math.max(radius,pitch*1.12),depth:Math.max(depth,pitch*.82)};
+  const {thin,...center} = cut;
+  return {...center,radius:Math.max(radius,pitch*1.12),depth:Math.max(depth,pitch*.82)};
 }
 
 export function areaCut(part:ApartmentPart, {x,y,z}:Point):Cut {
-  const radius = 1.16 + (4-materials[part.material].hardness)*.17;
+  const terrain = groundPart(part);
+  const radius = 1.16 + (4-(terrain ? ground : materials[part.material]).hardness)*.17;
+  if (terrain) {
+    // 紧贴地面的物体受击也能震伤表层；直接追击坑底时保留真实落点。
+    const top = part.y+part.height/2;
+    if (y>top && y-top<=.32) y=top;
+    return {x,y,z,radius,axis:'y',depth:ground.pulseDepth,thin:true};
+  }
   return {x,y,z,radius,axis:'y',depth:radius};
 }
 
@@ -58,7 +70,13 @@ export function carve(part: ApartmentPart, cuts: readonly Cut[], resolution = .1
   if (!cuts.length || part.protected) return initial ? [...initial] : [part];
   if (part.grid) resolution = part.grid.pitch;
   if (!Number.isFinite(resolution) || resolution <= 0) throw new RangeError('切割精度必须为正数');
-  const n = thicknessAxis(part);
+  // 旧档先按原网格还原，续凿只在剩余实体上按竖向薄层切削，窄路缘也不例外。
+  const firstThin = cuts.findIndex(c=>c.thin);
+  if (firstThin>0) {
+    initial = carve(part,cuts.slice(0,firstThin),resolution,undefined,initial);
+    cuts = cuts.slice(firstThin);
+  }
+  const n = firstThin>=0 ? 'y' : thicknessAxis(part);
   // 动态残骸的旧断边可能不在网格线上。只在各实心盒内部切割，不回填原缺口。
   if (initial) return initial.flatMap(b => carveBox(b,part.profile ? thicknessAxis(b) : n,cuts,resolution,removed));
   return carveBox(part,n,cuts,resolution,removed);
@@ -72,7 +90,8 @@ function carveBox(part: ApartmentPart, n: Axis, cuts: readonly Cut[], resolution
   const du = width / cols, dv = height / rows;
   // 每列用位掩码保存厚度方向的空格。共振和旧版切口仍整列贯穿。
   const thickness = part[size[n]], front = part[n] - thickness / 2;
-  const layers = cuts.some(c=>c.depth) ? Math.min(30,Math.max(1,Math.round(thickness/(part.grid?.pitch ?? .05)))) : 1;
+  const layer = cuts[0].thin ? ground.layer : part.grid?.pitch ?? .05;
+  const layers = cuts.some(c=>c.depth) ? Math.min(30,Math.max(1,Math.round(thickness/layer))) : 1;
   const dn = thickness / layers, empty = (1 << layers) - 1;
   const cell = {width:n==='x'?dn:du,height:n==='y'?dn:dv,depth:n==='z'?dn:n==='y'?dv:du};
   let grid: Uint32Array | undefined;

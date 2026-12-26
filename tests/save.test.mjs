@@ -18,6 +18,13 @@ const sample = {
 };
 const valid = value => validateSnapshot(value, id => id === '120/window');
 
+test('薄层切口只用于地面并要求有效进深，仍接受未标薄层的旧切口',()=>{
+  const cut = {...sample.cuts[0],id:'road/1/a',axis:'y',depth:.025,thin:true};
+  const accepts = patch => validateSnapshot({...sample,cuts:[{...cut,...patch}]},()=>true);
+  for (const patch of [{},{id:'120/slab/ground@1'},{id:'shell/threshold@2'},{thin:undefined}]) assert.ok(accepts(patch));
+  for (const patch of [{thin:1},{id:'120/window'},{id:'120/slab/2a@12'},{depth:undefined}]) assert.ok(!accepts(patch));
+});
+
 test('局部脱落后存档中的实心盒优先于原网格的旧切口，缺省保留盒的旧档仍重放切口', () => {
   const id = '120/window';
   const part = {id,kind:'fixture',material:'wood',x:0,y:1,z:0,width:.1,height:.1,depth:.1};
