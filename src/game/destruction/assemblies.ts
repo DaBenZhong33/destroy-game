@@ -1,4 +1,5 @@
 import type {ApartmentPart as Part} from '../world/apartment.ts';
+import {bearingMember,carries,contacts} from '../city/structureRecord.ts';
 
 export const roadside = (id: string) => id.startsWith('prop/') || id.startsWith('front/');
 export const assemblyId = (id: string) => id.slice(0, id.indexOf('/', id.indexOf('/')+1));
@@ -41,9 +42,34 @@ export function clusters(boxes: Part[]) {
 }
 
 export function unanchored(id: string, boxes: Part[], supported?: (box:Part)=>boolean) {
+  if (id.startsWith('front/b')) return clusters([...traceBuilding(id,boxes).failed]);
   const ground = id.startsWith('prop/car:') ? 0 : .15;
   const frontage = id.startsWith('front/');
   return clusters(boxes).filter(group => !group.some(b =>
     (b.y-b.height/2 <= ground+.04 && (frontage || !supported || supported(b))) ||
     (frontage && b.y+b.height/2 >= 10.5)));
+}
+
+// 节点是剩余实体盒而不是部件号。同一根柱中间凿穿后，上下两段不能共享路径。
+export function traceBuilding(id:string, boxes:readonly Part[]) {
+  const links=new Map<Part,Part[]>(), parent=new Map<Part,Part|null>();
+  for (const b of boxes) {
+    if (assemblyId(b.id)!==id || !b.role) throw new Error('实楼承托归属不符 '+b.id);
+    links.set(b,[]);
+    if (b.role==='foundation' && b.y-b.height/2<=bedrock+1e-6) parent.set(b,null);
+  }
+  contacts(boxes,(a,b)=>{
+    if (carries(a,b)) links.get(a)!.push(b);
+    if (carries(b,a)) links.get(b)!.push(a);
+  });
+  // Map 按插入顺序拓展；只记录第一条有效路径，切削后从全部存活基础重新搜索。
+  for (const a of parent.keys()) for (const b of links.get(a)!) {
+    if (!parent.has(b)) parent.set(b,a);
+  }
+  const failed=new Set(boxes.filter(b=>!parent.has(b)));
+  // 仍挂在失稳结构上的饰件随结构一起标记。只有已独立脱离的附件走旧残骸链。
+  const pending=new Set([...failed].filter(bearingMember));
+  for (const a of pending) for (const b of links.get(a)!) if (failed.has(b)) pending.add(b);
+  const detached=[...failed].filter(b=>!pending.has(b));
+  return {parent,failed,detached};
 }

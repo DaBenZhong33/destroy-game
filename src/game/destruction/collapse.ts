@@ -14,7 +14,7 @@ import {mounts} from './mounts.ts';
 import {openWindows} from '../world/windows.ts';
 import {sourceSlice} from '../world/awning.ts';
 import {cell, foundation, structural} from './structure.ts';
-import {assemblies, assemblyId, road, roadside, unanchored} from './assemblies.ts';
+import {assemblies, assemblyId, road, roadside, unanchored, clusters} from './assemblies.ts';
 import {instances, unsupportedComponents} from '../engine/instance.ts';
 
 const volume = (parts: Part[]) => parts.reduce((v,p) => v+p.width*p.height*p.depth,0);
@@ -100,6 +100,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
         if (!fixed.length) missing.add(id);
       }
       supports.stress.splice(0,24,...save.stress);
+      world.rebuildLoads();
     }
     grip.restore(save?.sign);
     if (save) rubble.reset(save.rubble);
@@ -143,7 +144,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     cuts.set(p.id,[...list,loose.length ? {...cut,released:true} : cut]);
     remnants.set(p.id,boxes);
     if (partial) supports.retained.set(p.id,boxes);
-    if (structural(p)) changedStructure = true;
+    if (!p.role && structural(p)) changedStructure = true;
     if (p.grid) changedGroups.set(p.grid.group,dir);
     if (roadside(p.id)) changedGroups.set(assemblyId(p.id),dir);
     if (road(p.id)) for (const {id,feet} of bases) {
@@ -259,8 +260,10 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     }
   }
   function releaseGroup(id: string,dir:Vector3,members:Part[]) {
-    const current = members.flatMap(p=>missing.has(p.id) ? [] : remnants.get(p.id) ?? [p]);
-    const groups = members[0].grid ? unsupportedComponents(current) : unanchored(id,current,terrain.length ? b=>{
+    const building=members[0].role!==undefined;
+    const current = building ? world.updateLoad(id,members).detached :
+      members.flatMap(p=>missing.has(p.id) ? [] : remnants.get(p.id) ?? [p]);
+    const groups = building ? clusters(current) : members[0].grid ? unsupportedComponents(current) : unanchored(id,current,terrain.length ? b=>{
       const bottom = b.y-b.height/2;
       for (const dx of [-.47,0,.47]) for (const dz of [-.47,0,.47])
         if (world.ground(b.x+dx*b.width,b.z+dz*b.depth) >= bottom-.04) return true;
@@ -285,6 +288,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
         rubble.spawn(boxes,0,push,spin);
       } else rubble.spawn(boxes,0,rest,rest);
     }
+    if (building) world.updateLoad(id,members);
   }
   function step() {
     if (!dirty) return false;

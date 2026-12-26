@@ -20,6 +20,8 @@ export function core(b:Building,plan:SamplePlan) {
 }
 
 export const bearingMember = (p:Part) => !!p.role && !['trim','door','window'].includes(p.role);
+export const carries = (a:Part,b:Part) => !bearingMember(b) ||
+  (bearingMember(a) && (a.id===b.id || a.y-a.height/2<=b.y-b.height/2+1e-6));
 
 export function levels({record:{height,floors}}:SamplePlan) {
   const rise=(height.value-shopTop)/(floors.value-1);
@@ -62,8 +64,8 @@ export function structureRecord(b:Building,plan:SamplePlan, parts:readonly Part[
   const byId=new Map(members.map(p=>[p.id,p]));
   if (byId.size!==parts.length) throw new Error('重复结构编号 '+id);
   contacts(parts,(a,b)=>{
-    if (bearingMember(a) || !bearingMember(b)) byId.get(b.id)!.supports.push(a.id);
-    if (bearingMember(b) || !bearingMember(a)) byId.get(a.id)!.supports.push(b.id);
+    if (carries(a,b)) byId.get(b.id)!.supports.push(a.id);
+    if (carries(b,a)) byId.get(a.id)!.supports.push(b.id);
   });
   return {id,layout,source:{pieces,height,floors},
     structure:{method:'template',confidence:'low',source:'orchard-frame-1'},
