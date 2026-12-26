@@ -28,3 +28,20 @@ test('街景分类：四段八侧仅取样本 24 面，路宽和可摆带跟随�
     }
   }
 })
+
+import {candidates,templates} from '../src/game/city/streetTemplates.ts'
+
+test('街景模板：同段切换、跨段复用、窄路限停，互不修改',()=>{
+  const runs=segments.map(s=>candidates(city,s))
+  for(const [i,s] of segments.entries()){
+    const home=candidates(city,{...s,use:'residential'})
+    assert.notDeepEqual(home,runs[i])
+    assert.deepEqual(candidates(city,s,templates.shops),runs[i])
+    assert(home.every(c=>c.kind!=='bin'))
+    assert(runs[i].some(c=>c.kind==='car'))
+    assert(runs[i].every(c=>c.segment===s.id && c.scale>=.88 && c.scale<=1.06))
+  }
+  assert.deepEqual(new Set(runs.flat().map(c=>c.kind)),new Set(['pole','tree','hydrant','bin','car']))
+  assert(!runs[2].some(c=>c.kind==='car' && c.side>0))
+  assert.notDeepEqual(runs[0].map(c=>c.kind),runs[1].map(c=>c.kind))
+})
