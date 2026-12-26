@@ -4,18 +4,21 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
+import { fixedStreetPreview } from './fixed-street-preview.mjs';
 import { sampleScene } from '../src/game/city/types.ts';
 
 const { values } = parseArgs({ options: {
+  baseline: { type: 'boolean' },
   smoke: { type: 'boolean' }, single: { type: 'boolean' }, webgl: { type: 'boolean' }, sample: { type: 'boolean' },
 } });
 const seconds = values.smoke ? 5 : 60, rounds = values.smoke || values.single ? 1 : 3;
 const limits = { avgFPS: 30, p99ms: 66.7, maxMs: 500 };
 const scenarios = { explore: '街道探索', rebuild: '周期重建连续破坏', sustained: '不重建持续拆除' };
 const channel = process.env.BROWSER_CHANNEL || 'chrome';
-const url = pathToFileURL('纽约街角-预览.html');
+if (values.baseline) assert.ok(values.sample, '--baseline 仅用于实楼固定街具对照');
+const url = pathToFileURL(values.baseline ? await fixedStreetPreview() : '纽约街角-预览.html');
 const previewSha256 = createHash('sha256').update(await readFile(url)).digest('hex');
-const layout = values.sample ? sampleScene : 'orchard-1';
+const layout = values.baseline ? 'orchard20-2' : values.sample ? sampleScene : 'orchard-1';
 url.hash = 'check&low' + (values.sample ? '&sample' : '') + (values.webgl ? '&webgl' : '');
 
 async function sample({ scenario, seconds, sampleStreet }) {
@@ -130,7 +133,7 @@ async function run(browser, scenario) {
     await page.goto(url.href);
     const canvas = page.locator('canvas[data-ready]');
     await canvas.waitFor({ timeout: 60000 });
-    const info = await canvas.evaluate(c => ({ ...c.dataset, width: c.width, height: c.height }));
+    const info = await canvas.evaluate(c => ({ ...c.dataset, width: c.width, height: c.height, readyMs: performance.now() }));
     assert.equal(info.ready, 'true', errors.join('\n'));
     assert.equal(info.layout, layout, '基准场景不符');
     if (values.sample) {
