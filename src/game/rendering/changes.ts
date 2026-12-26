@@ -21,9 +21,10 @@ function distance(point: Point, p: Part) {
 export function projection(scene: T.Scene, world: WorldState, facade?: ReturnType<typeof buildFacades>) {
   const parts = new Map(world.blueprint.parts.map(p => [p.id, p]));
   const motion = motionBindings();
-  const structure = world.blueprint.parts.filter(structural);
+  // 实楼板与地坪由 frontage 同步，不能再送入样板房的楼板批次。
+  const structure = world.blueprint.parts.filter(p=>!p.role && structural(p));
   const signs = facade && shopSigns(scene,world,parts,facade.signs,facade.frontSigns,facade.atlas);
-  const walls = facade && masonry(scene, world.blueprint.parts);
+  const walls = facade && masonry(scene, structure);
   const models = world.blueprint.parts.some(p=>p.grid) ? modelView(scene,world) : undefined;
   const street = world.blueprint.parts.filter(p=>p.id.startsWith('prop/'));
   const pavement = roadView(scene,world);
