@@ -29,6 +29,27 @@ test('街景分类：四段八侧仅取样本 24 面，路宽和可摆带跟随�
   }
 })
 
+import {exampleOverrides} from '../src/game/city/streetLayout.ts'
+
+test('定制：街段替换与优先点位跨重算保留，冲突拒绝，其他段不漂移',()=>{
+  const generate=rules=>streetLayout(city,segments,fronts,structuredClone(rules))
+  const demo=generate(exampleOverrides)
+  assert.deepEqual(demo,generate(exampleOverrides))
+  assert.deepEqual(layout,generate({}))
+  assert(demo.some(p=>p.kind==='mailbox' && p.segment==='r-'))
+  const east=p=>p.segment.endsWith('+')
+  assert.deepEqual(demo.filter(east),layout.filter(east))
+  const pin=demo.find(p=>p.id==='pole:o-:pin:heritage')
+  assert.equal(pin.z,-20.5)
+  assert.equal(pin.yaw,Math.PI/2)
+  assert.equal(pin.color,0xa83923)
+  assert(!demo.some(q=>q!==pin && Math.hypot(q.x-pin.x,q.z-pin.z)<1.5))
+  const point=exampleOverrides['o-']
+  for(const pins of [[...point.pins,...point.pins],[{...point.pins[0],distance:8}],[{...point.pins[0],distance:20}]]){
+    assert.throws(()=>generate({'o-':{...point,pins}}),/无效街景指定点/)
+  }
+})
+
 import {candidates,templates} from '../src/game/city/streetTemplates.ts'
 
 test('街景模板：同段切换、跨段复用、窄路限停，互不修改',()=>{

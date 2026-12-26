@@ -2,7 +2,7 @@ import type { City } from './types.ts';
 import { sides, streetBands, streetSection, type Segment, type Side } from './streetSegments.ts';
 
 export type StreetKind = 'pole' | 'tree' | 'hydrant' | 'bin' | 'car' | 'mailbox';
-interface Style {
+export interface Style {
   mix: StreetKind[];
   spacing: number;
   parking: number;
