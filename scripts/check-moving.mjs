@@ -104,7 +104,7 @@ async function check(page,touch) {
   pixels(held);
 
   // 限制在落锤窗口内控时。即使一次渲染补多步，也要在落点对应的物理步读姿态。
-  await holdFrames(page);
+  await holdFrames(page,{syncInput:true});
   await hold(false);
   await tool(0);
   async function advance(steps) {
