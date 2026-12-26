@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "scene": "orchard20-2",
+  "scene": "orchard20-3",
   "sources": {
     "oti": {
       "ref": "data/nyc/buildings.json",
@@ -16,7 +16,7 @@
     },
     "sites": {
       "ref": "data/nyc/sites.json",
-      "version": "orchard20-2"
+      "version": "orchard20-3"
     },
     "photos": {
       "ref": "data/nyc/photos.json",
@@ -36,7 +36,7 @@
     },
     "corrections": {
       "ref": "data/nyc/corrections.json",
-      "version": "orchard20-2"
+      "version": "orchard20-3"
     }
   },
 "buildings":[

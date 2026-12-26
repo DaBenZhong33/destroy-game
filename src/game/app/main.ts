@@ -34,7 +34,7 @@ async function start() {
   const recent = await recentModel().catch(()=>undefined);
   const model = options.has('model') ? recent : undefined;
   const {aspect,fov} = viewport(innerWidth,innerHeight,devicePixelRatio);
-  const sample = !model && options.has('sample') ? sampleStreet(scene) : undefined;
+  const sample = !model && options.has('sample') ? sampleStreet(scene,options.has('custom')) : undefined;
   const {initial,facade} = model ? workshop(scene,model.asset,aspect,fov) : sample ?? orchard(scene);
   const layout = initial.city.layout ?? 'orchard-1';
   canvas.dataset.layout = model ? 'workshop' : layout;
@@ -114,6 +114,7 @@ async function start() {
   function switchScene(next:'model'|'street'|'sample') {
     options.delete('model');
     options.delete('sample');
+    options.delete('custom');
     if (next!=='street') options.set(next,'');
     location.hash = options.toString();
     location.reload();

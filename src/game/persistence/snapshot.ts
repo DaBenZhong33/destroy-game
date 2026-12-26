@@ -1,6 +1,6 @@
 import { Box3, Quaternion, Vector3 } from 'three/webgpu';
 import { inStreet, streetArea } from '../gameplay/walk.ts';
-import { sampleScene, type StreetScene } from '../city/types.ts';
+import { isSample, type StreetScene } from '../city/types.ts';
 import type { Cut } from '../destruction/fracture.ts';
 import { bedrock } from '../destruction/assemblies.ts';
 import { groundPart } from '../destruction/structure.ts';
@@ -79,11 +79,11 @@ export function readSnapshot(value: unknown, validPart: (id: string) => boolean,
 export function validateSnapshot(value: unknown, validPart: (id: string) => boolean, model?:string,
                                  layout:StreetScene='orchard-1'): value is SaveSnapshot {
   if (!record(value) || value.version !== 2 || value.scene !== (model ? 'workshop' : layout) ||
-      value.model !== model || (model && layout === sampleScene)) return false;
+      value.model !== model || (model && isSample(layout))) return false;
   const {limit} = streetArea(layout);
   const { player: p, damage, cuts, failed, stress, rubble, sign: s, retained } = value;
   if (!record(p) || !within(p.x, -limit, limit) || !within(p.z, -limit, limit) || !within(p.y, bedrock-.01, 12) ||
-      (layout === sampleScene && !inStreet(p.x,p.z,layout)) ||
+      (isSample(layout) && !inStreet(p.x,p.z,layout)) ||
       !within(p.pitch, -Math.PI / 2, Math.PI / 2) || !Number.isFinite(p.yaw)) return false;
   if (!Array.isArray(damage) || damage.length > 10000) return false;
   const seen = new Set<string>();
@@ -108,7 +108,7 @@ export function validateSnapshot(value: unknown, validPart: (id: string) => bool
       !Array.isArray(stress) || stress.length !== 24) return false;
   for (const zone of failed) if (!Number.isInteger(zone) || !within(zone, 0, 23)) return false;
   for (const load of stress) if (!within(load, 0, 100)) return false;
-  if (layout === sampleScene && (failed.length || stress.some(load=>load!==0))) return false;
+  if (isSample(layout) && (failed.length || stress.some(load=>load!==0))) return false;
   if (!Array.isArray(rubble) || rubble.length > 1024) return false;
   let count = 0;
   if (retained !== undefined) {
@@ -146,7 +146,7 @@ export function validateSnapshot(value: unknown, validPart: (id: string) => bool
       !within(s.x, -45, 45) || !within(s.y, bedrock-.01, 12) || !within(s.z, -45, 45) || !rotation(s)) return false;
   if (!s.detached) return Math.abs(s.x + 8.02) < .001 && Math.abs(s.y - 4.5) < .001 && Math.abs(s.z - 6.77) < .001 &&
     s.qx === 0 && s.qy === 0 && s.qz === 0 && s.qw === 1;
-  if (layout === sampleScene) return false;
+  if (isSample(layout)) return false;
   const inApartment = s.x >= -22.65 && s.x <= -7.65 && s.z >= 7.7 && s.z <= 19.7;
   return inStreet(s.x, s.z) || inApartment;
 }

@@ -3,6 +3,7 @@ import type { Obstacle } from '../city/types';
 import type { ApartmentPart } from '../world/apartment.ts';
 import { propBoxes } from '../world/props.ts';
 import { roads } from '../city/road.ts';
+import type { Placement } from '../city/streetLayout.ts';
 
 // 位置由路缘横断面选取，树池避开路口、灯杆和 120 号门前。
 const sites = [
@@ -12,13 +13,14 @@ const sites = [
   [-4.17, 24.8, 1.12], [5.59, 41, 1.05],
 ];
 
-export function buildTrees(scene: T.Scene, props?: ApartmentPart[]): Obstacle[] {
+export function buildTrees(scene: T.Scene, props?: ApartmentPart[], layout?:Placement[]): Obstacle[] {
+  const trees=layout?.filter(p=>p.kind==='tree') ?? sites.map(([x,z,scale])=>({x,z,scale,id:`tree:${x}:${z}`,seed:undefined}));
   // 旧档按分枝顺序编号。781 经过旧叶片纹理的 23 * (2 + 26 * 8) 次取样后即为此状态。
   let seed = 3748310467;
   const rand = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
   const obstacles: Obstacle[] = [];
   const road = roads.get(scene);
-  const grates = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshLambertMaterial(), sites.length * 15);
+  const grates = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshLambertMaterial(), trees.length * 15);
   grates.name = '树池与铸铁格栅';
   const part = new T.Object3D();
   let grate = 0;
@@ -35,9 +37,10 @@ export function buildTrees(scene: T.Scene, props?: ApartmentPart[]): Obstacle[] 
     }
   }
 
-  for (const [x, z, scale] of sites) {
+  for (const {x,z,scale,id,seed:slot} of trees) {
+    if (slot!==undefined) seed=slot;
     const radius = 0.148 * scale;
-    const tree = propBoxes(props, `tree:${x}:${z}`);
+    const tree = propBoxes(props, id);
     obstacles.push({ id: tree.id, x, z, halfX: radius, halfZ: radius });
     for (let k = -1; k < 14; k++) {
       const base = k < 0;

@@ -1,4 +1,4 @@
-import { sampleScene, type Footprint, type StreetScene } from '../city/types.ts';
+import { isSample, type Footprint, type StreetScene } from '../city/types.ts';
 
 export function spawn() {
   return { x: 3.55, y: 0, z: -1.35, yaw: 2.185, pitch: .127, vy: 0, grounded: true };
@@ -36,7 +36,7 @@ const setbacks = [
 ];
 const original = {limit: streetLimit, roadHalf: 9, setbacks: [] as typeof setbacks};
 const sample = {limit: 56, roadHalf: 12.6, setbacks};
-export const streetArea = (layout?: StreetScene) => layout === sampleScene ? sample : original;
+export const streetArea = (layout?: StreetScene) => isSample(layout) ? sample : original;
 export function inStreet(x: number, z: number, layout?: StreetScene) {
   const area = streetArea(layout);
   return Math.max(Math.abs(x), Math.abs(z)) <= area.limit &&

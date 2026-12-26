@@ -2,7 +2,7 @@ import { createElement, Download, History, RotateCcw, Save, Undo2, Upload, X, ty
 import { openDatabase, readSlots, writeSlots, type Changes } from './database.ts';
 import { readSnapshot, validateSnapshot, type SaveSnapshot } from './snapshot.ts';
 import { workshopDb } from './workshop.ts';
-import { sampleScene, type StreetScene } from '../city/types.ts';
+import { isSample, sampleScene, customScene, type StreetScene } from '../city/types.ts';
 
 export { validateSnapshot, type SaveSnapshot };
 
@@ -62,7 +62,7 @@ function menu() {
 
 function exportFile(snapshot: SaveSnapshot) {
   const link = document.createElement('a');
-  const prefix = snapshot.scene === sampleScene ? '纽约街角-20栋-' : '纽约街角-';
+  const prefix = snapshot.scene === customScene ? '纽约街角-定制-' : snapshot.scene === sampleScene ? '纽约街角-20栋-' : '纽约街角-';
   link.download = prefix + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
   link.href = URL.createObjectURL(new Blob([JSON.stringify(snapshot)], { type: 'application/json' }));
   link.click();
@@ -88,7 +88,7 @@ export async function installSaves(hooks: SaveHooks) {
   }
   buttons();
   try {
-    db = await openDatabase(hooks.model ? workshopDb : hooks.layout === sampleScene ? 'nyc-'+sampleScene : undefined);
+    db = await openDatabase(hooks.model ? workshopDb : isSample(hooks.layout) ? 'nyc-'+hooks.layout : undefined);
     const data = await readSlots(db);
     for (const key of ['manual', 'before', 'auto'] as const) {
       if (data[key] === undefined) continue;

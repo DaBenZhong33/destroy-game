@@ -159,7 +159,7 @@ test('实楼场景：存档要求版本和部件同时匹配，旧档迁移、�
   assert.equal(read(save),save)
   assert(!validateSnapshot(save,part))
   assert(!readSnapshot(save,part,'asset'))
-  for(const patch of [{scene:'orchard20-1'},{scene:'orchard-1'},{scene:'workshop',model:'asset'},{player:{...save.player,x:56.1}},
+  for(const patch of [{scene:'orchard20-2'},{scene:'orchard20-1'},{scene:'orchard-1'},{scene:'workshop',model:'asset'},{player:{...save.player,x:56.1}},
     {player:{...save.player,x:-11,z:28}},{stress:Array(24).fill(1)},{failed:[0]},
     {sign:{...save.sign,detached:true}},{cuts:[{...save.cuts[0],id:'decor/301'}]}])
     assert.equal(read({...save,...patch}),undefined)

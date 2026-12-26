@@ -2,6 +2,9 @@ import type {Scene} from 'three/webgpu';
 import source from '../city/orchard.json';
 import {district} from '../city/district';
 import {sampleDistrict} from '../city/sample';
+import {customScene} from '../city/types';
+import {streetSegments} from '../city/streetSegments';
+import {streetLayout,exampleOverrides} from '../city/streetLayout';
 import {streetArea} from '../gameplay/walk';
 import {buildFacades} from '../city/facades';
 import {buildStreets} from '../city/streets';
@@ -33,11 +36,13 @@ export function orchard(scene:Scene) {
   return {initial,facade};
 }
 
-export function sampleStreet(scene:Scene) {
+export function sampleStreet(scene:Scene,custom=false) {
   const {city,plans} = sampleDistrict(source);
+  if (custom) city.layout=customScene;
   const facade = buildFacades(scene,city.buildings,plans,streetArea(city.layout).limit);
   const props:Part[] = [];
-  const objects = [...buildStreets(scene,city,props),...buildParked(scene,props),...buildTrees(scene,props)];
+  const layout=streetLayout(city,streetSegments(plans),facade.fronts,custom ? exampleOverrides : undefined);
+  const objects = [...buildStreets(scene,city,props,layout),...buildParked(scene,props,layout),...buildTrees(scene,props,layout)];
   const initial = blueprint(city,objects,[...props,...facade.fronts]);
   return {initial,facade,plans};
 }

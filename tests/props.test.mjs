@@ -3,6 +3,15 @@ import assert from 'node:assert/strict';
 import {Scene, Raycaster, Vector3, Matrix4, BoxGeometry} from 'three/webgpu';
 import {fragments} from '../src/game/rendering/fragments.ts';
 import {district} from '../src/game/city/district.ts';
+import {sampleDistrict} from '../src/game/city/sample.ts';
+import {streetSegments} from '../src/game/city/streetSegments.ts';
+import {streetLayout,exampleOverrides} from '../src/game/city/streetLayout.ts';
+import {shopDoors} from '../src/game/city/streetLayout.ts';
+import {locomotion} from '../src/game/gameplay/locomotion.ts';
+import {sampleFacade} from '../src/game/city/sampleFacade.ts';
+import {Blocks} from '../src/game/assets/facadeGeometry.ts';
+import {frontage} from '../src/game/world/frontage.ts';
+import {Texture} from 'three/webgpu';
 import raw from '../src/game/city/orchard.json' with {type:'json'};
 import {buildStreets, roadView} from '../src/game/city/streets.ts';
 import {buildParked} from '../src/game/assets/parked.ts';
@@ -14,7 +23,7 @@ import {roofTower} from '../src/game/world/tower.ts';
 import {separate} from '../src/game/destruction/connectivity.ts';
 
 // 保留实际几何和实例矩阵；单元测试跳过画布贴图绘制。
-function street() {
+function street(city=district(raw),layout) {
   const scene = new Scene(), props = [];
   const noop = () => {};
   globalThis.document = {createElement() {
@@ -25,13 +34,44 @@ function street() {
     return canvas;
   }};
   try {
-    const objects = [...buildStreets(scene, district(raw), props), ...buildParked(scene,props), ...buildTrees(scene, props)];
+    const objects = [...buildStreets(scene,city,props,layout), ...buildParked(scene,props,layout), ...buildTrees(scene,props,layout)];
     return {scene, objects, props, groups: assemblies(props)};
   } finally {
     delete globalThis.document;
   }
 }
 const {scene, objects, props, groups} = street();
+
+test('样本两种布局：每组有实体和承托，定制不改变其他路段的树枝和子件',()=>{
+  const {city,plans}=sampleDistrict(raw), fixed=new Blocks(), layer=frontage();
+  for(const b of city.buildings) if(plans.has(b.id))sampleFacade(fixed,layer,b,plans.get(b.id));
+  const {fronts}=layer.finish(new Scene(),new Texture(),new Texture());
+  const outputs=[undefined,exampleOverrides].map(rules=>{
+    const layout=streetLayout(city,streetSegments(plans),fronts,rules);
+    const {objects,groups,props}=street(city,layout);
+    const walk=locomotion(city,objects,[...props,...fronts]);
+    const doors=shopDoors(fronts);
+    assert.equal(doors.length,33);
+    for(const door of doors){
+      const alongX=door.width>door.depth, side=Math.sign(alongX?door.z:door.x);
+      const x=alongX?door.x:door.x-side*1.6, z=alongX?door.z-side*1.6:door.z;
+      const player={x,z,y:.15,yaw:Math.atan2(x-door.x,z-door.z),vy:0,grounded:true};
+      if(!walk.safe(player)) player.y=0;
+      assert(walk.safe(player),door.id);
+      for(let i=0;i<20;i++) walk(player,0,1,.05,false,1/60);
+      assert(Math.hypot(player.x-door.x,player.z-door.z)<.65 && walk.safe(player),door.id);
+    }
+    assert.equal(new Set(props.map(p=>p.id)).size,props.length);
+    assert.equal(objects.length,layout.length+4);
+    for(const {id} of objects){
+      const key='prop/'+id,parts=groups.get(key);
+      assert(parts?.length>1,id);
+      assert.equal(unanchored(key,parts).length,0,id);
+    }
+    return props.filter(p=>/:[or]\+:/.test(p.id));
+  });
+  assert.deepEqual(...outputs);
+});
 
 test('水塔支架留空，第一次精凿只减少一格，屋顶与背面不变',()=>{
   const p=roofTower(), dir={x:0,y:0,z:1}, ray=(x,y)=>cast(p.profile,new Set(),{x,y,z:p.z-2},dir,4);

@@ -110,23 +110,10 @@ function makeGround(scene: THREE.Scene, city: City, props?: ApartmentPart[]) {
   return {asphalt,concrete};
 }
 
-// 在给定的街道断面上，寻找道路中心到指定一侧的第一条路缘。
-function curbAt(city: City, alongX: boolean, distance: number, side: number) {
-  const axis = alongX ? 0 : 1;
-  let closest = Infinity;
-  for (const { points } of city.curbs) {
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1], b = points[i];
-      if ((a[axis] > distance) === (b[axis] > distance)) continue;
-      const t = (distance - a[axis]) / (b[axis] - a[axis]);
-      const crossing = a[1 - axis] + (b[1 - axis] - a[1 - axis]) * t;
-      if (side * crossing > 0) closest = Math.min(closest, side * crossing);
-    }
-  }
-  return closest;
-}
+import { curbAt } from './streetSegments.ts';
+import type { Placement } from './streetLayout.ts';
 
-export function buildStreets(scene: THREE.Scene, city: City, props?: ApartmentPart[]): Obstacle[] {
+export function buildStreets(scene: THREE.Scene, city: City, props?: ApartmentPart[], layout?:Placement[]): Obstacle[] {
   const ground = makeGround(scene, city, props);
   const {limit: streetLimit} = streetArea(city.layout);
   const obstacles: Obstacle[] = [];
@@ -173,9 +160,9 @@ export function buildStreets(scene: THREE.Scene, city: City, props?: ApartmentPa
     }
   }
 
-  function post(x: number, z: number, top: number, radius: number) {
-    fixture(`pole:${x.toFixed(3)}:${z.toFixed(3)}`, x, z, radius * 1.95, radius * 1.95);
-    posts.add(x, (top + .73) / 2, z, radius, top - .73, radius, steel);
+  function post(x: number, z: number, top: number, radius: number, slot?:Placement) {
+    fixture(slot?.id ?? `pole:${x.toFixed(3)}:${z.toFixed(3)}`, x, z, radius * 1.95, radius * 1.95);
+    posts.add(x, (top + .73) / 2, z, radius, top - .73, radius, slot?.color ?? steel);
     posts.add(x, .23, z, radius * 1.95, .16, radius * 1.95, 0x4b5050);
     posts.add(x, .49, z, radius * 1.45, .36, radius * 1.45, 0x676d6d);
     posts.add(x, .7, z, radius * 1.6, .06, radius * 1.6, steel);
@@ -223,8 +210,8 @@ export function buildStreets(scene: THREE.Scene, city: City, props?: ApartmentPa
     }
   }
 
-  function lamp(x: number, z: number, yaw: number) {
-    post(x, z, 6.5, .084);
+  function lamp(x: number, z: number, yaw: number, slot?:Placement) {
+    post(x, z, 6.5, .084,slot);
     const dx = Math.sin(yaw), dz = Math.cos(yaw);
     posts.add(x + .74 * dx, 6.45, z + .74 * dz, .051, 1.6, .051, steel, yaw, halfTurn);
     posts.add(x + .62 * dx, 6.12, z + .62 * dz, .033, 1.4, .033, steel, yaw, 1.08);
@@ -232,9 +219,9 @@ export function buildStreets(scene: THREE.Scene, city: City, props?: ApartmentPa
     boxes.add(x + dx * 1.81, 6.34, z + dz * 1.81, .335, .046, .66, 0xede6d1, yaw);
   }
 
-  function hydrant(x: number, z: number) {
-    fixture('hydrant', x, z, .23, .2);
-    const body = 0x34373a, cap = 0xba4825;
+  function hydrant(x: number, z: number, slot?:Placement) {
+    fixture(slot?.id ?? 'hydrant', x, z, .23, .2);
+    const body = 0x34373a, cap = slot?.color ?? 0xba4825;
     posts.add(x, .57, z, .143, .8, .143, body);
     for (const y of [.19, .45, .88]) posts.add(x, y, z, .178, .065, .178, 0x262b2e);
     posts.add(x, .965, z, .171, .11, .171, cap);
@@ -244,7 +231,7 @@ export function buildStreets(scene: THREE.Scene, city: City, props?: ApartmentPa
       const angle = Math.PI * i / 4;
       posts.add(x + .15 * Math.sin(angle), .93, z + .15 * Math.cos(angle), .017, .04, .017, steel);
     }
-    for (const angle of [0, halfTurn, -halfTurn]) {
+    for (const angle of [0, halfTurn, -halfTurn].map(a=>a+(slot?.yaw ?? 0))) {
       const dx = Math.sin(angle), dz = Math.cos(angle);
       posts.add(x + dx * .17, .68, z + dz * .17, .091, .13, .091, body, angle, halfTurn);
       posts.add(x + dx * .225, .68, z + dz * .225, .107, .052, .107, cap, angle, halfTurn);
@@ -252,9 +239,9 @@ export function buildStreets(scene: THREE.Scene, city: City, props?: ApartmentPa
     }
   }
 
-  function mailbox(x: number, z: number) {
-    fixture('mailbox', x, z, .28, .26);
-    const blue = 0x20528b;
+  function mailbox(x: number, z: number, slot?:Placement) {
+    fixture(slot?.id ?? 'mailbox', x, z, .28, .26);
+    const blue = slot?.color ?? 0x20528b;
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       boxes.add(x + sx * .235, .34, z + sz * .18, .058, .38, .061, blue);
     }
@@ -292,6 +279,7 @@ export function buildStreets(scene: THREE.Scene, city: City, props?: ApartmentPa
         if (!Number.isFinite(x + z)) continue;
         if (alongX && side === sign) streetSigns(x, z);
         if (sign < 0 && side > 0) signal(x, z, alongX);
+        if (layout) continue;
         const curb = curbAt(city, alongX, sign * 10, side);
         if (alongX && side === -sign && curb < 9) {
           const [fx, fz] = point(sign * 10, side * (curb + .62));
@@ -305,6 +293,27 @@ export function buildStreets(scene: THREE.Scene, city: City, props?: ApartmentPa
           lamp(px, pz, alongX ? (side === 1 ? Math.PI : 0) : -side * halfTurn);
         }
       }
+    }
+  }
+  for (const slot of layout ?? []) {
+    const {kind,id,x,z,yaw,color}=slot;
+    if (kind==='pole') lamp(x,z,yaw,slot);
+    if (kind==='hydrant') hydrant(x,z,slot);
+    if (kind==='mailbox') mailbox(x,z,slot);
+    if (kind==='bin') {
+      fixture(id,x,z,.31,.31);
+      const {box}=propBoxes(props,id,x,z,yaw);
+      box(0,.195,0,.62,.09,.62,0x242b2c);
+      for (const side of [-1,1]) {
+        box(side*.27,.615,0,.04,.75,.58,color);
+        box(0,.615,side*.27,.50,.75,.04,color);
+        for (let k=-2;k<=2;k++) box(k*.105,.62,side*.295,.024,.74,.016,0x222e2c);
+      }
+      box(0,.96,0,.49,.06,.49,0x191d1b);
+      box(0,1.025,0,.65,.07,.65,color);
+      for (const side of [-1,1]) box(side*.273,1.17,0,.075,.22,.56,color);
+      box(0,1.31,0,.65,.07,.65,color);
+      box(0,.82,.309,.29,.115,.016,0xe3e1c6);
     }
   }
   boxes.draw(scene, '路缘与街具');

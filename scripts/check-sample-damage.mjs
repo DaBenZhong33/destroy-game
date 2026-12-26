@@ -183,7 +183,9 @@ async function run({page,ready,press,check,name},touch) {
   await aim(-4.6,10,-.54)
   await shot('失托')
   const sampleFile=await backup(sampleScene)
-  await reject(Buffer.from(JSON.stringify({...JSON.parse(sampleFile.toString('utf8')),scene:'orchard20-1'})),fallen)
+  for(const scene of ['orchard20-1','orchard20-2']){
+    await reject(Buffer.from(JSON.stringify({...JSON.parse(sampleFile.toString('utf8')),scene})),fallen)
+  }
   await reject(oldFile,fallen)
   await switchTo('orchard-1')
   await message('已恢复上次进度')

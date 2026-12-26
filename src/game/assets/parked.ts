@@ -2,21 +2,23 @@ import * as T from 'three/webgpu';
 import type { Obstacle } from '../city/types';
 import type { ApartmentPart } from '../world/apartment.ts';
 import { propBoxes } from '../world/props.ts';
+import type { Placement } from '../city/streetLayout.ts';
 
 const black = 0x20242a, rubber = 0x17191b, chrome = 0xc8d1d4;
 const windshield = [0x37566a, 0x4a7084, 0x749bad, 0x98bbc7];
 const windowGlass = [0x243c50, 0x335568, 0x507487, 0x6990a3];
 
 // 车头朝局部 +X。完整车辆与断口都用同一批实体盒，登记顺序决定旧存档中的子件编号。
-function vehicle(props: ApartmentPart[], taxi: boolean, x: number, z: number, scene:T.Scene): Obstacle {
-  const {id, box} = propBoxes(props, taxi ? 'car:taxi' : 'car:suv', x, z, taxi ? Math.PI : Math.PI / 2);
+function vehicle(props: ApartmentPart[], taxi: boolean, x: number, z: number, scene:T.Scene, slot?:Placement): Obstacle {
+  const {id, box} = propBoxes(props, slot?.id ?? (taxi ? 'car:taxi' : 'car:suv'), x, z, slot?.yaw ?? (taxi ? Math.PI : Math.PI / 2));
   const doors:ApartmentPart[]=[];
-  const color = taxi ? 0xffae05 : 0x7893a1;
+  const color = taxi ? 0xffae05 : slot ? [0x7893a1,0x984e42,0xd2d0c5,0x37474d][slot.seed%4] : 0x7893a1;
   const radius = taxi ? .345 : .39, level = taxi ? .93 : 1.055;
   const rear = taxi ? -1.64 : -2.22, front = 1.24, top = taxi ? 1.46 : 1.69;
   const roofRear = taxi ? -.98 : -1.93, roofFront = taxi ? .55 : .63;
-  const highlight = taxi ? 0xffc03c : 0x96b0be;
-  const shade = taxi ? 0xe99512 : 0x627f90;
+  const tint=(n:number)=>new T.Color(color).multiplyScalar(n).getHex();
+  const highlight = taxi ? 0xffc03c : slot ? tint(1.26) : 0x96b0be;
+  const shade = taxi ? 0xe99512 : slot ? tint(.78) : 0x627f90;
 
   // 底盘、前后舱、两侧门板分别可拆。座舱不填实，能从一扇车窗击中另一侧。
   box(0, .317, 0, 4.52, .18, 1.4, black);
@@ -105,7 +107,8 @@ function lettering(scene:T.Scene, doors:ApartmentPart[], roof:ApartmentPart) {
   scene.add(labels);
 }
 
-export function buildParked(scene:T.Scene, props: ApartmentPart[]): Obstacle[] {
+export function buildParked(scene:T.Scene, props: ApartmentPart[], layout?:Placement[]): Obstacle[] {
+  if (layout) return layout.filter(p=>p.kind==='car').map(p=>vehicle(props,p.yaw===Math.PI,p.x,p.z,scene,p));
   // 市政路缘在两处车位分别为 z=4.44、x=-3.24，留出后视镜和路缘的净距。
   return [vehicle(props, true, -17.4, 3.11,scene), vehicle(props, false, -1.925, 16,scene)];
 }

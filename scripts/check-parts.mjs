@@ -17,7 +17,7 @@ try {
   await page.goto(url.href);
   await page.waitForSelector('canvas[data-ready=true]',{timeout:60000});
   data = JSON.parse(await page.evaluate(sample=>{
-    const include = p=>!sample || p.id.startsWith('front/b');
+    const include = p=>!sample || p.id.startsWith('front/b') || p.id.startsWith('prop/');
     return JSON.stringify({parts:preview.blueprint.parts.filter(include),surfaces:preview.surfaces.filter(include)});
   },sample));
 } finally { await browser.close(); }
@@ -29,9 +29,14 @@ assert.equal(parts.size,data.parts.length,'存在重复编号');
 assert.deepEqual(new Set(boxes.keys()),new Set(parts.keys()),'初始表面和蓝图编号不一致');
 if (sample) {
   const sites = json('data/nyc/sites.json');
-  const buildings = Map.groupBy(data.parts,p=>p.id.split('/')[1]);
+  const sampleParts=data.parts.filter(p=>p.id.startsWith('front/b'));
+  const buildings = Map.groupBy(sampleParts,p=>p.id.split('/')[1]);
   assert.deepEqual(new Set(buildings.keys()),new Set(sites.map(s=>s.id)));
-  assert.equal(parts.size,7169);
+  assert.equal(sampleParts.length,7169);
+  console.log('街具部件',parts.size-sampleParts.length);
+  for(const kind of ['bin','pole','tree','hydrant','car']){
+    assert(data.parts.some(p=>p.id.startsWith('prop/'+kind+':')),kind);
+  }
   assert(!data.parts.some(p=>p.protected),'实楼含受保护件');
   console.log('OTI | 临街面及件数 | 墙顶 m | 墙 | 首层玻璃 | 上层玻璃 | 门 | 卷帘 | 其他 | 侧墙 | 合计');
   for (const {key,id,faces} of sites) {

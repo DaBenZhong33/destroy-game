@@ -3,7 +3,7 @@ import type { City } from './types.ts';
 import type { ApartmentPart as Part } from '../world/apartment.ts';
 import type { WorldState } from '../world/state.ts';
 import { streetArea } from '../gameplay/walk.ts';
-import { sampleScene } from './types.ts';
+import { isSample } from './types.ts';
 
 export function roadOutline(city: City): [number, number][] {
   const {limit,roadHalf: half} = streetArea(city.layout);
@@ -16,7 +16,7 @@ export function roadOutline(city: City): [number, number][] {
 // 十厘米采样原街道多边形。扫描线只访问穿过当前行的边，之后合并相同材质的连续区域。
 export function roadTiles(city: City) {
   const {limit,roadHalf: half} = streetArea(city.layout), size = limit * 20;
-  const apartment = city.layout !== sampleScene;
+  const apartment = !isSample(city.layout);
   const grid = new Uint8Array(size * size).fill(1);
   const index = (n: number) => Math.min(size, Math.max(0, Math.ceil((n + limit) * 10 - .5)));
   for (const {rings} of city.sidewalks) {

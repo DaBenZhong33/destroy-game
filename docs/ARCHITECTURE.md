@@ -12,7 +12,7 @@
 | SYS-06 | [建筑生成](modules/building.md) | 原街角样板与独立的 20 栋实楼场景 |
 | SYS-07 | [室内生成](modules/building.md) | 样板房间，不是通用模板 |
 | SYS-08 | [世界管理](modules/world.md) | 单场景，无动态分块 |
-| SYS-09 | [道路与交通](modules/world.md) | 路口、街具和停车，无车流 |
+| SYS-09 | [道路与交通](modules/world.md) | 路口、[街具模板](nyc/streetscape.md)和停车，无车流 |
 | SYS-10 | [地形与水体](modules/world.md) | 局部地面支撑，无城市地形与水体 |
 | SYS-11 | [存档](modules/persistence.md) | 手动备份，原街角、实楼样本与工坊隔离 |
 | SYS-12 | [性能](modules/rendering.md) | 单街区硬件基准 |
