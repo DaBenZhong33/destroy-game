@@ -99,7 +99,7 @@ type Impact = (part: Part, point: [number,number,number], speed: number) => void
 type Cell = {width: number; height: number; depth: number; matrix?: Matrix4};
 type Emit = (part: Part, cut: Cut, x: number, y: number, z: number, cell: Cell) => void;
 type Scatter = (part: Part, cut: Cut, dir: Vector3, x: number, y: number, z: number, cell: Cell) => void;
-type Strike = {id: string; point: [number,number,number]; speed: number; mass: number};
+type Strike = {id:string; source:string; serial:number; point:[number,number,number]; speed:number; mass:number};
 const minSpeed = 2.65;
 export function createRubble(world: WorldState, physics: R.World, impact: Impact, scatter?: Scatter) {
   const {debris} = world;
@@ -378,7 +378,8 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     if (id && (!first || !second)) {
       const old = strikes.get(id);
       if (!old || mass * speed ** 2 > old.mass * old.speed ** 2) {
-        strikes.set(id,{id,point:[point.x,point.y,point.z],speed,mass});
+        const owner=(ownerA ?? ownerB)!;
+        strikes.set(id,{id,source:owner.box.id,serial:owner.piece.serial,point:[point.x,point.y,point.z],speed,mass});
       }
     }
   }

@@ -81,7 +81,9 @@ async function start() {
   const { player } = world;
   const input = controls(canvas, player, () => { grip.release(); world.home(); });
   const clock = fixedClock();
+  const impacts: (ReturnType<typeof grip.step>['collisions'][number] & {tick:number})[] = [];
   function apply(snapshot: SaveSnapshot | null) {
+    impacts.length = 0;
     action.select(0);
     building.restore(snapshot);
     walk.rubble(world.debris);
@@ -144,6 +146,7 @@ async function start() {
   const checking = options.has('check');
   const timings = {physics:0,damage:0,effects:0,render:0};
   if (checking) Object.assign(window, { preview: Object.assign(world, {
+    impacts,
     target(tool = buttons.tool) {
       const hit = resolveTarget(world,rubble,camera.position,dir,tool);
       return hit ? {kind:hit.kind,id:hit.part.id,point:hit.point,distance:hit.distance,allowed:hit.allowed} : null;
@@ -186,7 +189,9 @@ async function start() {
         start=performance.now();
       }
       for (const {id,speed,point} of contacts) building.apply({id,amount:speed*.65,point});
-      for (const collision of collisions) building.crush(collision);
+      for (const hit of collisions) if (building.crush(hit) && checking) {
+        impacts.push({...hit,tick:world.tick});
+      }
       // 先提交当步碰撞造成的断口，再从最新的实心盒判定本步落锤。
       const impacted = building.step();
       if (!pause.open) stroke.update(world.tick,buttons);

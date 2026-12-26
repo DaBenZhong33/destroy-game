@@ -232,6 +232,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     const scale = Math.min(2.5,Math.sqrt(energy/threshold));
     if (!carvePanel(p,{...cut,radius:cut.radius*scale,depth:cut.depth!*scale},direction)) return;
     secondary++;
+    return true;
   }
   function release() {
     const falling = unsupported(house,missing,remnants);
