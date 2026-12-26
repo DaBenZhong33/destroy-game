@@ -31,8 +31,8 @@ const contact=chain.adjacent.find(h=>h.id.startsWith('front/b')&&h.source.starts
 assert(contact,'缺少样本楼之间的撞击')
 const peak=k=>Math.max(...all.map(r=>r.peaks[k]))
 const corner=full.find(r=>r.id==='b719052-v1')
-const lifts=all.flatMap(r=>r.walk.lifts.map(l=>({...l,link:r.link})))
-const maxLift=lifts.sort((a,b)=>b.rise-a.rise)[0]
+const maxRise=Math.max(...all.map(r=>r.walk.rise))
+const largest=all.reduce((a,b)=>a.save.bytes>=b.save.bytes?a:b)
 const retained=full.find(r=>r.id==='b127667-v1')
 const side=full.find(r=>r.id==='b28458-v1')
 const reviewed=side.settled.review
@@ -58,8 +58,9 @@ const lines=[
     corner.walk.intervals.slice(1).map(i=>i.distance.toFixed(2)+' 米 / '+(i.steps/60).toFixed(2)+' 秒').join('、')+
     '。首段换位实际行走 '+(corner.walk.intervals[1].walkSteps/60).toFixed(2)+' 秒。该路线逐步峰值 '+corner.walk.peak.toFixed(3)+' 米/秒。40 条路线均从出生点核对到复击，单步水平位移不超过 0.1 米（另容许坐标舍入误差 0.000002 米）。'+
     '轨迹 extra.track 按固定步编号记录脚下坐标，path 是行走起止步，hit.tick + 1 对应落锤帧。',
-  '- 所有致塌机位及停稳后复击换位均未出现单步上升超过 0.21 米的情况。'+
-    (maxLift?'落块运动期间有 '+count(r=>r.walk.lifts.length)+' 条路线出现超过台阶高度的防埋抬升，最大为 '+maxLift.link+' 第 '+maxLift.t+' 步的 '+maxLift.rise.toFixed(2)+' 米。这是游戏脱困造成的竖向位置突变，不是步行或脚本设置坐标。':''),
+  '- 从出生至复击（含坍塌运动期间）逐步核查，单步最大上升 '+maxRise.toFixed(6)+' 米，超过 0.21 米即拒绝。40 条路线均在原停稳位置通过站立净空与落脚检查。',
+  '- 每条路线停稳后在独立临时浏览器上下文手动备份并导出。40 份导出文件的 SHA-256 均与实际写入的手动槽、默认槽一致；最大为 '+largest.link+' '+label[largest.route]+'路线 '+largest.save.bytes+' 字节。'+
+    '复击后重建，'+count(r=>r.save.source==='manual')+' 次保留本轮已落盘的稳定备份，'+count(r=>r.save.source==='current')+' 次保存复击后已稳定的现场。手动槽未变、默认槽清空。见 extra.save；未执行读档恢复。',
   '- '+side.link+' 原高层侧墙 `side/14` 的 '+reviewed.length+' 个剩余盒见停稳帧 review。最大盒中心高度从 '+
     witness.from[1].toFixed(3)+' 米变为 '+witness.at[1].toFixed(3)+' 米，实际接触链为 `'+chainIds.join(' → ')+'`。',
   '- 所有停稳帧共查 '+all.reduce((n,r)=>n+r.support.graph.size,0)+' 个刚体实例（含邻楼和街具），每件均沿接触到达固定支点。'+

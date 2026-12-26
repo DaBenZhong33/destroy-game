@@ -5,6 +5,7 @@ import {nextLeg} from './collapse-walk.mjs'
 import {coreShot} from './collapse-core.mjs'
 import {probe} from './collapse-probe.mjs'
 import {evidence} from './collapse-evidence.mjs'
+import {backup,checkRebuild} from './collapse-save.mjs'
 
 const browser=await launch()
 const dir=process.argv.includes('--record')?'docs/nyc/collapse':'checks/collapse'
@@ -60,8 +61,9 @@ async function run({page,check},id,name,shots) {
       const {player:p,tick}=preview
       return {tick,from:[p.x,p.y+1.64,p.z]}
     })
-    await page.keyboard.press('KeyF')
-    await advance(tool===1?1:4)
+    await page.keyboard.down('KeyF')
+    try {await advance(tool===1?1:4)}
+    finally {await page.keyboard.up('KeyF')}
     const hit=await page.evaluate(()=>preview.lastStrike)
     assert(hit?.allowed&&hit.tick===tick+(tool===1?0:3)&&hit.id.startsWith(prefix),JSON.stringify({hit,shot}))
     hits.push({from,aim:shot.aim,tool,path,hit})
@@ -142,6 +144,7 @@ async function run({page,check},id,name,shots) {
   const rest=await page.evaluate(state,id)
   const settled=await frame('停稳')
   assert(settled.pixelsChanged>100&&settled.rubble.bodies>0&&!settled.rubble.active)
+  const saved=handling?null:await backup(page,settled)
   const impacts=await page.evaluate(()=>preview.impacts)
   const adjacent=impacts.filter(h=>h.id.startsWith('front/')&&!h.id.startsWith(prefix))
   const untraced=await page.evaluate(prefix=>[...preview.cuts.keys()].filter(k=>k.startsWith('front/')&&
@@ -192,20 +195,21 @@ async function run({page,check},id,name,shots) {
     !k.startsWith(prefix)&&!preview.impacts.some(h=>h.id===k)),prefix)
   assert.deepEqual(spread,[],'复击波及邻楼')
   const track=await page.evaluate(()=>preview.track)
-  await reset()
+  const save=await checkRebuild(page,saved,reset)
   await pose(camera)
   await advance(24)
   const rebuilt=await frame('重建')
   assert.deepEqual(rebuilt.fixed,pristine.fixed)
   assert.equal(rebuilt.rubble.boxes,0)
   check()
-  return finish({hits,track,first,start,rest,peaks,impacts,again:{...again,before,after},clean:true})
+  return finish({hits,track,first,start,rest,peaks,impacts,again:{...again,before,after},save,clean:true})
 }
 
 try {
-  const game=await streetPage(browser,{steps:true,low:true,width:960,height:540,webgl:process.argv.includes('--webgl')})
-  const {page}=game
+  const open=()=>streetPage(browser,{steps:true,low:true,width:960,height:540,webgl:process.argv.includes('--webgl')})
+  const {page}=await open()
   const jobs=await page.evaluate('Array.from(preview.buildingLoads.keys(),id=>[id,('+routes.toString()+')(preview.blueprint.parts,id)])')
+  await page.context().close()
   assert.equal(jobs.length,20)
   const failed=[]
   for(const [id,paths] of jobs) {
@@ -214,10 +218,11 @@ try {
     for(const name of ['local','full']) {
       if(process.argv.includes('--full')&&name==='local')continue
       console.log('实击',id,name)
+      // 每条路线使用独立的临时上下文，前一轮手动备份和重建前进度不能带入下一轮。
+      const game=await open()
+      const {page}=game
       try {
-        // 每条路线新建物理世界，避免前一轮释放的碰撞句柄改变后续接触顺序。
-        await page.reload()
-        await game.ready()
+        assert(await page.locator('#save-restore').isDisabled()&&await page.locator('#save-undo').isDisabled())
         await page.evaluate('window.nextLeg='+nextLeg.toString())
         await page.evaluate('window.coreShot='+coreShot.toString())
         await page.evaluate('window.findDebris='+probe.toString())
@@ -226,7 +231,7 @@ try {
       catch(error) {
         failed.push([id,name,error.message])
         console.error(id,name,error.message)
-      }
+      } finally {await page.context().close()}
     }
   }
   assert.deepEqual(failed,[])

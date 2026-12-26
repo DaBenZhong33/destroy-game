@@ -68,6 +68,7 @@ function layers(inventory,before,settled,full,file) {
 function speed(a,b) {
   const d=Math.hypot(a[0]-b[0],a[2]-b[2])
   assert(d<=.100002,'单步水平超速：'+d+' 米')
+  assert(b[1]-a[1]<=.210000001,'单步异常抬升：'+(b[1]-a[1])+' 米')
   return d*60
 }
 
@@ -77,13 +78,9 @@ function movement(track,hits,frames,file) {
   assert(track.every(xyz)&&track.length>=hits.at(-1).hit.tick+2,file)
   const speeds=track.slice(1).map((p,i)=>speed(track[i],p))
   for(const {tick,player:p} of frames.slice(0,3))assert.deepEqual(track[tick],[p.x,p.y,p.z],file)
-  // 游戏会把被落板压住的玩家抬到残骸上。记录这种脱困，不允许借它抵达致塌机位。
-  const lifts=[]
+  let rise=0
   for(let t=1;t<track.length;t++) {
-    const rise=track[t][1]-track[t-1][1]
-    if(rise<=.210002)continue
-    assert(t>hits.at(-2).hit.tick+1&&t<=frames[2].tick,file+' 行走期间异常抬升：'+t)
-    lifts.push({t,rise})
+    rise=Math.max(rise,track[t][1]-track[t-1][1])
   }
   const intervals=[]
   for(const [i,{hit,path,from}] of hits.entries()) {
@@ -95,13 +92,14 @@ function movement(track,hits,frames,file) {
     const v=speeds.slice(prior,t)
     intervals.push({steps:t-prior,walkSteps:end-start,distance:v.reduce((s,n)=>s+n,0)/60,peak:Math.max(...v)})
   }
-  return {intervals,lifts,peak:Math.max(...speeds)}
+  return {intervals,rise,peak:Math.max(...speeds)}
 }
 
 // 数值反例：锁定/休眠不能证明有支点，近帧之间的瞬移也不能靠整段均速抵消。
 assert.throws(()=>supportPath(new Map([[1,2],[2,1]]),1),/闭环/)
 assert.throws(()=>supportPath(new Map([[1,2],[2,null]]),1),/未触底/)
 assert.throws(()=>speed([0,0,0],[.09,0,.09]),/超速/)
+assert.throws(()=>speed([0,0,0],[0,.210001,0]),/抬升/)
 
 export function inspect({id,layout,inventory},route,data,buffer) {
   const stem=id+'-'+route,file=stem+'.json',prefix='front/'+id+'/',full=route==='full'
@@ -115,6 +113,14 @@ export function inspect({id,layout,inventory},route,data,buffer) {
   assert.equal(width*scene.height,height*scene.width*4,image)
   assert.deepEqual(frames.map(f=>f.name),['完好','运动','停稳','重建'],file)
   const [before,moving,settled,rebuilt]=frames
+  const {save}=extra
+  assert(settled.stats.stable&&settled.player.grounded&&save.safe&&save.stable,file+' 停稳站位不安全')
+  assert.equal(save.tick,settled.tick,file)
+  for(const k of ['x','y','z','yaw','pitch'])assert.equal(save.player[k],settled.player[k],file)
+  assert(save.bodies===settled.stats.bodies&&save.cuts>0&&save.bytes>0&&save.bytes<=4*1024*1024,file)
+  assert(/^[a-f0-9]{64}$/.test(save.sha256)&&save.manual===save.sha256&&save.auto===save.sha256,file)
+  assert(save.cleared&&/^[a-f0-9]{64}$/.test(save.before)&&['current','manual'].includes(save.source),file)
+  if(save.source==='manual')assert.equal(save.before,save.manual,file)
   assert.equal(before.fixed.parts,inventory.length,file)
   assert.equal(before.fixed.cut+before.fixed.missing+before.stats.bodies,0,file)
   assert.deepEqual(before.neighbours,{},file)
@@ -165,5 +171,5 @@ export function inspect({id,layout,inventory},route,data,buffer) {
     drop.map(v=>v.toFixed(2)).join(' / '),settled.rubble.bodies,passage,
     (again.before-again.after).toFixed(6),impacts.length+' / '+adjacent.length,
     [peaks.bodies,peaks.active,peaks.boxes].join(' / '),peaks.physicsMs.toFixed(1)]
-  return {id,link,row,route,rest,peaks,adjacent,settled,passage,support,walk}
+  return {id,link,row,route,rest,peaks,adjacent,settled,passage,support,walk,save}
 }
