@@ -10,4 +10,4 @@
 
 ## 对话 B 并行预研
 
-独立分支 `codex/b-interior-lab` 基于 `8c8af22`，不改变上面的主线交接。[家具库](nyc/interior-lab.md)通过类型检查、186 项单测和家具专项；尚未装配至游戏。待 NYC-035 后再正式对接。
+独立分支 `codex/b-interior-lab` 基于 `8c8af22`，不改变上面的主线交接。[家具库与户型](nyc/interior-lab.md)通过类型检查、194 项单测及 `node scripts/interior/check.mjs`。三栋狭颈楼背侧留空，几何检查不替代实际步行。待 NYC-035 后再正式对接。

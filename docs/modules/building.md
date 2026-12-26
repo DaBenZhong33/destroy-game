@@ -11,3 +11,5 @@
 [V2.11](../milestones/V2.11.md) 已确定楼板标高和预留洞口，[V2.14](../milestones/V2.14.md) 在同一结构上生成房间、楼梯、装修与陈设。按需加载室内细节时，须联查[步行与物理边界](world.md)、[承重](destruction.md)和[存档](persistence.md)，不能因卸载房间而移除楼体支撑或重置破坏。
 
 回归查[公寓](../../tests/apartment.test.mjs)、[立面](../../tests/frontage.test.mjs)、[窗户](../../tests/windows.test.mjs)及[逐面测试](../../tests/nyc-sample.test.mjs)。
+
+对话 B 的[室内预研](../nyc/interior-lab.md)在独立模块中消费 V2.11 投影，仅供离线生成和几何验证，不在场景装配链上。
