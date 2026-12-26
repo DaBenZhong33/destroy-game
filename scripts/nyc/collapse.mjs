@@ -12,6 +12,8 @@ const dir=process.argv.includes('--record')?'docs/nyc/collapse':'checks/collapse
 const filter=process.argv.slice(2).filter(a=>/^\d+$/.test(a))
 const handling=process.argv.includes('--handling')
 const controls=process.argv.includes('--controls')
+const coreHeight=Number(process.argv.find(a=>a.startsWith('--core-height='))?.split('=')[1]??1.6)
+assert(coreHeight>=.6&&coreHeight<=2.4)
 assert(!controls||(!handling&&!filter.length&&!process.argv.includes('--record')),'--controls 独立复测 127667 整楼')
 assert(!handling||!process.argv.includes('--record'))
 const browser=await launch()
@@ -95,7 +97,7 @@ async function run({page,check},id,name,shots,hz) {
   }
   let first
   for(let i=0;i<shots.length+(full?16:0);i++) {
-    const shot=shots[i]??await page.evaluate(id=>window.coreShot(id,window.nextLeg),id)
+    const shot=shots[i]??await page.evaluate(({id,coreHeight})=>window.coreShot(id,window.nextLeg,coreHeight),{id,coreHeight})
     assert(shot,'无可达的内柱或破口')
     await strike(shot)
     const nearby=await page.evaluate(prefix=>preview.blueprint.parts.filter(b=>b.id.startsWith('front/')&&
@@ -161,8 +163,9 @@ async function run({page,check},id,name,shots,hz) {
   console.log(id,name,'峰值',peaks.bodies,'停稳步',settled.tick,'屋顶下降',rest.roofDrop.toFixed(2),
     '背墙下降',rest.back.toFixed(2),'倾角',rest.maxTilt.toFixed(1),'邻楼击伤',adjacent.length)
   if(full)assert(rest.roofDrop>.5,JSON.stringify(rest))
-  const again=await page.evaluate(({id,from})=>window.findDebris(id,from,
-    (walk,eye)=>window.nextLeg(walk,preview.player,eye,0,160)),{id,from:shots[0].from})
+  const again=await page.evaluate(({id,from,direct})=>window.findDebris(id,from,
+    (walk,eye)=>window.nextLeg(walk,preview.player,eye,0,160),direct),
+    {id,from:shots[0].from,direct:process.argv.includes('--direct')})
   assert(again?.passage,'停稳后没有可达复击点 '+JSON.stringify({player:settled.player,again}))
   if(handling) {
     await pose(again)
@@ -198,7 +201,7 @@ async function run({page,check},id,name,shots,hz) {
   const second=await strike(again)
   assert(second.kind==='debris'&&second.id===again.hit.id)
   const after=await volume(second.id)
-  assert(after<before-1e-8,'复击没有减材')
+  assert(after<before-1e-8,'复击没有减材 '+JSON.stringify({again,second,before,after}))
   const spread=await page.evaluate(prefix=>[...preview.cuts.keys()].filter(k=>k.startsWith('front/')&&
     !k.startsWith(prefix)&&!preview.impacts.some(h=>h.id===k)),prefix)
   assert.deepEqual(spread,[],'复击波及邻楼')

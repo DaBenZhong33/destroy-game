@@ -1,5 +1,5 @@
 // 在预览中只查询：不移动真实玩家，不替换实际碰撞体，也不直接调用破坏接口。
-export function probe(id,from,verifyApproach) {
+export function probe(id,from,verifyApproach,direct=false) {
   const prefix=id+'/', {walk,staticWalk}=preview
   const targets=[]
   for(const d of preview.debris) {
@@ -7,7 +7,7 @@ export function probe(id,from,verifyApproach) {
     for(const b of d.boxes) {
       if(!b.id.startsWith(prefix))continue
       const aim=[0,1,2].map(i=>m[i]*b.x+m[i+4]*b.y+m[i+8]*b.z+m[i+12])
-      targets.push({aim,b,volume:b.width*b.height*b.depth})
+      targets.push({aim,b,serial:d.serial,volume:b.width*b.height*b.depth})
     }
   }
   targets.sort((a,b)=>Number(b.b.role==='wall')-Number(a.b.role==='wall')||b.volume-a.volume)
@@ -69,11 +69,12 @@ export function probe(id,from,verifyApproach) {
   for(const eye of cameras()) {
     if(!walk.safe({x:eye[0],y:eye[1]-1.64,z:eye[2]}))continue
     let path
-    for(const {aim,b} of targets) {
+    for(const {aim,b,serial} of targets) {
       if(Math.hypot(aim[0]-eye[0],aim[1]-eye[1],aim[2]-eye[2])>8)continue
       if(Math.abs(Math.atan2(aim[1]-eye[1],Math.hypot(aim[0]-eye[0],aim[2]-eye[2])))>1.48)continue
       const hit=preview.aim(eye,aim,1)
       if(!hit?.allowed||hit.kind!=='debris'||!hit.id.startsWith(prefix))continue
+      if(direct&&(hit.id!==b.id||hit.serial!==serial))continue
       path??=verifyApproach(walk,eye)
       if(!path)break
       const p=hit.point

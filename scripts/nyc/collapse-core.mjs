@@ -1,11 +1,11 @@
 // 首层共振：只查仍接到基础的实柱。试走和瞄准均为只读，不代替实际落锤。
-export function coreShot(id,nextLeg) {
+export function coreShot(id,nextLeg,height=1.6) {
   const {walk,player,buildingLoads}=preview
   const columns=[...buildingLoads.get(id).parent.keys()].filter(b=>b.role==='column'&&Math.abs(b.y-1.6)<b.height/2)
   const eye=p=>[p.x,p.y+1.64,p.z]
   const distance=b=>Math.hypot(b.x-player.x,b.z-player.z)
   columns.sort((a,b)=>distance(a)-distance(b))
-  const targets=columns.map(b=>[b.x,1.6,b.z])
+  const targets=columns.map(b=>[b.x,height,b.z])
   const make=(from,aim)=>({from,aim,tool:1})
   const seen=new Set()
   let opening
