@@ -27,10 +27,12 @@
 | 店招、斜雨棚 | 正面、斜侧和侧墙视角；命中点发生变化，未受击文字及棚边保留；不加厚、不遮窗 | check-shop-signs、check-awning |
 | 门窗、墙体、路面、车辆、树木 | 单格、浅坑、打通、落地、再拆、重建；检查相邻目标和实际通行性 | check-windows、check-depth、check-street |
 | 地面最高破坏难度 | 同厚度锤击、精凿和共振对比金属；马路固定机位共振首击浅坑、备份重开、累计四击挖到基底、扩宽后步行入坑与重建 | [切削单测](tests/fracture.test.mjs)、check-street |
-| 碎片、坍塌 | 支撑被切断后掉落，保留部分不凭空消失；残骸停稳、搬运和再次切削 | check-chips、check-collapse、check-rubble |
+| 原街角碎片、坍塌 | 支撑被切断后掉落，保留部分不凭空消失；残骸停稳、搬运和再次切削 | check-chips、check-collapse、check-rubble |
 | 输入、工坊、兼容性 | 长按、松开和取消；导入及改材质；渲染回退和失败提示 | check-strokes、check-workshop、check-fallback |
 | 20 栋实楼导览 | 离线往返原街角，按登记表核对实楼位置与高度，双后端桌面和竖屏逐面前往 24 处导览点 | check-sample |
-| [实楼破坏](docs/nyc/destruction.md) | 逐栋登记、逐件精凿；双后端桌面和竖屏实击砖墙、橱窗、玻璃塔和二层宽窗，检查失托、重建、重开续拆及原街角双向存档隔离 | check-parts --sample、check-sample-damage |
+| [实楼局部破坏](docs/nyc/destruction.md) | 逐栋登记、逐件精凿；双后端桌面和竖屏实击砖墙、橱窗、玻璃塔和二层宽窗，检查失托、重建、重开续拆及原街角双向存档隔离 | check-parts --sample、check-sample-damage |
+
+**尚未覆盖：20 栋实楼的整楼坍塌。** 后续按[结构验收](docs/milestones/V2.11.md)、[逐栋实击](docs/milestones/V2.12.md)、[多楼性能与恢复](docs/milestones/V2.13.md)补充专项。当前发布回归通过不代表这些项目已通过。
 
 灯牌、店招、雨棚、遮挡、运动和耐久专项在 WebGPU 与 WebGL 2 下分别跑桌面和竖屏触控。竖屏为浏览器模拟，不替代真机测试；单格精凿仅有鼠标入口，竖屏遮挡专项也用右键精凿，其余工具使用触屏。逐件抽测隔离周围物体，不证明物件在游戏内一定可见、可达，也无法发现没注册的独立渲染模型。
 

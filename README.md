@@ -8,7 +8,7 @@
 
 ## 离线试玩
 
-**V2.9 实楼样本**　按 P 或点暂停，选择「探索 20 栋实楼」，也可在预览地址末尾加 `#sample`。左上角「实楼导览」能跳到 24 个临街面并查阅署名。虚线色块表示没有可用的照片色，其他色块也可能受阴影影响。观察来自 2006 至 2023 年的[历史影像](docs/nyc/coverage.md)，门窗位置、店名和缺失特征有模板补全。沿街可走至距路口约 56 米，低层立面可试拆，高层仅作远景。样本没有完整室内。选择「返回原街角」可回到 120 号样板。**切换前请手动备份**，各场景分别保存。
+**V2.9 实楼样本**　按 P 或点暂停，选择「探索 20 栋实楼」，也可在预览地址末尾加 `#sample`。左上角「实楼导览」能跳到 24 个临街面并查阅署名。虚线色块表示没有可用的照片色，其他色块也可能受阴影影响。观察来自 2006 至 2023 年的[历史影像](docs/nyc/coverage.md)，门窗位置、店名和缺失特征有模板补全。沿街可走至距路口约 56 米，低层立面可试拆，高层仅作远景。样本没有完整室内，**目前不能整栋坍塌**，后续计划见[开发路线](docs/ROADMAP.md)。选择「返回原街角」可回到 120 号样板。**切换前请手动备份**，各场景分别保存。
 
 ### 模型工坊
 
@@ -64,7 +64,7 @@ node scripts/bake-model.mjs examples/portal.obj checks/portal.json examples/port
 - `node scripts/check-street.mjs`：构建预览后检查右键单格精凿、读档续凿、车窗和橱窗局部破坏、路坑通行、断树掉落及街区重建，截图在 `checks/street/`。
 
 - `node scripts/bench-fracture.mjs`：比较预切和两种体素尺寸的切口精度与开销。
-- `node scripts/check-collapse.mjs`、`node scripts/check-chips.mjs`：离线测整楼与近景，`--webgl` 强制兼容后端；加 `--record` 用本地 FFmpeg 录制带声音的 MP4 到 `checks/collapse/`。不录像时整楼测试还会验证中途重建。
+- `node scripts/check-collapse.mjs`、`node scripts/check-chips.mjs`：离线测原街角的整楼坍塌与近景，`--webgl` 强制兼容后端；加 `--record` 用本地 FFmpeg 录制带声音的 MP4 到 `checks/collapse/`。不录像时整楼测试还会验证中途重建。
 - `node scripts/check-rubble.mjs`：局部坍塌、堆叠、完全关闭重开、搬运、再拆及重建。
 - `node scripts/check-windows.mjs`：桌面和竖屏逐格凿开玻璃、击断横框，核对缺口和重开，另测消防梯与雨棚。支持 `--webgl` 和 `--record`，录像在 `checks/windows/`。
 - `node scripts/import-city.mjs`：仅更新地理快照时联网执行，常规构建直接读已提交的离线数据。
