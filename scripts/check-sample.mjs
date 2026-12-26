@@ -59,6 +59,21 @@ try {
         if(['719052/o','1158170/o','175067/r','122442/r'].includes(face))await snap(face.replace('/','-'))
       }
       assert.equal(new Set(poses.map(p=>p.x+','+p.z)).size,24)
+      if(width>height)for(const axis of ['x','z']){
+        await page.evaluate(axis=>{
+          const x=axis==='x'?-17:-5.65,z=axis==='z'?-17:-5.65
+          Object.assign(preview.player,{x,z,y:preview.ground(x,z),yaw:axis==='x'?-Math.PI/2:Math.PI,
+            pitch:0,grounded:true,vy:0})
+        },axis)
+        await page.waitForFunction(()=>preview.stats().stable)
+        await page.keyboard.down('w')
+        try {
+          await page.waitForFunction(axis=>preview.player[axis]>=17,axis,{timeout:20000})
+        } finally {await page.keyboard.up('w')}
+        const pose=await page.evaluate(()=>({...preview.player}))
+        assert(Math.abs((axis==='x'?pose.z:pose.x)+5.65)<.01)
+        console.log(name,axis,'步行通过路口 34 米')
+      }
       await press('#pause')
       await press('#sample-toggle')
       await ready('orchard-1')
