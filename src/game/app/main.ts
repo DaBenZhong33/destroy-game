@@ -74,16 +74,23 @@ async function start() {
     } : null});
     tools.swing(!!hit && building.strike(camera.position,dir,area,single,hit));
   });
-  const action = actions(canvas,()=>{ stroke.reset(); tools.reset(); });
+  const checking = options.has('check');
+  const look:object[] = [];
+  let frameMs = 0;
+  const { player } = world;
+  const input = controls(canvas, player, () => { grip.release(); world.home(); },
+    () => { action.cancel(); grip.release(); }, checking ? sample => {
+      if (look.length >= 512) look.splice(0,128);
+      look.push({tick:world.tick,frameMs,...sample});
+    } : undefined);
+  const action = actions(canvas,()=>{ stroke.reset(); tools.reset(); },input.enabled);
   const buttons = action.state;
   const pause = document.querySelector('dialog')!;
-  pause.addEventListener('toggle',action.cancel);
-  const { player } = world;
-  const input = controls(canvas, player, () => { grip.release(); world.home(); });
   const clock = fixedClock();
   const impacts: (ReturnType<typeof grip.step>['collisions'][number] & {tick:number})[] = [];
   const track:number[][]=[];
   function apply(snapshot: SaveSnapshot | null) {
+    input.clear(snapshot ? 'restore' : 'rebuild');
     impacts.length = 0;
     track.length = 0;
     action.select(0);
@@ -143,13 +150,12 @@ async function start() {
     return false;
   });
   window.addEventListener('keydown', e => {
-    if (e.code === 'KeyR' && !e.repeat && !pause.open) void saves.rebuild();
+    if (e.code === 'KeyR' && !e.repeat && input.enabled(e)) void saves.rebuild();
   });
-  const checking = options.has('check');
   const inspect = checking && options.has('steps');
   const timings = {physics:0,damage:0,effects:0,render:0};
   if (checking) Object.assign(window, { preview: Object.assign(world, {
-    impacts,
+    impacts, look,
     ...(inspect && {
       walk,track,grounding:rubble.roots,
       staticWalk:locomotion(initial.city,initial.objects,initial.parts,world.missing,initial.yard?.limit,world.surfaceIndex),
@@ -187,14 +193,15 @@ async function start() {
   let last = performance.now(), eye = player.y;
   function frame(now: number, steps?:number,axes?:[number,number][]) {
     const elapsed = (now - last) / 1000;
+    frameMs = elapsed * 1000;
     last = now;
     if (pause.open) action.cancel();
     let redraw = false;
     if (checking) timings.physics=timings.damage=timings.effects=0;
-    function simulate(dt:number,axis?:[number,number]) {
+    function simulate(dt:number,axis?:[number,number],time?:number) {
       if (inspect && !track.length) track.push([player.x,player.y,player.z]);
       if (!pause.open && axis) walk(player,axis[0],axis[1],6*dt,false,dt);
-      else if (!pause.open) input(dt, walk);
+      else if (!pause.open) input.step(dt, walk, time);
       else walk(player, 0, 0, 0, false, dt);
       camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
       camera.position.set(player.x, eye + 1.64, player.z);
@@ -232,7 +239,7 @@ async function start() {
     }
     if (steps!==undefined) {
       for (let i=0;i<steps;i++) simulate(1/60,axes?.[i]);
-    } else if (!pause.open || !stable()) clock(elapsed,simulate);
+    } else if (!pause.open || !stable()) clock(elapsed,(dt,lag)=>simulate(dt,undefined,now-lag*1000));
     if (redraw) {
       view.sync();
       sun.shadow.needsUpdate = true;

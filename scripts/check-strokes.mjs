@@ -45,7 +45,12 @@ async function check(page, touch) {
     ? [{x:button.x+button.width/2, y:button.y+button.height/2, id:1}] : []});
   const press = () => touch ? tap('touchStart') : page.mouse.down();
   const release = () => touch ? tap('touchEnd') : page.mouse.up();
-  if (!touch) await page.mouse.move(width/2,height/2);
+  if (!touch) {
+    await page.mouse.click(width/2,height/2);
+    await page.waitForFunction(() => document.pointerLockElement === document.querySelector('canvas'));
+    await ticks(page, 10);
+    assert.equal(await page.evaluate(() => contacts.length), 0, '进入鼠标锁定时不应落锤');
+  }
   const count = () => page.evaluate(() => [...preview.cuts.values()].flat().length);
   const image = async name => PNG.sync.read(await canvas.screenshot({path:path+'-'+name+'.png'}));
   const before = await image('before');

@@ -30,7 +30,8 @@ async function walk(page, touch) {
   } else {
     await page.keyboard.down('KeyW');
     await page.keyboard.down('ArrowLeft');
-    await page.waitForFunction(x => Math.abs(window.preview.player.x - x) > .4, initial.x);
+    await page.waitForFunction(({x,yaw}) => Math.abs(preview.player.x - x) > .4 &&
+      Math.abs(preview.player.yaw - yaw) > .1, initial);
     await page.keyboard.up('KeyW');
     await page.keyboard.up('ArrowLeft');
   }
@@ -66,12 +67,12 @@ async function verticalLook(page, touch) {
     await page.mouse.up({button: 'middle'});
     await check(0);
     await page.mouse.click(640, 360);
-    await page.waitForFunction(() => document.pointerLockElement === document.querySelector('canvas'));
+    await page.waitForFunction(() => preview.look.at(-1)?.reason === 'lock');
     await page.mouse.move(640, 260);
     await check(.165);
     await page.mouse.move(640, 360, {steps: 5});
     await page.evaluate(() => document.exitPointerLock());
-    await page.waitForFunction(() => !document.pointerLockElement);
+    await page.waitForFunction(() => preview.look.at(-1)?.reason === 'unlock');
     await page.mouse.move(640, 460);
   }
   await check(0);
