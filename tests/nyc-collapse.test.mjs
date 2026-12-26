@@ -65,3 +65,29 @@ test('实楼：共振切断承托，失托墙梁板从静止下落，邻跨与�
   assert(cast(19,3.8)&&cast(15,.1))
   assert(cast(15,d.worldCenter.y+4.4-d.center.y)?.collider.parent()===d.body)
 })
+
+test('实楼：最后一处支撑断开，高层与屋顶从静止同步下落',async t=>{
+  const high=part('wall',0,16,9,.4,10),roof=part('roof',0,16,14.1,2,.2)
+  const {world,strike,run}=await scene(t,[part('foundation',0,16,-.15,.4,.3),part('column',0,16,2,.4,4),high,roof])
+  strike(16,1.7)
+  const bodies=[high,roof].map(p=>[...world.debris].find(d=>d.boxes.includes(p)))
+  assert(bodies.every(d=>!d.velocity.lengthSq()&&!d.spin.lengthSq()))
+  run(24)
+  assert(bodies.every(d=>d.center.y-d.worldCenter.y>.6))
+})
+
+test('实楼：单侧墙墩断开，成片倾倒，背墙和屋顶同时转入物理',async t=>{
+  const front=part('wall',0,16,2,.4,4)
+  front.id=id+'/o/0'
+  const high={...part('wall',1,16,9,2,10),id:id+'/o/1'}
+  const back={...part('wall',2,16,7,2,14,18),id:id+'/side/1'}
+  const roof=part('roof',0,16,14.1,2,.2,16,4.4)
+  const {world,strike,run}=await scene(t,[part('foundation',0,16,-.15,2,.3,16,4.4),front,high,back,roof])
+  strike(16,1.7)
+  for(const p of [high,back,roof]) assert(world.missing.has(p.id)&&[...world.debris].some(d=>d.boxes.includes(p)))
+  const panel=[...world.debris].find(d=>d.boxes.includes(high))
+  run(24)
+  assert(panel.worldCenter.z<panel.center.z-.4 && panel.matrix.elements[5]<.997)
+  run(180)
+  assert([...world.debris].some(d=>d.boxes.some(b=>b.id===high.id)&&Math.abs(d.matrix.elements[5])<.5))
+})

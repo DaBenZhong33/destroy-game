@@ -10,6 +10,7 @@ import {bladePart} from '../world/blade.ts';
 import {areaCut, carve, chiselCut, retune, type Cut} from './fracture.ts';
 import {separate} from './connectivity.ts';
 import {unsupported} from './bearing.ts';
+import {failure,fractureFrame} from './buckling.ts';
 import {mounts} from './mounts.ts';
 import {openWindows} from '../world/windows.ts';
 import {sourceSlice} from '../world/awning.ts';
@@ -261,9 +262,12 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
   }
   function releaseGroup(id: string,dir:Vector3,members:Part[]) {
     const building=members[0].role!==undefined;
-    const current = building ? [...world.updateLoad(id,members).failed] :
+    const load = building ? world.updateLoad(id,members) : undefined;
+    const instability = load && failure(members,load);
+    const current = load ? [...load.failed] :
       members.flatMap(p=>missing.has(p.id) ? [] : remnants.get(p.id) ?? [p]);
-    const groups = building ? clusters(current) : members[0].grid ? unsupportedComponents(current) : unanchored(id,current,terrain.length ? b=>{
+    const groups = instability ? fractureFrame(instability.loose) : building ? clusters(current) :
+      members[0].grid ? unsupportedComponents(current) : unanchored(id,current,terrain.length ? b=>{
       const bottom = b.y-b.height/2;
       for (const dx of [-.47,0,.47]) for (const dz of [-.47,0,.47])
         if (world.ground(b.x+dx*b.width,b.z+dz*b.depth) >= bottom-.04) return true;
@@ -283,7 +287,11 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     }
     // 先撤掉所有静态碰撞体，再按连通组创建刚体，保留每块的材质和局部位置。
     for (const boxes of groups) {
-      if (id.startsWith('prop/tree:') || id.startsWith('prop/pole:')) {
+      if (instability) {
+        const {sway}=instability;
+        const spin=new Vector3(sway.z,0,-sway.x).multiplyScalar(.45);
+        rubble.spawn(boxes,0,sway.clone().multiplyScalar(1.8),spin);
+      } else if (id.startsWith('prop/tree:') || id.startsWith('prop/pole:')) {
         const push = new Vector3(dir.x,0,dir.z).multiplyScalar(1.3);
         const spin = new Vector3(push.z,0,-push.x).multiplyScalar(.46);
         rubble.spawn(boxes,0,push,spin);
