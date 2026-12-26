@@ -84,7 +84,12 @@ test('实楼：单侧墙墩断开，成片倾倒，背墙和屋顶同时转入�
   const roof=part('roof',0,16,14.1,2,.2,16,4.4)
   const {world,strike,run}=await scene(t,[part('foundation',0,16,-.15,2,.3,16,4.4),front,high,back,roof])
   strike(16,1.7)
-  for(const p of [high,back,roof]) assert(world.missing.has(p.id)&&[...world.debris].some(d=>d.boxes.includes(p)))
+  for(const p of [high,back,roof]) {
+    const boxes=[...world.debris].flatMap(d=>d.boxes.filter(b=>b.id===p.id))
+    assert(world.missing.has(p.id))
+    assert.equal(boxes.length,p===back?2:1)
+    assert.equal(boxes.reduce((v,b)=>v+b.width*b.height*b.depth,0),p.width*p.height*p.depth)
+  }
   const panel=[...world.debris].find(d=>d.boxes.includes(high))
   run(24)
   assert(panel.worldCenter.z<panel.center.z-.4 && panel.matrix.elements[5]<.997)

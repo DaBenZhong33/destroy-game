@@ -10,7 +10,7 @@ import {bladePart} from '../world/blade.ts';
 import {areaCut, carve, chiselCut, retune, type Cut} from './fracture.ts';
 import {separate} from './connectivity.ts';
 import {unsupported} from './bearing.ts';
-import {failure,fractureFrame} from './buckling.ts';
+import {failure,fractureFrame,recoil} from './buckling.ts';
 import {mounts} from './mounts.ts';
 import {openWindows} from '../world/windows.ts';
 import {sourceSlice} from '../world/awning.ts';
@@ -275,7 +275,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       return false;
     } : undefined);
     if (!groups.length) return;
-    const loose = new Set(groups.flat());
+    const loose = new Set(instability?.loose ?? groups.flat());
     if (building) removed.push(...loose);
     for (const p of members) {
       if (missing.has(p.id)) continue;
@@ -289,9 +289,8 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     // 先撤掉所有静态碰撞体，再按连通组创建刚体，保留每块的材质和局部位置。
     for (const boxes of groups) {
       if (instability) {
-        const {sway}=instability;
-        const spin=new Vector3(sway.z,0,-sway.x).multiplyScalar(.45);
-        rubble.spawn(boxes,0,sway.clone().multiplyScalar(1.8),spin,undefined,undefined,true);
+        const {velocity,spin}=recoil(boxes,instability);
+        rubble.spawn(boxes,0,velocity,spin,undefined,undefined,true);
       } else if (id.startsWith('prop/tree:') || id.startsWith('prop/pole:')) {
         const push = new Vector3(dir.x,0,dir.z).multiplyScalar(1.3);
         const spin = new Vector3(push.z,0,-push.x).multiplyScalar(.46);
