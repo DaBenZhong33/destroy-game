@@ -7,3 +7,7 @@
 - [街景记录](nyc/streetscape.md)区分快照与模板。保留[墙角](milestones/V2.9.md#缺陷回归)与[地面](modules/destruction.md)回归，原街角与实楼分库。
 - 离线预览 `#sample`、`#sample&custom` 分别使用 orchard20-5 和 orchard20-5-demo。旧档保留原库，导入拒绝。类型检查、183 项单测、日常回归、逐件抽测、双后端实楼实击通过。地面与街具专项为布局 4 的结果，本次未重跑整套发布回归或硬件基准。
 - [已知限制](ISSUES.md)：结构是游戏推断，预留洞口不代表通行。动态坍塌与室内装配需另行指派。
+
+## 对话 B 并行预研
+
+独立分支 `codex/b-interior-lab` 基于 `8c8af22`，不改变上面的主线交接。[家具库](nyc/interior-lab.md)通过类型检查、186 项单测和家具专项；尚未装配至游戏。待 NYC-035 后再正式对接。
