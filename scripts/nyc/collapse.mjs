@@ -6,15 +6,18 @@ import {coreShot} from './collapse-core.mjs'
 import {probe} from './collapse-probe.mjs'
 import {evidence} from './collapse-evidence.mjs'
 import {backup,checkRebuild} from './collapse-save.mjs'
+import {checkControls} from './collapse-controls.mjs'
 
-const browser=await launch()
 const dir=process.argv.includes('--record')?'docs/nyc/collapse':'checks/collapse'
 const filter=process.argv.slice(2).filter(a=>/^\d+$/.test(a))
 const handling=process.argv.includes('--handling')
+const controls=process.argv.includes('--controls')
+assert(!controls||(!handling&&!filter.length&&!process.argv.includes('--record')),'--controls 独立复测 127667 整楼')
 assert(!handling||!process.argv.includes('--record'))
+const browser=await launch()
 
-// 从出生点连续行走，规划器只提供摇杆输入，位移、碰撞与计时均由游戏固定步执行。
-async function run({page,check},id,name,shots) {
+// 规划器使用精确位移复现破坏现场。--controls 在失稳后切到真实页面输入。
+async function run({page,check},id,name,shots,hz) {
   const full=name==='full',prefix=id+'/'
   const {frame,finish}=await evidence(page,id,name,dir)
   const advance=n=>page.evaluate(n=>preview.advance(n),n)
@@ -105,6 +108,11 @@ async function run({page,check},id,name,shots) {
   }
   const start=await page.evaluate(state,id)
   assert(first&&start.roof===full&&(!full||start.side),JSON.stringify(start))
+  if(controls) {
+    const result=await checkControls(page,hz)
+    check()
+    return result
+  }
   const initial=await page.evaluate(()=>preview.stats())
   if(full)await page.evaluate(([x,,z])=>{
     const p=preview.player
@@ -212,10 +220,12 @@ try {
   await page.context().close()
   assert.equal(jobs.length,20)
   const failed=[]
+  const runs=controls?[['full',60],['full',30],['full',10]]:[['local'],['full']]
+  let reference
   for(const [id,paths] of jobs) {
-    if(handling&&id!=='front/b127667-v1')continue
+    if((handling||controls)&&id!=='front/b127667-v1')continue
     if(filter.length&&!filter.includes(id.slice(7,-3)))continue
-    for(const name of ['local','full']) {
+    for(const [name,hz] of runs) {
       if(process.argv.includes('--full')&&name==='local')continue
       console.log('实击',id,name)
       // 每条路线使用独立的临时上下文，前一轮手动备份和重建前进度不能带入下一轮。
@@ -226,13 +236,19 @@ try {
         await page.evaluate('window.nextLeg='+nextLeg.toString())
         await page.evaluate('window.coreShot='+coreShot.toString())
         await page.evaluate('window.findDebris='+probe.toString())
-        await run(game,id,name,paths[name])
+        const result=await run(game,id,name,paths[name],hz)
+        if(controls) {
+          reference??=result
+          assert.deepEqual(result,reference,hz+' Hz 的轨迹或落锤与 60 Hz 不一致')
+        }
       }
       catch(error) {
-        failed.push([id,name,error.message])
-        console.error(id,name,error.message)
+        const label=hz?name+' '+hz+' Hz':name
+        failed.push([id,label,error.message])
+        console.error(id,label,error.message)
       } finally {await page.context().close()}
     }
   }
   assert.deepEqual(failed,[])
+  if(controls)assert(reference,'未执行真人输入路线')
 } finally {await browser.close()}
