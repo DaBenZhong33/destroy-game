@@ -82,8 +82,10 @@ async function start() {
   const input = controls(canvas, player, () => { grip.release(); world.home(); });
   const clock = fixedClock();
   const impacts: (ReturnType<typeof grip.step>['collisions'][number] & {tick:number})[] = [];
+  const track:number[][]=[];
   function apply(snapshot: SaveSnapshot | null) {
     impacts.length = 0;
+    track.length = 0;
     action.select(0);
     building.restore(snapshot);
     walk.rubble(world.debris);
@@ -149,7 +151,7 @@ async function start() {
   if (checking) Object.assign(window, { preview: Object.assign(world, {
     impacts,
     ...(inspect && {
-      walk,
+      walk,track,grounding:rubble.roots,
       staticWalk:locomotion(initial.city,initial.objects,initial.parts,world.missing,initial.yard?.limit,world.surfaceIndex),
       aim(from:number[],aim:number[],tool:number) {
         const origin=new Vector3().fromArray(from);
@@ -158,8 +160,8 @@ async function start() {
           serial:hit.kind==='debris'?hit.piece.serial:undefined};
       },
       // 截帧时停在确定的物理步。仍由原输入、落锤、固定步和投影链执行。
-      advance(steps:number) {
-        frame(last+steps*1000/60,steps);
+      advance(steps:number,axes?:[number,number][]) {
+        frame(last+steps*1000/60,steps,axes);
       },
     }),
     target(tool = buttons.tool) {
@@ -183,14 +185,16 @@ async function start() {
   window.addEventListener('resize', resize);
   resize();
   let last = performance.now(), eye = player.y;
-  function frame(now: number, steps?:number) {
+  function frame(now: number, steps?:number,axes?:[number,number][]) {
     const elapsed = (now - last) / 1000;
     last = now;
     if (pause.open) action.cancel();
     let redraw = false;
     if (checking) timings.physics=timings.damage=timings.effects=0;
-    function simulate(dt:number) {
-      if (!pause.open) input(dt, walk);
+    function simulate(dt:number,axis?:[number,number]) {
+      if (inspect && !track.length) track.push([player.x,player.y,player.z]);
+      if (!pause.open && axis) walk(player,axis[0],axis[1],6*dt,false,dt);
+      else if (!pause.open) input(dt, walk);
       else walk(player, 0, 0, 0, false, dt);
       camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
       camera.position.set(player.x, eye + 1.64, player.z);
@@ -224,9 +228,10 @@ async function start() {
       view.effects.tick(dt);
       if (checking) timings.effects+=performance.now()-start;
       world.tick++;
+      if (inspect) track.push([player.x,player.y,player.z]);
     }
     if (steps!==undefined) {
-      for (let i=0;i<steps;i++) simulate(1/60);
+      for (let i=0;i<steps;i++) simulate(1/60,axes?.[i]);
     } else if (!pause.open || !stable()) clock(elapsed,simulate);
     if (redraw) {
       view.sync();

@@ -238,6 +238,7 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
 
   return {
     snapshot, step, world, replace,
+    fixedId:(handle:number)=>surfaces.get(handle)?.id,
     takeBlade() {
       const velocity = body?.linvel() ?? still, spin = body?.angvel() ?? still;
       if (body) world.removeRigidBody(body);

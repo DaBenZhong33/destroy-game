@@ -1,4 +1,5 @@
 import R from '@dimforge/rapier3d-compat';
+import {grounding} from './grounding.ts';
 import {Box3, Matrix4, Quaternion, Vector3} from 'three/webgpu';
 import {cast, type Point} from '../destruction/damage.ts';
 import {areaCut, carve, chiselCut, retune, type Cut} from '../destruction/fracture.ts';
@@ -101,8 +102,12 @@ type Emit = (part: Part, cut: Cut, x: number, y: number, z: number, cell: Cell) 
 type Scatter = (part: Part, cut: Cut, dir: Vector3, x: number, y: number, z: number, cell: Cell) => void;
 type Strike = {id:string; source:string; serial:number; point:[number,number,number]; speed:number; mass:number};
 const minSpeed = 2.65;
-export function createRubble(world: WorldState, physics: R.World, impact: Impact, scatter?: Scatter) {
+export function createRubble(world: WorldState, physics: R.World, impact: Impact, scatter?: Scatter,
+                             fixedId?:(handle:number)=>string|undefined) {
   const {debris} = world;
+  const sample=world.blueprint.parts.some(p=>p.role);
+  const roots=()=>grounding(physics,debris,fixedId);
+  const sliding=new WeakSet<Debris>();
   const iterations = physics.numSolverIterations;
   const owners = new Map<number, {piece: Debris; box: Part}>();
   const contacts = new Map<Debris, {box: Part; point: Vector3; speed: number; energy: number}>();
@@ -171,6 +176,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     return d;
   }
   function restoreFriction(d: Debris) {
+    sliding.delete(d);
     // 失稳瞬间的滑移面破碎后，堆叠恢复正常的干摩擦。
     for (let i=0;i<d.body.numColliders();i++) {
       const c=d.body.collider(i);
@@ -180,7 +186,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     }
   }
   function freeze(d: Debris) {
-    if (d.age<120) restoreFriction(d);
+    if (!sample && d.age<120) restoreFriction(d);
     d.body.setLinvel(d.velocity.setScalar(0),false);
     d.body.setAngvel(d.spin.setScalar(0),false);
     d.body.setBodyType(R.RigidBodyType.Fixed,false);
@@ -401,7 +407,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       d.age++;
       sync(d);
       if (d.age === 120) {
-        restoreFriction(d);
+        if (!sliding.has(d)) restoreFriction(d);
         d.body.setAngularDamping(3);
         d.body.setLinearDamping(1.5);
       }
@@ -430,6 +436,35 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     contacts.clear();
     const hits = [...strikes.values()];
     strikes.clear();
+    // 冻结后接触流消失，静止岛可能在下方支点被搬走后错误地停在空中。
+    if (sample && debris.size && !held && [...debris].every(d=>d.body.isFixed() || d.body.isSleeping())) {
+      const support=roots();
+      for (const d of debris) {
+        if (support.get(d.serial)!==null) {
+          if (sliding.has(d) || d.age<120) restoreFriction(d);
+          continue;
+        }
+        // 复合件可能横卡在两堵墙之间。滑移仍不能释放时按原断裂规则解开，
+        // 不把纯侧向夹持视作向下支承，也不删除残材。
+        if (sliding.has(d) && d.span>.4 && d.level<5 && !d.boxes.some(b=>b.protected)) {
+          const pieces=cleave(d.boxes,d.center);
+          if (pieces.length>1) {
+            replace(d,pieces,d.level+1);
+            stats.splits++;
+            continue;
+          }
+        }
+        sliding.add(d);
+        d.quiet=0;
+        d.body.setBodyType(R.RigidBodyType.Dynamic,true);
+        d.body.wakeUp();
+        for (let i=0;i<d.body.numColliders();i++) {
+          const c=d.body.collider(i);
+          c.setFriction(0);
+          c.setFrictionCombineRule(R.CoefficientCombineRule.Min);
+        }
+      }
+    }
     return hits;
   }
 
@@ -456,7 +491,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       spawn(boxes,r.level,zero,zero,undefined,r);
     }
   }
-  return { spawn, hit, chisel, pulse, before, contact, after, wakeAt, wakeBlade, save, reset, stats,
+  return { spawn, hit, chisel, pulse, before, contact, after, wakeAt, wakeBlade, save, reset, stats, roots,
     get held() {return !!held;},
     grab(d: Debris) {
       held = d;

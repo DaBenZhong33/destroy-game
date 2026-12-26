@@ -10,7 +10,7 @@ export async function setupGrip(scene: Scene, world: WorldState, impact: Paramet
                                 emit:Parameters<typeof createRubble>[3]) {
   const {parts, objects} = world.blueprint;
   const physics = await createSignPhysics(parts, objects,world.blueprint.yard?.limit,world.blueprint.city);
-  const rubble = createRubble(world,physics.world,impact,emit);
+  const rubble = createRubble(world,physics.world,impact,emit,physics.fixedId);
   const sign = parts.some(p=>p.id===bladePart.id) ? createBlade(scene) : undefined;
   const id = bladePart.id;
   const initial = physics.snapshot();

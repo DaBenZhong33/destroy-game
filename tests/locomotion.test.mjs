@@ -19,6 +19,17 @@ const playerAt = (x, z = 6, y = .15) => ({ ...spawn(), yaw: 0, x, z, y });
 const block = {id: '测试', x: 0, y: 0, z: 0, width: 4, height: 2, depth: .2};
 const street = () => locomotion({buildings: [], sidewalks: []}, [], []);
 
+test('实楼：落板挤压的侧让与自身移动合计不超过一个奔跑步，不能穿到邻楼',()=>{
+  const wall={...block,id:'front/b1-v1/side/0',role:'wall',z:.47,y:1.5,height:3}
+  const walk=locomotion({buildings:[],sidewalks:[]},[],[wall])
+  const p=playerAt(0,0,0)
+  walk.rubble([{boxes:[{...block,height:.2}],matrix:new Matrix4().makeTranslation(0,.6,0)}])
+  walk(p,0,-1,6*dt,false,dt)
+  assert(Math.hypot(p.x,p.z)<=6*dt)
+  assert(walk.safe(p))
+  close(p.y,.7)
+})
+
 test('刷新静态墙并替换成斜靠的残块，空角可走，搬开后原处不再阻挡', () => {
   const walk = street(), p = playerAt(0, -1.5, 0);
   walk.refresh([{...block, y: 1}]);

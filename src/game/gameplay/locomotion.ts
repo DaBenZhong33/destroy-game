@@ -39,12 +39,14 @@ function column(p: Rotated, dx: number, dz: number, span: {low: number; high: nu
 export function locomotion(city: City, objects: Obstacle[], parts: readonly ApartmentPart[], missing: ReadonlySet<string> = new Set(),
                            limit?:number, index=new SurfaceIndex(parts)) {
   const groups = assemblies(parts);
+  const framed=parts.some(p=>p.role);
   const neighbors = city.buildings.filter(b => b.id !== '120' && !groups.has('front/'+b.id)).map(prepare);
   const obstacles = objects.filter(o => !groups.has('prop/'+o.id));
   const dug = parts.some(p=>road(p.id));
   const sidewalks = city.sidewalks.map(prepare);
-  const apartment = city.buildings.find(b => b.id === '120');
-  const interior = apartment && prepare(apartment);
+  // 样本楼的行走边界由实墙和残骸决定，破口后允许沿现有地坪抵近内柱。
+  const interiors = city.buildings.filter(b => b.id==='120'||groups.get('front/'+b.id)?.[0].role)
+    .map(b=>({inside:prepare(b),margin:b.id==='120'?0:radius}));
 
   function refresh(remaining: readonly ApartmentPart[]) {
     index = new SurfaceIndex(remaining);
@@ -97,7 +99,8 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
 
   function allowed(x: number, z: number) {
     if (limit) return Math.max(Math.abs(x),Math.abs(z)) <= limit-radius;
-    return (inStreet(x, z, city.layout) || interior?.(x, z, 0)) && !neighbors.some(hit => hit(x, z, .38)) &&
+    return (inStreet(x, z, city.layout) || interiors.some(({inside,margin})=>inside(x,z,margin))) &&
+      !neighbors.some(hit => hit(x, z, .38)) &&
       !obstacles.some(o => Math.abs(o.x - x) < o.halfX + .27 && Math.abs(o.z - z) < o.halfZ + .27);
   }
   function safe({x, y, z}: Pick<Player, 'x' | 'y' | 'z'>) {
@@ -129,10 +132,16 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
 
     // 仅在移动残块已穿入玩家且下方没有退路时脱困，优先侧移，整片压下时站到落板上。
     if (space.lift > player.y && space.ceiling < space.floor + height - epsilon) {
-      escape: for (let r = .15; r <= 1.81; r += .15) {
+      // 实楼公共边另一侧可能就是邻楼。不能一次跨过整面墙脱困；
+      // 只允许一个移动步的侧让，超过时沿当前脚印上到落板表面。
+      const reach=framed?Math.min(.1,dt*6):1.81;
+      escape: for (let r = framed?reach:.15; r>0 && r<=reach; r+=.15) {
         for (let i = 0; i < 12; i++) {
           const angle = i * Math.PI / 6;
-          if (move(player.x + r * Math.cos(angle), player.z + r * Math.sin(angle))) break escape;
+          if (move(player.x + r * Math.cos(angle), player.z + r * Math.sin(angle))) {
+            if (framed) return;
+            break escape;
+          }
         }
       }
       let feet = player.y, above = space;

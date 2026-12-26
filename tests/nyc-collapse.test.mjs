@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import R from '@dimforge/rapier3d-compat'
-import {Vector3} from 'three/webgpu'
+import {Scene,Texture,Vector3} from 'three/webgpu'
+import {city as source} from '../scripts/nyc/sites.mjs'
+import {sampleDistrict} from '../src/game/city/sample.ts'
+import {sampleFacade} from '../src/game/city/sampleFacade.ts'
+import {frontage} from '../src/game/world/frontage.ts'
+import {Blocks} from '../src/game/assets/facadeGeometry.ts'
 import {sampleScene} from '../src/game/city/types.ts'
 import {collapse} from '../src/game/destruction/collapse.ts'
+import {failure} from '../src/game/destruction/buckling.ts'
+import {traceBuilding} from '../src/game/destruction/assemblies.ts'
 import {blueprint,WorldState} from '../src/game/world/state.ts'
 import {createSignPhysics} from '../src/game/physics/sign.ts'
 import {createRubble} from '../src/game/physics/rubble.ts'
@@ -43,6 +50,24 @@ async function scene(t,parts) {
   return {world,game,rubble,physics,run,strike,collisions}
 }
 
+test('127667：旧版两次共振只应局部失托，内柱梁板和屋顶仍有完整支撑',async t=>{
+  const key='b127667-v1', {city,plans}=sampleDistrict(source),layer=frontage()
+  sampleFacade(new Blocks(),layer,city.buildings.find(b=>b.id===key),plans.get(key))
+  const {fronts}=layer.finish(new Scene(),new Texture(),new Texture())
+  const {world,game,run}=await scene(t,fronts)
+  for(const [x,y,z] of [[7.219,1.2,-44.579009],[7.304,1,-39.079990]]) {
+    const from=new Vector3(5.4,1.79,z)
+    assert(game.strike(from,new Vector3(x,y,z).sub(from).normalize(),true))
+    game.step()
+    run(60)
+  }
+  const load=world.buildingLoads.get('front/'+key)
+  assert([...world.debris].some(d=>d.boxes.some(b=>b.role==='wall')))
+  for(const [role,count] of Object.entries({column:20,beam:10,slab:224,roof:51})) {
+    assert.equal([...load.parent.keys()].filter(p=>p.role===role).length,count,role)
+  }
+})
+
 test('实楼：共振切断承托，失托墙梁板从静止下落，邻跨与同号下段留在原位',async t=>{
   const wall=part('wall',1,15,2,.36,4), beam=part('beam',1,15,4.15,1.8,.3)
   const slab=part('slab',1,15,4.4,2,.2)
@@ -76,12 +101,26 @@ test('实楼：最后一处支撑断开，高层与屋顶从静止同步下落',
   assert(bodies.every(d=>d.center.y-d.worldCenter.y>.6))
 })
 
+test('实楼：同样的墙柱截面，支点分布和上部重心改变会影响稳定性',()=>{
+  const base=part('foundation',0,0,-.15,12,.3)
+  const piers=[-4,-2,2,4].map((x,i)=>part('column',i,x,2,.4,4))
+  const roof=part('roof',0,0,4.1,12,.2)
+  function check(removed,deck=roof) {
+    const parts=[base,...piers,deck]
+    return failure(parts,traceBuilding(id,parts.filter(b=>!removed.includes(b))))
+  }
+  assert(!check([piers[2]]))
+  assert(check([piers[3]]).sway.x>0)
+  assert(!check([piers[3]],{...roof,x:-2}))
+  assert(check([piers[1],piers[2]]).capacity<1)
+})
+
 test('实楼：单侧墙墩断开，成片倾倒，背墙和屋顶同时转入物理',async t=>{
   const front=part('wall',0,16,2,.4,4)
   front.id=id+'/o/0'
   const high={...part('wall',1,16,9,2,10),id:id+'/o/1'}
   const back={...part('wall',2,16,7,2,14,18),id:id+'/side/1'}
-  const roof=part('roof',0,16,14.1,2,.2,16,4.4)
+  const roof=part('roof',0,16,14.5,2,1,16,4.4)
   const {world,strike,run}=await scene(t,[part('foundation',0,16,-.15,2,.3,16,4.4),front,high,back,roof])
   strike(16,1.7)
   for(const p of [high,back,roof]) {
