@@ -153,16 +153,34 @@ function approach(access:Rect,turn:Turn) {
 // 靠四面内壁试放，从角落向中部取样。操作面可以共享，但不得落在其他家具下。
 export function* placements(model:ModelId,id:string,base:number,room:Room,items:Item[]) {
   const r=pad(room.bounds,-.115), spec=catalog[model];
-  for (const turn of [0,2,1,3] as const) {
+  const living=room.name==='起居室';
+  const sofa=items.find(i=>i.model==='sofa'||i.model==='sectional');
+  const tv=items.find(i=>i.model==='tvStand');
+  const seating=living && (model==='sofa'||model==='sectional');
+  const sideDoor=room.door.x1-room.door.x0>room.door.z1-room.door.z0;
+  const turns:Turn[]=seating && !sideDoor ? [1,3,0,2]:[0,2,1,3];
+  for (const turn of turns) {
+    if (sofa && model==='tvStand' && turn!==(sofa.turn+2)%4) continue;
     const dx=(turn%2?spec.depth:spec.width)/2, dz=(turn%2?spec.width:spec.depth)/2;
     const length=turn%2?r.z1-r.z0-2*dz:r.x1-r.x0-2*dx;
     if (length<0) continue;
-    for (const f of [0,1,.5,.25,.75,.125,.875,.375,.625]) {
-      const x=turn%2 ? (turn===1?r.x0+dx:r.x1-dx) : r.x0+dx+length*f;
-      const z=turn%2 ? r.z0+dz+length*f : (turn===0?r.z0+dz:r.z1-dz);
+    const offsets=[0,1,.5,.25,.75,.125,.875,.375,.625];
+    if (seating || model==='tvStand') offsets.unshift(.5);
+    const candidates=offsets.map(f=>({
+      x:turn%2 ? (turn===1?r.x0+dx:r.x1-dx) : r.x0+dx+length*f,
+      z:turn%2 ? r.z0+dz+length*f : (turn===0?r.z0+dz:r.z1-dz),
+    }));
+    if (model==='coffeeTable' && sofa && tv) {
+      const a=center(sofa.access), b=center(tv.access);
+      if (turn%2!==sofa.turn%2) continue;
+      candidates.unshift({x:(a.x+b.x)/2,z:(a.z+b.z)/2});
+    }
+    for (const {x,z} of candidates) {
+      if (sofa && model==='tvStand' && Math.abs(turn%2 ? center(sofa.bounds).z-z : center(sofa.bounds).x-x)>.5) continue;
       const instance=instantiate(model,id,x,base,z,turn);
       const {bounds,access}=instance;
-      if (!contains(r,bounds) || !contains(r,access) || intersects(bounds,room.door)) continue;
+      if (!contains(r,bounds) || !contains(r,access) || !contains(r,approach(access,turn)) ||
+          intersects(bounds,room.door)) continue;
       if (items.some(i=>intersects(bounds,pad(i.bounds,.025)) || intersects(bounds,i.access) ||
         intersects(access,i.bounds) || intersects(approach(access,turn),i.bounds) ||
         intersects(bounds,approach(i.access,i.turn)))) continue;

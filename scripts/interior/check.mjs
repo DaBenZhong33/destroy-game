@@ -25,6 +25,11 @@ export function check(records,override) {
       for(const room of p.rooms) {
         const b=room.bounds,area=(b.x1-b.x0-.2)*(b.z1-b.z0-.2)
         const contents=p.items.filter(i=>i.id.startsWith(room.id+'/'))
+        const tv=contents.find(i=>i.model==='tvStand')
+        if(tv) {
+          const seat=contents.find(i=>i.model==='sofa'||i.model==='sectional')
+          assert(seat && tv.turn===(seat.turn+2)%4,room.id+' 电视未朝向沙发')
+        }
         const used=contents.reduce((sum,{bounds:r})=>sum+(r.x1-r.x0)*(r.z1-r.z0),0)
         assert(area>=5 && used>0 && used<=area*.5,room.id+' 净面积或占地比异常 '+area+' / '+used)
         minArea=Math.min(minArea,area)

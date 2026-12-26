@@ -13,3 +13,5 @@
 独立分支 `codex/b-interior-lab` 基于 `8c8af22`，不改变上面的主线交接。[家具库与户型](nyc/interior-lab.md)通过类型检查、室内专项及 `node scripts/interior/check.mjs`。模板 orchard-interior-lab-3 含 26 款家具和四种装修；三栋狭颈楼 72 间已按原位置恢复，几何检查不替代实际步行。待 NYC-035 后再正式对接。
 
 用 `node examples/interior/build.mjs` 重建[独立查看器](nyc/interior-lab.md#独立查看)，再执行 `node examples/interior/check.mjs` 复核离线画布。生成物不入库。
+
+[第一人称原型](nyc/interior-lab.md#第一人称漫游)用 `node examples/interior/walk-build.mjs` 构建，`node scripts/interior/walk.mjs --all` 复跑四组完整步行。独立角色不是正式游戏物理，未从街面做破坏后复测。

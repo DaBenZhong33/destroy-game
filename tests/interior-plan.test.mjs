@@ -11,7 +11,7 @@ const site=key=>records.find(b=>b.id==='b'+key+'-v1')
 test('室内预研：20 栋混合用途逐层可复现、无穿插且门梯和陈设前连通',()=>{
   const {floors,...summary}=check(records)
   assert.deepEqual(summary,{template,buildings:20,levels:120,entries:33,links:100,
-    rooms:835,items:2715,parts:55025,routes:3783,skipped:0,minArea:5.32,maxCoverage:.409})
+    rooms:835,items:2685,parts:54663,routes:3753,skipped:0,minArea:5.32,maxCoverage:.409})
   for(const p of floors) {
     assert.equal(p.use,p.level===1?'shop':'home')
     assert(p.rooms>=2)
@@ -20,6 +20,9 @@ test('室内预研：20 栋混合用途逐层可复现、无穿插且门梯和�
 })
 
 test('装修与分段：四种风格不改变空间；相同立面的不同层允许分房和陈设变化',()=>{
+  const living=generateFloor(site(719052),2)
+  const sofa=living.items.find(i=>i.model==='sofa')
+  assert.equal(living.items.find(i=>i.model==='tvStand').turn,(sofa.turn+2)%4)
   const b=site(1158170), initial=generateFloor(b,2)
   const finishes=new Set()
   for(const id of ['nordic','loft','garden','deco']) {
