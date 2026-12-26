@@ -69,6 +69,47 @@ test('实楼：固定楼板截住上方时沿侧面退出，落块移走后不�
   close(p.y,0)
 })
 
+const lowSlab = {...block, role: 'slab', y: 2, width: 18, depth: 18, height: .2};
+const pile = (width, x = 0, depth = width) => ({
+  boxes: [{...block, width, depth, height: .5}], matrix: new Matrix4().makeTranslation(x, .45, 0),
+});
+
+test('实楼：固定楼板下的宽残骸可逐步侧移到可存档位置，移动与跳跃不叠加', () => {
+  const walk = locomotion({buildings: [], sidewalks: []}, [], [lowSlab]);
+  for (const width of [5, 5.4, 5.6, 6, 12]) {
+    const p = playerAt(0, 0, 0);
+    walk.rubble(width === 12 ? [-4, 0, 4].map(x => pile(4, x, 12)) : [pile(width)]);
+    assert.equal(walk.safe(p), false);
+    for (let i = 0; i < 720 && !walk.safe(p); i++) {
+      const {x, z} = p;
+      walk(p, 1, 0, 6 * dt, true, dt);
+      assert(Math.hypot(p.x - x, p.z - z) <= .100001);
+      assert.equal(p.grounded, walk.safe(p));
+    }
+    assert(walk.safe(p), `${width} 米宽的堆积仍未脱困`);
+    close(p.y, 0);
+    assert(Math.max(Math.abs(p.x), Math.abs(p.z)) >= width / 2 + .3 - 1e-6);
+  }
+});
+
+test('实楼：宽残骸下没有可用出口时不穿墙，打开一侧后重新探路', () => {
+  const walls = [-1, 1].flatMap(s => [
+    {...block, id: 'x' + s, x: s * 3.5, y: 1, width: .2, depth: 8},
+    {...block, id: 'z' + s, z: s * 3.5, y: 1, width: 8},
+  ]);
+  const missing = new Set();
+  const walk = locomotion({buildings: [], sidewalks: []}, [], [lowSlab, ...walls], missing);
+  const p = playerAt(0, 0, 0);
+  walk.rubble([pile(8)]);
+  for (let i = 0; i < 60; i++) walk(p, 1, 0, 6 * dt, true, dt);
+  assert(!walk.safe(p) && !p.grounded && p.y <= .1 + 1e-6);
+  close(p.x, 0);
+  close(p.z, 0);
+  missing.add('x-1');
+  for (let i = 0; i < 90 && !walk.safe(p); i++) walk(p, 0, 0, 0, false, dt);
+  assert(walk.safe(p) && p.x <= -4.3 + 1e-6);
+});
+
 test('刷新静态墙并替换成斜靠的残块，空角可走，搬开后原处不再阻挡', () => {
   const walk = street(), p = playerAt(0, -1.5, 0);
   walk.refresh([{...block, y: 1}]);

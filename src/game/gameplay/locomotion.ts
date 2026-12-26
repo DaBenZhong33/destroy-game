@@ -6,6 +6,9 @@ import {assemblies, road, bedrock} from '../destruction/assemblies.ts';
 import {playerRadius as radius, SurfaceIndex} from '../world/surfaces.ts';
 
 const height = 1.8, maxStep = .21, epsilon = 1e-6;
+const escapeDirections = Array.from({length: 12}, (_, i) => ({
+  ux: Math.cos(i * Math.PI / 6), uz: Math.sin(i * Math.PI / 6),
+}));
 
 type Piece = {boxes: readonly ApartmentPart[]; matrix: Matrix4};
 type Rotated = {x: number; y: number; z: number; w: number; h: number; d: number; box: ApartmentPart; m: Matrix4['elements']};
@@ -134,21 +137,20 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
     // 仅在移动残块已穿入玩家且下方没有退路时脱困，优先侧移，整片压下时站到落板上。
     if (space.lift > player.y && space.ceiling < space.floor + height - epsilon) {
       if (framed) {
-        // 查找比翻越更近的侧出口。只沿原地已发生挤压的残骸脱困，
-        // 路径逐步检查固定墙和楼板；每帧只执行第一步，落物移开即可中止。
+        // 能翻越时只找近侧出口；固定顶板挡住时，各方向搜到净空、固定墙或场地边界。
+        // 每帧只执行第一步，落物移开即可中止。
         const stride=Math.min(.1,dt*6);
         const room=space.fixedCeiling-height-player.y;
         const rise=space.lift-player.y;
-        const range=rise>room ? 3 : Math.min(1.8,rise);
-        const blocked=new Set<number>();
-        for (let r=stride; r>0 && r<=range+epsilon; r+=stride) {
-          for (let i=0; i<12; i++) {
-            if (blocked.has(i)) continue;
-            const ux=Math.cos(i*Math.PI/6), uz=Math.sin(i*Math.PI/6);
+        const range=rise>room ? Infinity : Math.min(height,rise);
+        const open=new Set(escapeDirections);
+        for (let r=stride; r>0 && r<=range+epsilon && open.size; r+=stride) {
+          for (const direction of open) {
+            const {ux,uz}=direction;
             const x=player.x+r*ux, z=player.z+r*uz;
-            const next=clearance(x,z,player.y,0);
-            if (!allowed(x,z) || next.fixedCeiling<player.y+height-epsilon) {
-              blocked.add(i);
+            const next=allowed(x,z) && clearance(x,z,player.y,0);
+            if (!next || next.fixedCeiling<player.y+height-epsilon) {
+              open.delete(direction);
               continue;
             }
             if (next.ceiling<player.y+height-epsilon) continue;
@@ -165,9 +167,8 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
         return;
       }
       escape: for (let r = .15; r<=1.81; r+=.15) {
-        for (let i = 0; i < 12; i++) {
-          const angle = i * Math.PI / 6;
-          if (move(player.x + r * Math.cos(angle), player.z + r * Math.sin(angle))) {
+        for (const {ux, uz} of escapeDirections) {
+          if (move(player.x + r * ux, player.z + r * uz)) {
             break escape;
           }
         }

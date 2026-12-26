@@ -1,10 +1,10 @@
 # 开发交接
 
-**当前：[V2.12 动态坍塌](milestones/V2.12.md)二次复审修正已取证，待复核，未合并。** 限既有 20 栋。游戏与离线预览为 `a7f4203`。
+**当前：[V2.12 第三轮复核](milestones/V2.12.md#第三轮复核)宽残骸压顶已修复，未合并。** 限既有 20 栋。上、下转动视角飘待排查。
 
 - [跨栋接缝](nyc/structure.md#跨栋接缝)已修复，重跑 `node scripts/check-parts.mjs --sample` 检查离线实体盒。原布局 4 与 4-demo 不兼容，保留旧库。
 - [8 个原失败落点](../tests/nyc-high-save.test.mjs)验证通过。[新证据](nyc/collapse/README.md)覆盖 40 次停稳原位备份、导出和复击重建，43,070 步无异常抬升。重建前进度与手动槽保留，未开展逐栋重开恢复。
-- 类型检查、201 项单测、日常及完整发布回归、夹取与中途重建通过。运行 `node scripts/nyc/collapse-report.mjs` 复核记录；浏览器按[逐栋取证](milestones/V2.12.md#逐栋取证)串行复跑。
+- 类型检查、203 项单测及日常回归通过。[移动专项](../tests/locomotion.test.mjs)覆盖固定楼板下 5 至 12 米残骸及开墙脱困。完整发布回归、夹取与 40 条实击对应原预览 `a7f4203`，按[逐栋取证](milestones/V2.12.md#逐栋取证)串行复跑。
 - [街景记录](nyc/streetscape.md)区分快照与模板。保留[墙角](milestones/V2.9.md#缺陷回归)与[地面](modules/destruction.md)回归，原街角与实楼分库。
 - 离线预览 `#sample`、`#sample&custom` 分别使用 orchard20-5 和 orchard20-5-demo。旧档保留原库，导入拒绝。
 - [已知限制](ISSUES.md)：结构是游戏推断，预留洞口不代表通行。不提前做多楼优化、恢复及室内装配。
