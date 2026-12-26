@@ -99,14 +99,14 @@ export class StreetFront extends Front {
 
   private solid(u: number, y: number, v: number, w: number, h: number, d: number,
                 paint: T.ColorRepresentation, material: Part['material'], tile?: number, roll = 0, pitch = 0,
-                corner?: number) {
+                corner?: number, role: Part['role'] = 'trim') {
     const x = this.x + this.tx * u - this.tz * v, z = this.z + this.tz * u + this.tx * v;
     const span = Math.abs(w * Math.cos(roll)) + Math.abs(h * Math.sin(roll));
     const depth = Math.abs(d * Math.cos(pitch)) + Math.abs(h * Math.sin(pitch));
     const height = Math.abs(h * Math.cos(pitch) * Math.cos(roll)) + Math.abs(d * Math.sin(pitch)) + Math.abs(w * Math.sin(roll));
     const tint = new T.Color(paint);
     const box = { x, y, z, width: this.horizontal ? span : depth, depth: this.horizontal ? depth : span,
-      height, material, color: tint.getHex() };
+      height, material, color: tint.getHex(), ...(this.id.startsWith('b') && {role}) };
     // 轴对齐的端盒从同一角点量距，避免测绘偏角使不同长度的端盒相互穿入。
     if (corner !== undefined) {
       box.x = this.x + this.tx * corner + (this.horizontal ? this.along * (u-corner) : -this.inward * v);
@@ -149,7 +149,7 @@ export class StreetFront extends Front {
   entrance(u:number, w:number, tile=12) {
     const h=2.39, y=.16+h/2;
     this.openings.push({left:u-w/2,right:u+w/2,bottom:.16,top:.16+h});
-    this.solid(u,y,-.018,w,h,.078,0x394249,'wood',tile);
+    this.solid(u,y,-.018,w,h,.078,0x394249,'wood',tile,0,0,undefined,'door');
   }
 
   override panel(u: number, y: number, v: number, w: number, h: number, tile: number) {
@@ -159,7 +159,7 @@ export class StreetFront extends Front {
     if (glass || shutter) this.openings.push({ left: u-w/2, right: u+w/2, bottom: y-h/2, top: y+h/2 });
     const depth = glass || shutter ? .046 : .009;
     this.solid(u, y, v-depth/2, w, h, depth, glass ? 0x648292 : shutter ? 0x858480 : 0x726150,
-      glass ? 'glass' : shutter ? 'metal' : 'wood', tile);
+      glass ? 'glass' : shutter ? 'metal' : 'wood', tile,0,0,undefined,glass || shutter ? 'window' : 'trim');
   }
 
   override box(u: number, y: number, v: number, w: number, h: number, d: number,
@@ -189,7 +189,7 @@ export class StreetFront extends Front {
           const span = width-left-right;
           if (span <= 0) throw new Error('墙角退让超出端块 '+this.id);
           this.solid(start + (k+.5)*width + (left-right)/2, y, -wallDepth/2, span, h, wallDepth,
-            color, smooth?'concrete':'brick', undefined, 0, 0, first ? 0 : last ? this.length : undefined);
+            color, smooth?'concrete':'brick', undefined, 0, 0, first ? 0 : last ? this.length : undefined,'wall');
         }
       };
       for (const p of this.openings.filter(p => p.bottom < y && p.top > y).sort((a,b) => a.left-b.left)) {

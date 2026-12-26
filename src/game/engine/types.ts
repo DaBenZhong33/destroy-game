@@ -1,6 +1,8 @@
 import type {Material, Mesh} from 'three/webgpu';
 
 export type MaterialId = 'wood' | 'metal' | 'glass' | 'brick' | 'concrete' | 'fabric';
+export type BuildingRole = 'foundation' | 'ground' | 'wall' | 'column' | 'beam' | 'slab' | 'roof'
+  | 'door' | 'window' | 'trim';
 export type MeshRule = {
   material: MaterialId;
   color: number;
@@ -33,6 +35,7 @@ export type VoxelAsset = {
 
 export interface Part extends MeshRule {
   id: string;
+  role?: BuildingRole;
   x: number;
   y: number;
   z: number;

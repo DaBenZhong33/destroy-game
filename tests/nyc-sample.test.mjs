@@ -5,6 +5,7 @@ import {city as source} from '../scripts/nyc/sites.mjs'
 import {json} from '../scripts/nyc/io.mjs'
 import {sampleDistrict,shopTop,spans} from '../src/game/city/sample.ts'
 import {sampleFacade} from '../src/game/city/sampleFacade.ts'
+import {structureRecord} from '../src/game/city/structureRecord.ts'
 import {sampleScene} from '../src/game/city/types.ts'
 import {district} from '../src/game/city/district.ts'
 import {Blocks} from '../src/game/assets/facadeGeometry.ts'
@@ -22,6 +23,28 @@ function build(buildings) {
   return {fixed,parts:layer.finish(new Scene(),new Texture(),new Texture()).fronts}
 }
 const {fixed,parts}=build(city.buildings)
+
+test('结构档案：逐栋保留层高依据，结构角色、安装关系和入口可重现',()=>{
+  const groups=assemblies(parts), again=assemblies(build([...city.buildings].reverse()).parts)
+  for(const [id,plan] of plans) {
+    const key='front/'+id
+    const file=structureRecord(plan,groups.get(key))
+    assert.deepEqual(file,structureRecord(plan,again.get(key)))
+    assert.equal(file.layout,sampleScene)
+    assert.equal(file.source.height.source,'oti')
+    assert.equal(file.source.floors.source,'hpd')
+    assert.equal(file.structure.method,'template')
+    assert.equal(file.stories.length,plan.record.floors.value)
+    assert.equal(file.stories.at(-1).top,plan.record.height.value)
+    assert.equal(file.stories[0].entrances.length,plan.fronts.reduce((n,r)=>n+r.doors,0))
+    const byId=new Map(file.members.map(m=>[m.id,m]))
+    for(const m of file.members) {
+      assert(m.supports.every(s=>byId.has(s)))
+      if(m.role==='wall') assert(!m.supports.some(s=>['trim','door','window'].includes(byId.get(s).role)))
+    }
+  }
+  assert.throws(()=>structureRecord(plans.values().next().value,[{id:'front/other'}]))
+})
 
 test('实楼场景：独立快照保留 20 栋真实位置、完整外环与高度，旧样板不变',()=>{
   const original=district(source)
