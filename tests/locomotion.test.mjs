@@ -178,13 +178,16 @@ test('实楼：玩家输入指向可达出口时优先于更近的固定方向',
   close(p.y, 0);
 });
 
-test('实楼：宽残骸下没有可用出口时不穿墙，打开一侧后重新探路', () => {
-  const walls = [-1, 1].flatMap(s => [
+function roomWalls() {
+  return [-1, 1].flatMap(s => [
     {...block, id: 'x' + s, x: s * 3.5, y: 1, width: .2, depth: 8},
     {...block, id: 'z' + s, z: s * 3.5, y: 1, width: 8},
   ]);
+}
+
+test('实楼：宽残骸下没有可用出口时不穿墙，打开一侧后重新探路', () => {
   const missing = new Set();
-  const walk = locomotion({buildings: [], sidewalks: []}, [], [lowSlab, ...walls], missing);
+  const walk = locomotion({buildings: [], sidewalks: []}, [], [lowSlab, ...roomWalls()], missing);
   const p = playerAt(0, 0, 0);
   walk.rubble([pile(8)]);
   for (let i = 0; i < 60; i++) walk(p, 1, 0, 6 * dt, true, dt);
@@ -194,6 +197,52 @@ test('实楼：宽残骸下没有可用出口时不穿墙，打开一侧后重�
   missing.add('x-1');
   for (let i = 0; i < 90 && !walk.safe(p); i++) walk(p, 0, 0, 0, false, dt);
   assert(walk.safe(p) && p.x <= -4.3 + 1e-6);
+});
+
+test('实楼：顶板下不能翻越时保留原脚面，先封闭再打开低门也能逐步脱困', () => {
+  const room = [...roomWalls(), {...lowSlab, y: 2.4},
+    {...block, id: 'lintel', x: 3.5, y: 2.15, width: .2, depth: 8, height: .3}];
+  for (const wait of [0, 60]) for (const control of [false, true]) {
+    const missing = new Set();
+    const walk = locomotion({buildings: [], sidewalks: []}, [], room, missing);
+    const p = playerAt(0, 0, 0);
+    walk.rubble([{boxes: [{...block, width: 6.4, depth: 6.4, height: .7}],
+      matrix: new Matrix4().makeTranslation(0, .35, 0)}]);
+    function step() {
+      const {x, z} = p;
+      (control ? walk.control : walk)(p, 1, 0, 6 * dt, false, dt);
+      assert(Math.hypot(p.x - x, p.z - z) <= .100001);
+      assert.equal(p.grounded, walk.safe(p));
+      close(p.y, 0);
+    }
+    for (let i = 0; i < wait; i++) {
+      step();
+      close(p.x, 0);
+      close(p.z, 0);
+    }
+    missing.add('x1');
+    for (let i = 0; i < 90 && !walk.safe(p); i++) step();
+    assert(p.x >= 3.5 && walk.safe(p), JSON.stringify(p));
+  }
+});
+
+test('实楼：净高不足时脚下新增薄残骸不能自动抬脚入顶，横移可脱困', () => {
+  for (const control of [false, true]) {
+    const walk = locomotion({buildings: [], sidewalks: []}, [], [{...lowSlab, y: 1.95}]);
+    const p = playerAt(0, 0, 0);
+    assert(walk.safe(p));
+    walk.rubble([{boxes: [{...block, width: 1, depth: 1, height: .1}],
+      matrix: new Matrix4().makeTranslation(0, .05, 0)}]);
+    assert(!walk.safe(p));
+    for (let i = 0; i < 90; i++) {
+      const {x, z} = p;
+      (control ? walk.control : walk)(p, 1, 0, 6 * dt, false, dt);
+      assert(Math.hypot(p.x - x, p.z - z) <= .100001);
+      assert.equal(p.grounded, walk.safe(p), JSON.stringify(p));
+      close(p.y, 0);
+    }
+    assert(p.x >= .8 && walk.safe(p));
+  }
 });
 
 test('刷新静态墙并替换成斜靠的残块，空角可走，搬开后原处不再阻挡', () => {

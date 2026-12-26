@@ -102,13 +102,12 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
       if (blockers && ceiling < feet + height - epsilon) break;
       const dx = x - p.x, dz = z - p.z;
       if (Math.abs(dx) >= p.w || Math.abs(dz) >= p.d || !column(p, dx, dz, span)) continue;
+      // 脚下新增的薄残骸也会侵入身体；抬脚后净空不够时须从原脚面脱困。
+      if (span.high > feet + epsilon && span.low < feet + height - epsilon) lift = Math.max(lift, span.high);
       if (span.high <= feet + step + epsilon) floor = Math.max(floor, span.high);
-      else {
-        if (span.low < ceiling) {
-          ceiling = span.low;
-          blocker = p;
-        }
-        if (span.low < feet + height - epsilon) lift = Math.max(lift, span.high);
+      else if (span.low < ceiling) {
+        ceiling = span.low;
+        blocker = p;
       }
     }
     return { floor, ceiling, lift, fixedCeiling, blocker };
@@ -263,12 +262,13 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
         const stride = Math.min(maxEscapeStep, dt * 6);
         const room = space.fixedCeiling - height - player.y;
         const rise = space.lift - player.y;
-        const range = rise > room ? Infinity : Math.min(height, rise);
+        const canRise = rise <= room + epsilon;
+        const range = canRise ? Math.min(height, rise) : Infinity;
         const exit = sideExit(player, intent?.x ?? dx, intent?.z ?? dz, stride, range);
         if (exit) {
           player.x += stride * exit.ux;
           player.z += stride * exit.uz;
-        } else player.y += Math.max(0, Math.min(stride, rise, room));
+        } else if (canRise) player.y += Math.min(stride, rise);
         player.vy = 0;
         player.grounded = safe(player);
         return 'escape' as const;

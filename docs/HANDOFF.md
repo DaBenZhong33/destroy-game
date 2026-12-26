@@ -1,6 +1,6 @@
 # 开发交接
 
-**当前：[V2.12 审查修复](milestones/V2.12.md#审查修复)。** 基于 `05027af` 独立修复，未合并。已完成承重、旧档失托和提前固定摩擦修复，待低门和薄残骸回归、最终预览取证与发布验证。实际设备的视角失控反馈仍需玩家复核；如复现，查看 `#check` 的 `preview.look` 与 `preview.lastSwing`。
+**当前：[V2.12 审查修复](milestones/V2.12.md#审查修复)。** 基于 `05027af` 独立修复，未合并。承重、旧档失托、提前固定摩擦、低门和薄残骸回归通过，待最终预览取证与发布验证。实际设备的视角失控反馈仍需玩家复核；如复现，查看 `#check` 的 `preview.look` 与 `preview.lastSwing`。
 
 - [跨栋接缝](nyc/structure.md#跨栋接缝)已修复，重跑 `node scripts/check-parts.mjs --sample` 检查离线实体盒。原布局 4 与 4-demo 不兼容，保留旧库。
 - [8 个原失败落点](../tests/nyc-high-save.test.mjs)验证通过。[新证据](nyc/collapse/README.md)覆盖 40 次停稳原位备份、导出和复击重建，43,070 步无异常抬升。重建前进度与手动槽保留，未开展逐栋重开恢复。
