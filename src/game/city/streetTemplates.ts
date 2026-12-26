@@ -30,7 +30,7 @@ export function slotSeed(key:string) {
 export function candidates(city:City, segment:Segment, style=templates[segment.use]) {
   const result:Candidate[]=[];
   for (const side of sides) {
-    const row=segment.id+':'+side, phase=slotSeed(row+'mix');
+    const row=segment.id+':'+side, phase=slotSeed(row+'mix')>>>3;
     const extent=Math.max(...segment.frontage.filter(f=>f.side===side).map(f=>f.to));
     for (const parking of [false,true]) {
       const spacing=parking ? style.parking : style.spacing;

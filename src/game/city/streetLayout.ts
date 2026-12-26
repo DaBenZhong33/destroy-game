@@ -1,0 +1,59 @@
+import { prepare } from '../gameplay/walk.ts';
+import type { Part } from '../engine/types.ts';
+import type { City } from './types.ts';
+import { sides, streetBands, streetPoint, streetSection, type Segment } from './streetSegments.ts';
+import { candidates, type Candidate } from './streetTemplates.ts';
+
+export type Placement = Candidate & {x:number; z:number};
+export const footprint = {pole:.18,tree:.645,hydrant:.3,bin:.33,car:2.47,mailbox:.34};
+
+// 入口实体由 StreetFront.entrance 生成。用最终的轴对齐盒，包含测绘斜角产生的偏移。
+export function shopDoors(fronts: readonly Part[]) {
+  return fronts.filter(p=>p.material==='wood' && p.height===2.39);
+}
+
+export function streetLayout(city: City, segments:Segment[], fronts:readonly Part[]) {
+  const sidewalks=city.sidewalks.map(prepare), buildings=city.buildings.map(prepare);
+  const doors=shopDoors(fronts);
+  const result: Placement[]=[];
+  for (const s of segments) {
+    function place(c:Candidate, distance:number) {
+      const {kind,side}=c, half=footprint[kind], car=kind==='car';
+      const section=streetSection(city,s,side,distance);
+      if (!section || distance-half<streetBands.start) return;
+      const across=section.curb+(car ? -1.17 : .7);
+      const [x,z]=streetPoint(s,distance,side*across);
+      if (!car && doors.some(d=>{
+        const along=s.alongX ? d.x : d.z, cross=s.alongX ? d.z : d.x;
+        return Math.sign(cross)===side && Math.abs(cross)>6 &&
+          Math.abs(along-s.sign*distance)<half+.35+(s.alongX ? d.width : d.depth)/2;
+      })) return;
+      for (const end of sides) {
+        const at=distance+end*half;
+        const edge=streetSection(city,s,side,at);
+        if (!edge) return;
+        if (car) {
+          if (across+1.1>edge.curb || edge.width<streetBands.lane+streetBands.parking*(side===1?2:1)) return;
+        } else {
+          if (across+half>edge.curb+streetBands.verge) return;
+          const lane=streetPoint(s,at,side*(edge.curb+streetBands.verge+streetBands.walk/2));
+          if (buildings.some(touches=>touches(...lane,streetBands.walk/2))) return;
+        }
+        for (const dir of sides) {
+          const point=streetPoint(s,at,side*(across+dir*(car ? 1.1 : half)));
+          if (sidewalks.some(inside=>inside(...point,0))===car) return;
+        }
+      }
+      if (car && result.some(p=>p.segment===s.id && p.side===side && p.kind==='hydrant' &&
+        Math.abs(p.distance-distance)<half+1)) return;
+      if (result.some(p=>p.segment===s.id && p.side===side && (p.kind==='car')===car &&
+        Math.abs(p.distance-distance)<half+footprint[p.kind]+(car ? 1 : 1.5))) return;
+      result.push({...c,distance,x,z});
+      return true;
+    }
+    for (const c of candidates(city,s)) {
+      for (const shift of [0,1,-1,2,-2]) if (place(c,c.distance+shift)) break;
+    }
+  }
+  return result;
+}

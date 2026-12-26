@@ -14,7 +14,7 @@ export interface Segment {
 
 export const sides = [-1,1] as const;
 // 街口保留标线、信号灯与街牌。以下距离、用途及等级均是游戏规则。
-export const streetBands = {start: 12, verge: 1.35, walk: 1.2, parking: 2.2, lane: 3};
+export const streetBands = {start: 12, verge: 1.36, walk: 1.2, parking: 2.3, lane: 3};
 
 export function streetSegments(plans: Map<string,SamplePlan>): Segment[] {
   const segments: Segment[] = [];

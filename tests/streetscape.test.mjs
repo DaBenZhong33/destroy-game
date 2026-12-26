@@ -45,3 +45,42 @@ test('街景模板：同段切换、跨段复用、窄路限停，互不修改',
   assert(!runs[2].some(c=>c.kind==='car' && c.side>0))
   assert.notDeepEqual(runs[0].map(c=>c.kind),runs[1].map(c=>c.kind))
 })
+
+import {Scene,Texture} from 'three/webgpu'
+import {sampleFacade} from '../src/game/city/sampleFacade.ts'
+import {Blocks} from '../src/game/assets/facadeGeometry.ts'
+import {frontage} from '../src/game/world/frontage.ts'
+import {footprint,shopDoors,streetLayout} from '../src/game/city/streetLayout.ts'
+
+const fixed=new Blocks(),layer=frontage()
+for(const b of city.buildings) if(plans.has(b.id))sampleFacade(fixed,layer,b,plans.get(b.id))
+const {fronts}=layer.finish(new Scene(),new Texture(),new Texture())
+const layout=streetLayout(city,segments,fronts)
+
+test('街景落位：整段重算与乱序按槽一致，保留门前、过街线与步行带',()=>{
+  assert.equal(shopDoors(fronts).length,[...plans.values()].flatMap(p=>p.fronts).reduce((n,f)=>n+f.doors,0))
+  assert.deepEqual(streetLayout(city,segments,fronts),layout)
+  assert.equal(new Set(layout.map(p=>p.id)).size,layout.length)
+  assert.deepEqual(new Set(layout.map(p=>p.kind)),new Set(['pole','tree','hydrant','bin','car']))
+  const reversed=streetLayout(city,[...segments].reverse(),fronts)
+  for(const p of layout){
+    assert.deepEqual(reversed.find(q=>q.id===p.id),p)
+    const s=segments.find(s=>s.id===p.segment),half=footprint[p.kind]
+    assert(p.distance-half>=12)
+    for(const q of layout)if(q!==p && q.side===p.side && q.segment===p.segment && (p.kind==='car')===(q.kind==='car')){
+      assert(Math.abs(p.distance-q.distance)>=half+footprint[q.kind])
+    }
+    if(p.kind==='car'){
+      assert(!layout.some(q=>q.segment===p.segment && q.side===p.side && q.kind==='hydrant' &&
+        Math.abs(p.distance-q.distance)<half+1))
+      continue
+    }
+    const edge=streetSection(city,s,p.side,p.distance)
+    assert(Math.abs(s.alongX?p.z:p.x)+half<=edge.curb+1.35)
+    for(const door of shopDoors(fronts)) {
+      if(Math.sign(s.alongX?door.z:door.x)!==p.side)continue
+      const gap=s.alongX?Math.abs(p.x-door.x)-door.width/2:Math.abs(p.z-door.z)-door.depth/2
+      assert(gap>=half+.35,p.id)
+    }
+  }
+})
