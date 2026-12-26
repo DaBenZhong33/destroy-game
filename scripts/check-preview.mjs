@@ -39,6 +39,45 @@ async function walk(page, touch) {
   assert.ok(Math.hypot(moved.x - initial.x, moved.z - initial.z) > .4);
   return initial;
 }
+async function verticalLook(page, touch) {
+  const read = () => page.evaluate(() => window.preview.player);
+  const {pitch: initialPitch, ...initial} = await read();
+  const check = async offset => {
+    const {pitch, ...rest} = await read();
+    assert.ok(Math.abs(pitch - initialPitch - offset) < 1e-6, `俯仰变化 ${pitch - initialPitch}，预期 ${offset}`);
+    assert.deepEqual(rest, initial, '上下转动不应改变水平朝向或脚下位置');
+  };
+  if (touch) {
+    const session = await page.context().newCDPSession(page);
+    const swipe = (type, y) => session.send('Input.dispatchTouchEvent', {
+      type, touchPoints: y === undefined ? [] : [{x: 210, y, id: 1}],
+    });
+    await swipe('touchStart', 400);
+    await swipe('touchMove', 300);
+    await check(.375);
+    await swipe('touchMove', 400);
+    await swipe('touchEnd');
+  } else {
+    await page.mouse.move(640, 360);
+    await page.mouse.down({button: 'middle'});
+    await page.mouse.move(640, 260, {steps: 5});
+    await check(.165);
+    await page.mouse.move(640, 360);
+    await page.mouse.up({button: 'middle'});
+    await check(0);
+    await page.mouse.click(640, 360);
+    await page.waitForFunction(() => document.pointerLockElement === document.querySelector('canvas'));
+    await page.mouse.move(640, 260);
+    await check(.165);
+    await page.mouse.move(640, 360, {steps: 5});
+    await page.evaluate(() => document.exitPointerLock());
+    await page.waitForFunction(() => !document.pointerLockElement);
+    await page.mouse.move(640, 460);
+  }
+  await check(0);
+  await page.waitForFunction(tick => preview.tick >= tick + 6, await page.evaluate(() => preview.tick));
+  await check(0);
+}
 const browser = await chromium.launch({channel: process.env.BROWSER_CHANNEL || 'chrome'});
 try {
   console.log('浏览器', browser.version(), '截图', dir);
@@ -141,6 +180,8 @@ try {
         preview.blueprint.parts.some(p=>p.material==='fabric' && p.x>-9 && p.x<-7.6 && p.z<7.7 && preview.cuts.has(p.id)));
       await rebuild(page);
       assert.ok(await page.evaluate(() => !preview.sign.detached && !preview.missing.size && !preview.cuts.size));
+      if (await page.locator('dialog').isVisible()) await page.locator('#resume').click();
+      await verticalLook(page, width < height);
       assert.deepEqual(errors, []);
     } finally {
       if (errors.length) console.error(errors);

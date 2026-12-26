@@ -165,7 +165,7 @@ export function createTools(renderer: T.WebGPURenderer, canvas: HTMLCanvasElemen
     hit = false;
     stroke = 0;
   }
-  function draw(tool: number, active: boolean, canHit: boolean, held: boolean) {
+  function draw(tool: number, active: boolean, canHit: boolean, held: boolean, shake: number) {
     if (striking !== -1 && striking !== tool) reset();
     const now = performance.now();
     impact ??= now;
@@ -217,6 +217,8 @@ export function createTools(renderer: T.WebGPURenderer, canvas: HTMLCanvasElemen
       fingers[0].rotation.z = held ? -0.144 : active ? -0.084 : 0.189;
       fingers[1].rotation.z = -fingers[0].rotation.z;
     }
+    // 冲击只震动手持工具，主相机始终对准命中射线。
+    group.position.y += shake * size;
     // 独立渲染过程清深度、保留街景颜色；主场景的清屏设置不跨帧改变。
     const { autoClear, autoClearColor, autoClearDepth, autoClearStencil } = renderer;
     try {

@@ -243,12 +243,11 @@ async function start() {
     camera.position.set(player.x, eye + 1.64, player.z);
     camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
     camera.getWorldDirection(dir);
-    camera.rotation.x += view.effects.shake();
     const renderStart = checking ? performance.now() : 0;
     renderer.render(scene, camera);
     if (checking) timings.render=performance.now()-renderStart;
     const target = resolveTarget(world,rubble,camera.position,dir,buttons.tool);
-    tools.draw(buttons.tool, buttons.active, !!target?.allowed, world.sign.held || rubble.held);
+    tools.draw(buttons.tool, buttons.active, !!target?.allowed, world.sign.held || rubble.held, view.effects.shake());
     if (!inspect) requestAnimationFrame(frame);
   }
   frame(last);

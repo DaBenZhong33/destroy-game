@@ -1,6 +1,8 @@
 import { createIcons, Pause, Play, MapPin, ArrowUp } from 'lucide';
 import type { Player } from '../gameplay/walk';
 
+const mouseSensitivity = .0022, touchSensitivity = .005, pitchScale = .75;
+
 export function controls(canvas: HTMLCanvasElement, player: Player, reset: () => void) {
   createIcons({icons: {Pause, Play, MapPin, ArrowUp}});
   let jump = false;
@@ -47,7 +49,7 @@ export function controls(canvas: HTMLCanvasElement, player: Player, reset: () =>
   window.addEventListener('keyup', e => keys.delete(e.code));
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('pointerdown', e => {
-    if (drag !== undefined || pause.open) return;
+    if (drag !== undefined || pause.open || document.pointerLockElement === canvas) return;
     lastX = e.clientX;
     lastY = e.clientY;
     drag = e.pointerId;
@@ -62,15 +64,20 @@ export function controls(canvas: HTMLCanvasElement, player: Player, reset: () =>
   }
   canvas.addEventListener('pointermove', e => {
     if (pause.open) return;
-    if (document.pointerLockElement === canvas) turn(e.movementX * .0022, e.movementY * .0022);
-    else if (drag === e.pointerId) {
-      const sensitivity = e.pointerType === 'mouse' ? .004 : .005;
-      turn((e.clientX - lastX) * sensitivity, (e.clientY - lastY) * sensitivity);
-      lastX = e.clientX;
-      lastY = e.clientY;
-    }
+    const locked = document.pointerLockElement === canvas;
+    if (locked ? e.pointerType !== 'mouse' : drag !== e.pointerId) return;
+    const sensitivity = e.pointerType === 'mouse' ? mouseSensitivity : touchSensitivity;
+    const dx = locked ? e.movementX : e.clientX - lastX;
+    const dy = locked ? e.movementY : e.clientY - lastY;
+    turn(dx * sensitivity, dy * sensitivity * pitchScale);
+    lastX = e.clientX;
+    lastY = e.clientY;
   });
-  canvas.addEventListener('lostpointercapture', e => { if (drag === e.pointerId) drag = undefined; });
+  const endDrag = (e: PointerEvent) => { if (drag === e.pointerId) drag = undefined; };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('lostpointercapture', endDrag);
+  document.addEventListener('pointerlockchange', () => { drag = undefined; });
   const steer = (e: PointerEvent) => {
     if (e.pointerId !== move) return;
     const b = stick.getBoundingClientRect();
