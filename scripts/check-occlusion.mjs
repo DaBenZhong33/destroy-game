@@ -76,10 +76,10 @@ async function check(page, touch) {
     else await page.keyboard.press('Digit'+(tool+1));
     await ticks(page,3);
   };
-  // 触控工具栏没有单格入口，竖屏同样用鼠标右键发起精凿，其余操作使用触屏。
   const chisel = async ()=>{
     const {width,height} = page.viewportSize();
-    await page.mouse.click(width/2,height/2,{button:'right'});
+    if (touch) await page.tap('#fine');
+    else await page.mouse.click(width/2,height/2,{button:'right'});
     await ticks(page,18);
     return state(page);
   };

@@ -1,5 +1,7 @@
 # SYS-03 渲染与 SYS-12 性能
 
+眼高在移动后按 60 Hz 固定步更新，夹取和落锤取当步视点，最终渲染复用末步眼高。检查模式 `preview.strikeOffset()` 在落锤当步绘制后返回命中位置距画面中心的 CSS 像素距离。比较之前必须确认当前步确实落锤，不能用击穿后的新目标代替。
+
 [初始化](../../src/game/rendering/renderer.ts)优先 WebGPU，兼容 WebGL 2。[投影同步](../../src/game/rendering/changes.ts)连接世界变化和场景，[碎屑](../../src/game/effects/voxels.ts)是临时效果。启动参数 `#webgl` 强制兼容后端，`#low` 使用低画质。
 
 [转向输入](../../src/game/ui/controls.ts)中，鼠标锁定和拖动的水平灵敏度均为 0.0022 弧度/像素，触摸为 0.005，俯仰取各自水平灵敏度的 75%。切换锁定、松手或取消后结束拖动。撞击震动作用于[手持工具](../../src/game/rendering/tools.ts)，不再单独偏转主相机，画面中心与瞄准射线保持一致。

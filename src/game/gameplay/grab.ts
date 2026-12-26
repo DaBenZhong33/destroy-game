@@ -57,6 +57,8 @@ export async function setupGrip(scene: Scene, world: WorldState, impact: Paramet
   }
   function step(origin: Vector3, dir: Vector3, pressed: boolean, held: boolean) {
     if (pressed) {
+      // 松开后在同一物理步重新按下时，先恢复上一件物体的重力。
+      if (world.sign.held || rubble.held) release();
       const picked = resolveTarget(world,rubble,origin,dir,2);
       if (picked?.allowed && picked.kind !== 'debris') {
         if (world.sign.detached) {

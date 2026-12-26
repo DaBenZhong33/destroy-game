@@ -79,11 +79,11 @@ async function start() {
   let frameMs = 0;
   const { player } = world;
   const input = controls(canvas, player, () => { grip.release(); world.home(); },
-    () => { action.cancel(); grip.release(); }, checking ? sample => {
+    () => action.cancel(), checking ? sample => {
       if (look.length >= 512) look.splice(0,128);
       look.push({tick:world.tick,frameMs,...sample});
     } : undefined);
-  const action = actions(canvas,()=>{ stroke.reset(); tools.reset(); },input.enabled);
+  const action = actions(canvas,()=>{ stroke.reset(); tools.reset(); grip.release(); },input.enabled);
   const buttons = action.state;
   const pause = document.querySelector('dialog')!;
   const clock = fixedClock();
@@ -110,7 +110,7 @@ async function start() {
     model:model?.id,layout,
     stable,
     validPart: id => view.parts.has(id),
-    release: () => { action.cancel(); grip.release(); },
+    release: action.cancel,
     capture: () => {
       const {x, y, z, yaw, pitch} = player;
       return {version: 2, scene: model ? 'workshop' : layout, model:model?.id, player: {x, y, z, yaw, pitch},
@@ -174,6 +174,12 @@ async function start() {
       const hit = resolveTarget(world,rubble,camera.position,dir,tool);
       return hit ? {kind:hit.kind,id:hit.part.id,point:hit.point,distance:hit.distance,allowed:hit.allowed} : null;
     },
+    strikeOffset() {
+      const hit = (world as {lastStrike?: {point:Vector3}}).lastStrike;
+      if (!hit) return;
+      const point = hit.point.clone().project(camera);
+      return Math.hypot(point.x*innerWidth,point.y*innerHeight)/2;
+    },
     rebuild: saves.rebuild, stats: () => ({bodies: Number(world.sign.detached)+world.debris.size,
       meshMs: world.meshMs, ...rubble.stats, secondary:building.secondary, voxels:view.effects.blocks.count(), stable:stable(), held:rubble.held,
       timings, activeVoxels:view.effects.blocks.active(),
@@ -203,6 +209,9 @@ async function start() {
       if (!pause.open && axis) walk(player,axis[0],axis[1],6*dt,false,dt);
       else if (!pause.open) input.step(dt, walk, time);
       else walk(player, 0, 0, 0, false, dt);
+      // 在命中前更新视点；补步也逐步平滑，最终绘制复用末步眼高。
+      eye = player.grounded && Math.abs(eye - player.y) < .45
+        ? eye + (player.y - eye) * (1 - Math.exp(-dt * 20)) : player.y;
       camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
       camera.position.set(player.x, eye + 1.64, player.z);
       camera.getWorldDirection(dir);
@@ -245,8 +254,7 @@ async function start() {
       sun.shadow.needsUpdate = true;
     }
     saves.checkWaiting();
-    eye = player.grounded && Math.abs(eye - player.y) < .45
-      ? eye + (player.y - eye) * (1 - Math.exp(-elapsed * 20)) : player.y;
+    if (pause.open && stable()) eye = player.y;
     camera.position.set(player.x, eye + 1.64, player.z);
     camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
     camera.getWorldDirection(dir);
@@ -254,7 +262,7 @@ async function start() {
     renderer.render(scene, camera);
     if (checking) timings.render=performance.now()-renderStart;
     const target = resolveTarget(world,rubble,camera.position,dir,buttons.tool);
-    tools.draw(buttons.tool, buttons.active, !!target?.allowed, world.sign.held || rubble.held, view.effects.shake());
+    tools.draw(buttons.tool, buttons.active, !!target?.allowed, world.sign.held || rubble.held, view.effects.shake(),target);
     if (!inspect) requestAnimationFrame(frame);
   }
   frame(last);

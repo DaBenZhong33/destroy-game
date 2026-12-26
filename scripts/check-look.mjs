@@ -108,6 +108,15 @@ async function desktop(page) {
   await mouse.click(640, 360, {button:'right'});
   await read(page, 6);
   assert.equal(await page.evaluate(() => preview.lastStrike?.id), 'shell/east/pane/0', '未锁定时右键精凿');
+  await read(page, 15);
+  await page.evaluate(() => Object.assign(preview.player, {x:-5.35,y:.15,z:13.75,yaw:Math.PI/2,pitch:0}));
+  await keyboard.press('Space');
+  await keyboard.press('KeyF');
+  await read(page, 4);
+  const hit = await page.evaluate(() => ({
+    tick:preview.tick, contact:preview.lastStrike?.tick, offset:preview.strikeOffset(), vy:preview.player.vy,
+  }));
+  assert.ok(hit.vy > 0 && hit.tick === hit.contact + 1 && hit.offset <= 1, JSON.stringify(hit));
 }
 
 async function touch(page) {

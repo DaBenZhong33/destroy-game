@@ -11,7 +11,7 @@
   border-radius: 8px;
   box-shadow: 0 3px 13px #0004;
 }
-#toolbelt button, #use {
+#toolbelt button, #use, #fine {
   width: 44px;
   height: 44px;
   background: transparent;
@@ -22,7 +22,7 @@
 }
 #toolbelt button:hover { background: #ffffff21; }
 #toolbelt button[aria-pressed=true] { background: #ffd06a; color: #212723; }
-#toolbelt svg, #use svg { width: 23px; height: 23px; pointer-events: none; }
+#toolbelt svg, #use svg, #fine svg { width: 23px; height: 23px; pointer-events: none; }
 #reticle {
   position: fixed;
   pointer-events: none;
@@ -38,6 +38,21 @@
 }
 #reticle.ready { color: #ffd15a; width: 13px; height: 13px; }
 #reticle.carrying { color: #74f4e3; }
+#tool-feedback {
+  position: fixed;
+  pointer-events: none;
+  left: 50%;
+  top: calc(50% + 22px);
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #10191dd9;
+  font-size: 13px;
+  white-space: nowrap;
+}
+#tool-feedback:empty { display: none; }
+#reticle.ready + #tool-feedback { color: #ffd15a; }
+#reticle.carrying + #tool-feedback { color: #74f4e3; }
 #reticle::before, #reticle::after {
   content: "";
   position: absolute;
@@ -57,7 +72,7 @@
 @media (prefers-reduced-motion: reduce) {
   #reticle::before, #reticle::after { transition: none; }
 }
-#use {
+#use, #fine {
   position: fixed;
   display: none;
   width: 65px;
@@ -68,12 +83,25 @@
   background: #112325c4;
   border: 2px solid #ffffff9e;
 }
-#use.ready { border-color: #ffd06a; color: #ffd06a; }
-#use:active { color: #27271d; background: #ffd06a; }
+#fine {
+  width: 50px;
+  height: 50px;
+  right: calc(max(24px, env(safe-area-inset-right)) + 77px);
+  bottom: calc(max(30px, env(safe-area-inset-bottom)) + 84px);
+}
+#use.ready, #fine.ready { border-color: #ffd06a; color: #ffd06a; }
+#use:active, #fine:active { color: #27271d; background: #ffd06a; }
 @media (any-pointer: coarse) {
-  #use { display: flex; }
+  #use, #fine:not([hidden]) { display: flex; }
 }
 @media (any-pointer: coarse) and (max-width: 470px) {
   #toolbelt { bottom: max(8px, env(safe-area-inset-bottom)); gap: 1px; }
   #stick { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 68px); }
+}
+@media (any-pointer: coarse) and (max-width: 330px) {
+  #stick { left: max(12px, env(safe-area-inset-left)); width: 100px; height: 100px; }
+  #jump { right: max(12px, env(safe-area-inset-right)); }
+}
+@media (any-pointer: coarse) and (max-width: 420px) and (max-height: 480px) {
+  #tool-feedback { top: auto; bottom: calc(50% + 22px); }
 }

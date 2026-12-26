@@ -1,5 +1,8 @@
 import * as T from 'three/webgpu';
-import { AudioLines, createElement, Grab, Hammer, Hand } from 'lucide';
+import { AudioLines, createElement, Focus, Grab, Hammer, Hand } from 'lucide';
+import type { resolveTarget } from '../gameplay/target';
+
+type Target = ReturnType<typeof resolveTarget>;
 
 function hud() {
   const toolbar = document.createElement('div');
@@ -19,23 +22,45 @@ function hud() {
   const reticle = document.createElement('div');
   reticle.id = 'reticle';
   reticle.setAttribute('aria-hidden', 'true');
-  const use = document.createElement('button');
-  use.id = 'use';
-  use.type = 'button';
-  use.title = '使用工具';
-  use.setAttribute('aria-label', use.title);
-  use.append(createElement(Hand));
-  document.body.append(toolbar, reticle, use);
-  let current = -1;
-  return (tool: number, canHit: boolean, held: boolean, hit: boolean) => {
+  const feedback = document.createElement('span');
+  feedback.id = 'tool-feedback';
+  feedback.setAttribute('role', 'status');
+  function touchButton(id: string, title: string, icon: typeof Hand) {
+    const button = document.createElement('button');
+    button.id = id;
+    button.type = 'button';
+    button.title = title;
+    button.setAttribute('aria-label', title);
+    button.append(createElement(icon));
+    return button;
+  }
+  const use = touchButton('use', '使用工具', Hand);
+  const fine = touchButton('fine', '单格精凿', Focus);
+  document.body.append(toolbar, reticle, feedback, use, fine);
+  let current = -1, carrying = false, releasedUntil = 0;
+  return (tool: number, canHit: boolean, held: boolean, hit: boolean, now: number, target: Target) => {
     if (tool !== current) {
       current = tool;
+      fine.hidden = tool !== 0;
+      carrying = false;
+      releasedUntil = 0;
       buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(tool === i)));
     }
+    if (carrying && !held) releasedUntil = now + 450;
+    carrying = tool === 2 && held;
+    let label = '';
+    if (tool === 2) {
+      if (carrying) label = '已夹持';
+      else if (now < releasedUntil) label = '已松开';
+      else if (canHit) label = '可夹取';
+      else if (target) label = target.kind === 'debris' ? '残块过大' : '不可夹取';
+    } else if (target && !canHit) label = '不可破坏';
+    if (label !== feedback.textContent) feedback.textContent = label;
     reticle.classList.toggle('ready', canHit);
-    reticle.classList.toggle('carrying', held);
+    reticle.classList.toggle('carrying', carrying);
     reticle.classList.toggle('hit', hit);
-    use.classList.toggle('ready', canHit || held);
+    use.classList.toggle('ready', canHit || carrying);
+    fine.classList.toggle('ready', tool === 0 && canHit);
   };
 }
 
@@ -165,13 +190,13 @@ export function createTools(renderer: T.WebGPURenderer, canvas: HTMLCanvasElemen
     hit = false;
     stroke = 0;
   }
-  function draw(tool: number, active: boolean, canHit: boolean, held: boolean, shake: number) {
+  function draw(tool: number, active: boolean, canHit: boolean, held: boolean, shake: number, target?: Target) {
     if (striking !== -1 && striking !== tool) reset();
     const now = performance.now();
     impact ??= now;
     const elapsed = now - impact;
     const confirmed = hit && elapsed < 100;
-    updateHud(tool, canHit, held, confirmed);
+    updateHud(tool, canHit, held, confirmed, now, target);
     if (aspect !== canvas.width / canvas.height) {
       aspect = canvas.width / canvas.height;
       camera.right = aspect;
