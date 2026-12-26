@@ -6,6 +6,7 @@ import {carve,chiselCut,thicknessAxis} from '../src/game/destruction/fracture.ts
 import {materials} from '../src/game/engine/materials.ts';
 import {shopTop} from '../src/game/city/sample.ts';
 import {json} from './nyc/io.mjs';
+import {verifyBoundaries} from './nyc/boundaries.mjs';
 
 const url = pathToFileURL('纽约街角-预览.html');
 const sample = process.argv.includes('--sample');
@@ -32,7 +33,8 @@ if (sample) {
   const sampleParts=data.parts.filter(p=>p.id.startsWith('front/b'));
   const buildings = Map.groupBy(sampleParts,p=>p.id.split('/')[1]);
   assert.deepEqual(new Set(buildings.keys()),new Set(sites.map(s=>s.id)));
-  assert.equal(sampleParts.length,33387);
+  assert.equal(sampleParts.length,33458);
+  console.log('离线实楼接缝',verifyBoundaries(data.surfaces.filter(p=>p.id.startsWith('front/b'))));
   console.log('街具部件',parts.size-sampleParts.length);
   for(const kind of ['bin','pole','tree','hydrant','car']){
     assert(data.parts.some(p=>p.id.startsWith('prop/'+kind+':')),kind);

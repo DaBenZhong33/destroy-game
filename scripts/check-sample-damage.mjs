@@ -184,7 +184,7 @@ async function run({page,ready,press,check,name},touch) {
   await aim(-4.6,10,-.54)
   await shot('失托')
   const sampleFile=await backup(sampleScene)
-  for(const scene of ['orchard20-1','orchard20-2','orchard20-3','orchard20-3-demo']){
+  for(const scene of ['orchard20-1','orchard20-2','orchard20-3','orchard20-3-demo','orchard20-4','orchard20-4-demo']){
     await reject(Buffer.from(JSON.stringify({...JSON.parse(sampleFile.toString('utf8')),scene})),fallen)
   }
   await reject(oldFile,fallen)

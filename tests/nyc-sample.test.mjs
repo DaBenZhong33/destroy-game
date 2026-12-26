@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {Scene,Texture} from 'three/webgpu'
 import {city as source} from '../scripts/nyc/sites.mjs'
+import {verifyBoundaries} from '../scripts/nyc/boundaries.mjs'
 import {json} from '../scripts/nyc/io.mjs'
 import {sampleDistrict,shopTop,spans} from '../src/game/city/sample.ts'
 import {sampleFacade} from '../src/game/city/sampleFacade.ts'
@@ -25,6 +26,24 @@ function build(buildings) {
   return {fixed,parts:layer.finish(new Scene(),new Texture(),new Texture()).fronts}
 }
 const {fixed,parts}=build(city.buildings)
+
+test('跨栋接缝：全部承重件无重叠，贴邻墙和基础从端点到端点逐高度贴合',()=>{
+  const report=verifyBoundaries(parts)
+  assert.equal(report.pairs,16)
+  assert.equal(report.segments,21)
+  assert.equal(report.length,232.701)
+  assert(report.sections>=1402)
+  const reversed=sampleDistrict({...source,buildings:[...source.buildings].reverse()})
+  for(const [id,plan] of plans) assert.deepEqual(reversed.plans.get(id).walls,plan.walls)
+})
+
+test('跨栋接缝：能检出毫米级墙体和地基穿入、退缩',()=>{
+  for(const id of ['front/b284703-v1/side/20','front/b284703-v1/foundation/7']) {
+    const resize=delta=>parts.map(p=>p.id===id?{...p,depth:p.depth+delta}:p)
+    assert.throws(()=>verifyBoundaries(resize(.001)),/跨栋重叠/)
+    assert.throws(()=>verifyBoundaries(resize(-.001)),/接缝/)
+  }
+})
 
 test('结构档案：逐栋保留层高依据，结构角色、安装关系和入口可重现',()=>{
   const groups=assemblies(parts), again=assemblies(build([...city.buildings].reverse()).parts)
@@ -224,7 +243,7 @@ test('实楼场景：存档要求版本和部件同时匹配，旧档迁移、�
   assert.equal(read(save),save)
   assert(!validateSnapshot(save,part))
   assert(!readSnapshot(save,part,'asset'))
-  for(const patch of [{scene:'orchard20-3'},{scene:'orchard20-2'},{scene:'orchard20-1'},{scene:'orchard-1'},{scene:'workshop',model:'asset'},{player:{...save.player,x:56.1}},
+  for(const patch of [{scene:'orchard20-4'},{scene:'orchard20-4-demo'},{scene:'orchard20-3'},{scene:'orchard20-2'},{scene:'orchard20-1'},{scene:'orchard-1'},{scene:'workshop',model:'asset'},{player:{...save.player,x:56.1}},
     {player:{...save.player,x:-11,z:28}},{stress:Array(24).fill(1)},{failed:[0]},
     {sign:{...save.sign,detached:true}},{cuts:[{...save.cuts[0],id:'decor/301'}]}])
     assert.equal(read({...save,...patch}),undefined)

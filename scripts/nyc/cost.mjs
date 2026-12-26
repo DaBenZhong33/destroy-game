@@ -40,7 +40,7 @@ function trial() {
   assert.deepEqual(results.map(r=>r.sample),colors)
   assert.equal(generated,archive)
   assert.equal(plans.size,20)
-  assert.equal(fronts.length,33387)
+  assert.equal(fronts.length,33458)
   return {photoMs:afterPhotos-start,archiveMs:afterArchive-afterPhotos,facadeMs:finish-afterArchive,totalMs:finish-start}
 }
 const runs=Array.from({length:3},trial)

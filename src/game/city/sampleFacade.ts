@@ -3,7 +3,7 @@ import {fireEscape} from './fireEscape.ts';
 import type {Blocks} from '../assets/facadeGeometry.ts';
 import {shops} from '../assets/facadeTextures.ts';
 import {StreetFront,type frontage} from '../world/frontage.ts';
-import {shopTop, spans, type SampleFront, type SamplePlan} from './sample.ts';
+import {shopTop, type SampleFront, type SamplePlan} from './sample.ts';
 import type {Building} from './types.ts';
 
 const iron='#292f32';
@@ -128,21 +128,15 @@ function trim(f:StreetFront,r:SampleFront) {
 
 export function sampleFacade(fixed:Blocks,layer:Layer,b:Building,plan:SamplePlan) {
   const edges:Edge[]=[];
-  for (const [index,ring] of b.rings.entries()) {
-    const runs=index?[]:plan.fronts;
-    const used=new Set(runs.flatMap(r=>r.edges));
-    const rest=ring.slice(1).map((_,i)=>i).filter(i=>!used.has(i));
-    for(const path of [...runs,...spans(ring,rest)]) {
-      const r='face' in path ? path as SampleFront : undefined;
-      const [x,z]=path.start,[a,c]=path.end;
-      const f=new StreetFront(fixed,x,z,a,c,b.id+'/'+(r?.face.id??'side'),layer,b.height,b.height);
-      edges.push({f,path,run:r});
-      if (r && r.width>=3) {
-        ground(f,r);
-        windows(f,r);
-        trim(f,r);
-        if (r.escape) fireEscape(f,r.rows.length,r.rise,r.style.ladder);
-      }
+  for(const path of plan.walls) {
+    const {start:[x,z],end:[a,c],front:r}=path;
+    const f=new StreetFront(fixed,x,z,a,c,b.id+'/'+(r?.face.id??'side'),layer,b.height,b.height);
+    edges.push({f,path});
+    if (r && r.width>=3) {
+      ground(f,r);
+      windows(f,r);
+      trim(f,r);
+      if (r.escape) fireEscape(f,r.rows.length,r.rise,r.style.ladder);
     }
   }
   buildFrame(layer,b,plan,edges);

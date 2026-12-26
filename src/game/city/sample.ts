@@ -10,7 +10,8 @@ export type SampleFront = Run & {
   key:string; face:Face; color:string; rows:number[]; doors:number; shops:number; plaque:number;
   style:Style; escape:boolean; height:number; rise:number;
 };
-export type SamplePlan = {record:Record; fronts:SampleFront[]};
+export type WallPath = Pick<Run,'start'|'end'> & {front?:SampleFront};
+export type SamplePlan = {record:Record; fronts:SampleFront[]; walls:WallPath[]};
 export const shopTop = 3.78;
 export const addresses = archive.buildings.map(b=>b.address.split(' ')[0]);
 
@@ -84,7 +85,53 @@ function plan(record:Record, b:Building):SamplePlan {
         height,rise};
     });
   });
-  return {record,fronts};
+  const used=new Set(fronts.flatMap(r=>r.edges));
+  const walls:WallPath[]=fronts.map(front=>({start:front.start,end:front.end,front}));
+  for(const [i,ring] of b.rings.entries()) {
+    const rest=ring.slice(1).map((_,j)=>j).filter(j=>i || !used.has(j));
+    walls.push(...spans(ring,rest));
+  }
+  return {record,fronts,walls};
+}
+
+// 只对相向且近轴的侧墙对齐。两端都须在测绘容差内，避免把内凹或斜向分叉封上。
+function joinLots(plans:Map<string,SamplePlan>) {
+  const sides=[...plans.values()].flatMap(plan=>plan.walls.filter(w=>!w.front).map(w=>{
+    const dx=w.end[0]-w.start[0],dz=w.end[1]-w.start[1];
+    const axis=Math.abs(dx)>Math.abs(dz)?0:1;
+    const [lo,hi]=w.start[axis]<w.end[axis]?[w.start,w.end]:[w.end,w.start];
+    const slope=(hi[1-axis]-lo[1-axis])/(hi[axis]-lo[axis]);
+    return {plan,w,axis,lo,hi,slope,at:(t:number)=>lo[1-axis]+slope*(t-lo[axis])};
+  }).filter(s=>Math.abs(s.slope)<.05));
+  const knots=new Map<WallPath,number[][]>();
+  const corners=new Map<string,number[]>();
+  for(const [i,a] of sides.entries()) for(const b of sides.slice(i+1)) {
+    const u=a.axis;
+    if(a.plan===b.plan || u!==b.axis || (a.lo===a.w.start)===(b.lo===b.w.start)) continue;
+    const lo=Math.max(a.lo[u],b.lo[u]),hi=Math.min(a.hi[u],b.hi[u]);
+    if(hi-lo<.5 || [lo,hi].some(t=>Math.abs(a.at(t)-b.at(t))>.08)) continue;
+    for(const key of ['lo','hi'] as const) {
+      const p=a[key],q=b[key];
+      // 同一转角的两次采集可能略有偏差。相连的垂直墙也须使用合并后的端点。
+      if(Math.abs(p[u]-q[u])<.02) {
+        const shared=[(p[0]+q[0])/2,(p[1]+q[1])/2];
+        corners.set(p.join(),shared);
+        corners.set(q.join(),shared);
+      } else {
+        const splitA=key==='lo'?p[u]<q[u]:p[u]>q[u];
+        const wall=splitA?a.w:b.w;
+        if(!knots.has(wall)) knots.set(wall,[]);
+        knots.get(wall)!.push(splitA?q:p);
+      }
+    }
+  }
+  // 公共段沿同一对端点反向生成；源环和用于街具、门窗排布的原始测绘档案不变。
+  for(const plan of plans.values()) plan.walls=plan.walls.flatMap(w=>{
+    const points=[w.start,...(knots.get(w)??[]),w.end].map(p=>corners.get(p.join())??p);
+    const dx=w.end[0]-w.start[0],dz=w.end[1]-w.start[1];
+    points.sort((p,q)=>(p[0]-q[0])*dx+(p[1]-q[1])*dz);
+    return points.slice(1).map((end,i)=>({start:points[i],end,front:w.front}));
+  });
 }
 
 export function sampleDistrict(source:City) {
@@ -97,5 +144,6 @@ export function sampleDistrict(source:City) {
     return {...b,id:record.id};
   });
   if (plans.size!==archive.buildings.length) throw new Error('实楼未能全部定位');
+  joinLots(plans);
   return {city:{...source,layout:sampleScene,buildings} as City,plans};
 }

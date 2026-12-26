@@ -4,10 +4,10 @@ import {prepare} from '../gameplay/walk.ts';
 import {bedrock} from '../destruction/assemblies.ts';
 import type {frontage, StreetFront} from '../world/frontage.ts';
 import {core,levels,type Rect} from './structureRecord.ts';
-import type {Run,SampleFront,SamplePlan} from './sample.ts';
+import type {WallPath,SamplePlan} from './sample.ts';
 import type {Building} from './types.ts';
 
-export type Edge={f:StreetFront; path:Run; run?:SampleFront};
+export type Edge={f:StreetFront; path:WallPath};
 const thickness=.28, eps=1e-6;
 const sorted=(values:number[])=>[...new Set(values)].sort((a,b)=>a-b);
 
@@ -22,10 +22,13 @@ function perimeter(edges:Edge[]) {
     const direction=Math.sign(end-origin), scale=Math.abs(end-origin)/f.length;
     const normal=horizontal?-direction:direction;
     const count=Math.max(2,Math.ceil(f.length/(scale>.999?3.2:.14)));
+    // 两侧始终从较小坐标插值，反向只改变取段顺序，避免浮点端面不一致。
+    const [low,high]=direction>0?[path.start,path.end]:[path.end,path.start];
+    const at=(i:number)=>low[axis]+(high[axis]-low[axis])*i/count;
     for (let k=0;k<count;k++) {
-      const side=path.start[cross]+(path.end[cross]-path.start[cross])*k/(count-1);
-      const a=origin+(end-origin)*k/count, c=origin+(end-origin)*(k+1)/count;
-      const lo=Math.min(a,c),hi=Math.max(a,c);
+      const i=direction>0?k:count-1-k;
+      const side=low[cross]+(high[cross]-low[cross])*i/(count-1);
+      const lo=at(i),hi=at(i+1);
       const left=side+Math.min(0,normal*thickness),right=side+Math.max(0,normal*thickness);
       const rect=horizontal?{x0:lo,x1:hi,z0:left,z1:right}:{x0:left,x1:right,z0:lo,z1:hi};
       strips.push({edge,rect,horizontal,direction,origin,scale});
@@ -33,7 +36,7 @@ function perimeter(edges:Edge[]) {
   }
   // 按优先级从后续墙段中扣除已占据的矩形，斜边与短边也只登记一次。
   const result:typeof strips=[];
-  for (const strip of strips.sort((a,b)=>Number(!!b.edge.run)-Number(!!a.edge.run))) {
+  for (const strip of strips.sort((a,b)=>Number(!!b.edge.path.front)-Number(!!a.edge.path.front))) {
     let free=[strip.rect];
     for (const {rect:r} of result) free=free.flatMap(p=>subtract(p,r));
     for (const rect of free) result.push({...strip,rect});
@@ -92,7 +95,7 @@ export function buildFrame(layer:ReturnType<typeof frontage>,b:Building,plan:Sam
       });
     if (role==='ground'||role==='slab'||role==='roof'||role==='foundation') part.kind='floor';
   }
-  for (const {edge:{f,run},rect:r,horizontal,direction,origin,scale} of strips) {
+  for (const {edge:{f,path:{front:run}},rect:r,horizontal,direction,origin,scale} of strips) {
     block('foundation',r,bedrock,-.04);
     const ys=sorted([-.04,...stories.map(s=>s.top),...f.openings.flatMap(o=>[o.bottom,o.top])]);
     for(let i=1;i<ys.length;i++) {
