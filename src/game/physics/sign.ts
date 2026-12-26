@@ -4,6 +4,7 @@ import { Earcut } from 'three/src/extras/Earcut.js';
 import orchard from '../city/orchard.json' with { type: 'json' };
 import { district } from '../city/district.ts';
 import type { City, Obstacle } from '../city/types.ts';
+import {isSample} from '../city/types.ts';
 import { streetArea, streetHalfWidth } from '../gameplay/walk.ts';
 import type { ApartmentPart } from '../world/apartment.ts';
 import {assemblies, road, bedrock} from '../destruction/assemblies.ts';
@@ -32,7 +33,11 @@ let ready: Promise<void> | undefined;
 
 // 用与画面相同的地块和人行道边界生成静态表面；主楼只使用可移除分件。
 function street(world: R.World, objects: readonly Obstacle[], parts:readonly ApartmentPart[], city: City) {
-  const {limit: edge, setbacks} = streetArea(city.layout);
+  const {limit, setbacks} = streetArea(city.layout);
+  // 样本的楼体占满地块，街道行走边界不是实体墙。外圈须在最远的背墙之外。
+  const sample = isSample(city.layout);
+  const edge = sample ? parts.reduce((r,p)=>Math.max(r,Math.abs(p.x)+p.width/2+1,
+    Math.abs(p.z)+p.depth/2+1),limit) : limit;
   const groups = assemblies(parts);
   const dug = parts.some(p=>road(p.id));
   const vertices: number[] = [], triangles: number[] = [];
@@ -72,15 +77,17 @@ function street(world: R.World, objects: readonly Obstacle[], parts:readonly Apa
   barrier(edge, edge + 1, -edge, edge);
   barrier(-edge, edge, -edge - 1, -edge);
   barrier(-edge, edge, edge, edge + 1);
-  barrier(-edge, -half, -edge, -half);
-  barrier(half, edge, -edge, -half);
+  if (!sample) {
+    barrier(-edge, -half, -edge, -half);
+    barrier(half, edge, -edge, -half);
+  }
   const lot = city.buildings.find(b => b.id === '120')?.rings[0];
   if (lot) {
     barrier(half, edge, half, edge);
     const west = Math.min(...lot.map(p => p[0])), south = Math.max(...lot.map(p => p[1]));
     barrier(-edge, west, half, edge);
     barrier(west, -half, south, edge);
-  } else {
+  } else if (!sample) {
     for (const side of [-1, 1]) {
       const fill = (reach: number, from: number, to: number) =>
         side < 0 ? barrier(-edge,-reach,from,to) : barrier(reach,edge,from,to);

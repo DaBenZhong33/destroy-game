@@ -1,9 +1,9 @@
 # 开发交接
 
-**当前：[V2.11 建筑结构](milestones/V2.11.md)复审通过，已合并至 `codex/v2-foundation`。** [接缝修复与复测](milestones/V2.11.md#接缝复测)对应 `72af85b`，限 20 栋，未进入 V2.12。
+**当前：[V2.12 动态坍塌](milestones/V2.12.md) NYC-026 已通过。** 基线 8c8af22 含 72af85b；仅限既有 20 栋，下一项 NYC-027。
 
 - [跨栋接缝](nyc/structure.md#跨栋接缝)已修复，重跑 `node scripts/check-parts.mjs --sample` 检查离线实体盒。原布局 4 与 4-demo 不兼容，保留旧库。
-- [结构档案与逐栋验收](nyc/structure.md)含 20 栋部件和路径。重跑 `node scripts/nyc/structure.mjs`；变更生成器需复核差异及存档边界。实楼不再借高度固定，WorldState.buildingLoads 记录各盒支撑及失效，结构不运动。
+- [局部坍塌专项](../tests/nyc-collapse.test.mjs)验证原位静态盒撤除与运动碰撞，类型检查、184 项单测、日常回归通过。
 - [街景记录](nyc/streetscape.md)区分快照与模板。保留[墙角](milestones/V2.9.md#缺陷回归)与[地面](modules/destruction.md)回归，原街角与实楼分库。
-- 离线预览 `#sample`、`#sample&custom` 分别使用 orchard20-5 和 orchard20-5-demo。旧档保留原库，导入拒绝。类型检查、183 项单测、日常回归、逐件抽测、双后端实楼实击通过。地面与街具专项为布局 4 的结果，本次未重跑整套发布回归或硬件基准。
-- [已知限制](ISSUES.md)：结构是游戏推断，预留洞口不代表通行。动态坍塌与室内装配需另行指派。
+- 离线预览 `#sample`、`#sample&custom` 分别使用 orchard20-5 和 orchard20-5-demo。旧档保留原库，导入拒绝。
+- [已知限制](ISSUES.md)：结构是游戏推断，预留洞口不代表通行。不提前做多楼优化、恢复及室内装配。

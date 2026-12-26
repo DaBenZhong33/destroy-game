@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import R from '@dimforge/rapier3d-compat'
+import {Vector3} from 'three/webgpu'
+import {sampleScene} from '../src/game/city/types.ts'
+import {collapse} from '../src/game/destruction/collapse.ts'
+import {blueprint,WorldState} from '../src/game/world/state.ts'
+import {createSignPhysics} from '../src/game/physics/sign.ts'
+import {createRubble} from '../src/game/physics/rubble.ts'
+
+const id='front/b1-v1', noop=()=>{}
+function part(role,i,x,y,width,height,z=14,depth=.4,owner=id) {
+  return {id:owner+'/'+role+'/'+i,role,x,y,z,width,height,depth,material:'concrete',color:0,
+    kind:['ground','slab','roof'].includes(role)?'floor':'wall'}
+}
+async function scene(t,parts) {
+  const city={buildings:[],curbs:[],sidewalks:[],layout:sampleScene}
+  const world=new WorldState(blueprint(city,[],parts))
+  const physics=await createSignPhysics(parts,[],undefined,city)
+  t.after(()=>physics.dispose())
+  const rubble=createRubble(world,physics.world,noop)
+  const view={parts:new Map(parts.map(p=>[p.id,p])),effects:{blocks:{emit:noop},reset:noop,burst:noop}}
+  const game=collapse(world,view,{...physics,rubble,
+    restore:pose=>physics.restore(pose??physics.snapshot(),world.missing,world.remnants)})
+  game.restore(null)
+  const collisions=[]
+  function run(steps) {
+    for(let i=0;i<steps;i++) {
+      world.tick++
+      physics.step(undefined,rubble.before(),rubble.contact)
+      for(const hit of rubble.after()) {
+        collisions.push(hit)
+        game.crush(hit)
+      }
+      game.step()
+    }
+  }
+  function strike(x,y,z=14) {
+    const from=new Vector3(x,1.64,8)
+    assert(game.strike(from,new Vector3(x,y,z).sub(from).normalize(),true))
+    game.step()
+  }
+  return {world,game,rubble,physics,run,strike,collisions}
+}
+
+test('实楼：共振切断承托，失托墙梁板从静止下落，邻跨与同号下段留在原位',async t=>{
+  const wall=part('wall',1,15,2,.36,4), beam=part('beam',1,15,4.15,1.8,.3)
+  const slab=part('slab',1,15,4.4,2,.2)
+  const other=part('wall',2,19,2,.4,4)
+  const parts=[wall,beam,slab,other,part('foundation',1,17,-.15,6,.3)]
+  const {world,physics,run,strike}=await scene(t,parts)
+  strike(15,1.8)
+  const [d]=world.debris
+  assert(d.boxes.some(b=>b.id===wall.id))
+  assert(d.boxes.includes(beam)&&d.boxes.includes(slab))
+  assert.equal(d.body.numColliders(),d.boxes.length)
+  assert(!d.velocity.lengthSq()&&!d.spin.lengthSq())
+  assert(world.remnants.get(wall.id).every(b=>b.y<1.8))
+  assert(world.buildingLoads.get(id).parent.has(other))
+  assert(!world.surfaces.some(p=>p===beam||p===slab))
+  run(27)
+  assert(d.worldCenter.y<d.center.y-.6)
+  const cast=(x,y)=>physics.world.castRay(new R.Ray({x,y,z:12},{x:0,y:0,z:1}),4,true)
+  assert(!cast(15,4.4))
+  assert(cast(19,3.8)&&cast(15,.1))
+  assert(cast(15,d.worldCenter.y+4.4-d.center.y)?.collider.parent()===d.body)
+})

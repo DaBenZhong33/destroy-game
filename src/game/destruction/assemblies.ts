@@ -67,7 +67,7 @@ export function traceBuilding(id:string, boxes:readonly Part[]) {
     if (!parent.has(b)) parent.set(b,a);
   }
   const failed=new Set(boxes.filter(b=>!parent.has(b)));
-  // 仍挂在失稳结构上的饰件随结构一起标记。只有已独立脱离的附件走旧残骸链。
+  // 区分独立脱落的附件与随失稳结构运动的附件。
   const pending=new Set([...failed].filter(bearingMember));
   for (const a of pending) for (const b of links.get(a)!) if (failed.has(b)) pending.add(b);
   const detached=[...failed].filter(b=>!pending.has(b));

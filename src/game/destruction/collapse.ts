@@ -261,7 +261,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
   }
   function releaseGroup(id: string,dir:Vector3,members:Part[]) {
     const building=members[0].role!==undefined;
-    const current = building ? world.updateLoad(id,members).detached :
+    const current = building ? [...world.updateLoad(id,members).failed] :
       members.flatMap(p=>missing.has(p.id) ? [] : remnants.get(p.id) ?? [p]);
     const groups = building ? clusters(current) : members[0].grid ? unsupportedComponents(current) : unanchored(id,current,terrain.length ? b=>{
       const bottom = b.y-b.height/2;
@@ -271,6 +271,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     } : undefined);
     if (!groups.length) return;
     const loose = new Set(groups.flat());
+    if (building) removed.push(...loose);
     for (const p of members) {
       if (missing.has(p.id)) continue;
       const before = remnants.get(p.id) ?? [p];
