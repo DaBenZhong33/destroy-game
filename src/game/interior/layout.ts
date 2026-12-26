@@ -61,7 +61,7 @@ export function gallery(hole:Rect,reverse:boolean,walls:Rect[],id:string,base:nu
 
 // 从中央通道向外探测每条 10 cm 宽板带的可用深度。长条动态分段，
 // 优先覆盖面积，减少不足一个开间的余段；遇凹口、门窗或井道可以跳过。
-export function bays(hole:Rect,span:number,fits:(r:Rect)=>boolean) {
+export function bays(hole:Rect,span:number,fits:(r:Rect)=>boolean,variant=0) {
   const {rect}=frame(hole), out=[];
   // 宽楼的梯侧可另排开间，给柱外留 1.12 m 横通道。
   const strips=[[-span,-34,.72],[34,span,.72],[-25,25,2.42]];
@@ -87,7 +87,9 @@ export function bays(hole:Rect,span:number,fits:(r:Rect)=>boolean) {
         if (depth<20) break;
         const width=j-i+1;
         if (width<26) continue;
-        const value=score[j+1]+width*depth-80-.8*(width-44)**2;
+        // 相邻楼层在大开间、均分及小开间间交替，狭颈楼的原始分隔保持不动。
+        const target=[44,37,51][variant];
+        const value=score[j+1]+width*depth-80-.8*(width-target)**2;
         if (value>score[i]) {
           score[i]=value;
           best.set(i,{end:j+1,depth});
@@ -113,21 +115,39 @@ export function partition(bay:ReturnType<typeof bays>[number],id:string,base:num
   const walls=[r(0,.1,0,d),r(w-.1,w,0,d),r(.1,w-.1,d-.1,d),r(.1,a,0,.1),r(b,w-.1,0,.1)];
   const parts=walls.map((wall,i)=>part(id+'/wall/'+i,'wall',wall,base,ceiling,0xdad7ca));
   parts.push(part(id+'/lintel','wall',r(a,b,0,.1),base+2.1,ceiling,0xa38468));
+  // 主题墙中央的壁画也占用净宽。
+  walls.push(r(w/2-.56,w/2+.56,d-.11,d-.1));
   return {walls,parts,door:r(a,b,-.58,.88),target:center(r(a,b,.5,.6))};
 }
 
 type Program=[name:string,...models:ModelId[]];
 const programs:Record<Use,Program[]>={
-  home:[['卧室','bed','wardrobe'],['起居室','sofa','table','chair'],['厨房','fridge','stove','sink'],
-    ['卫浴','toilet','sink','washer'],['书房','desk','chair','file'],['次卧','bed','wardrobe']],
-  shop:[['收银区','checkout','shelf'],['卖场','shelf','shelf','shelf'],['备货间','shelf','file','table'],
-    ['值班室','desk','chair','file'],['休息室','sofa','fridge']],
-  office:[['办公区','desk','desk','chair','file'],['会议室','table','chair','chair','chair'],
-    ['档案室','file','file','desk'],['茶水间','fridge','sink','table'],['接待室','sofa','desk','chair']],
+  home:[['卧室','bed','nightstand','wardrobe'],['起居室','sofa','tvStand','coffeeTable','plant'],
+    ['厨房','fridge','stove','kitchen','sink'],['卫浴','toilet','sink','washer'],
+    ['书房','desk','officeChair','bookcase'],['次卧','singleBed','nightstand','wardrobe'],
+    ['餐厅','table','chair','chair','plant'],['阅读室','armchair','bookcase','plant']],
+  shop:[['收银区','checkout','shelf','plant'],['卖场','shelf','cooler','shelf'],['备货间','shelf','file','table'],
+    ['值班室','desk','officeChair','printer'],['休息室','sofa','fridge','plant'],
+    ['冷藏区','cooler','cooler','shelf'],['展示间','bookcase','armchair','coffeeTable']],
+  office:[['办公区','desk','officeChair','desk','file'],['会议室','table','chair','chair','chair'],
+    ['档案室','file','file','printer'],['茶水间','fridge','kitchen','table'],['接待室','sofa','plant','armchair'],
+    ['专注室','desk','officeChair','bookcase'],['打印间','printer','file','table']],
 };
-export function program(use:Use,index:number) {
+export function program(use:Use,index:number,variant:number,area:number):Program {
   const list=programs[use];
+  if (use==='home' && index>=4 && area<10) return ['阅读室','armchair','bookcase','plant'];
+  if (use==='home' && index===0 && (variant===1 || area<9)) return ['卧室','singleBed','nightstand','desk','plant'];
+  if (use==='home' && index===1 && variant===2 && area>15) return ['起居室','sectional','tvStand','plant'];
+  if (use==='shop' && index===1 && variant===1) return ['生鲜区','shelf','cooler','plant'];
+  if (use==='office' && index===1 && variant===2) return ['洽谈室','armchair','coffeeTable','armchair','plant'];
   return list[index%list.length];
+}
+
+// 窄于角色的单品也必须从网格落点一直走到正面，不能先撞上旁边的物体。
+function approach(access:Rect,turn:Turn) {
+  const p=center(access);
+  const x=Math.round(p.x*10)/10,z=Math.round(p.z*10)/10;
+  return turn%2 ? {...access,z0:z-.32,z1:z+.32} : {...access,x0:x-.32,x1:x+.32};
 }
 
 // 靠四面内壁试放，从角落向中部取样。操作面可以共享，但不得落在其他家具下。
@@ -144,7 +164,8 @@ export function* placements(model:ModelId,id:string,base:number,room:Room,items:
       const {bounds,access}=instance;
       if (!contains(r,bounds) || !contains(r,access) || intersects(bounds,room.door)) continue;
       if (items.some(i=>intersects(bounds,pad(i.bounds,.025)) || intersects(bounds,i.access) ||
-        intersects(access,i.bounds))) continue;
+        intersects(access,i.bounds) || intersects(approach(access,turn),i.bounds) ||
+        intersects(bounds,approach(i.access,i.turn)))) continue;
       yield {item:{model,id,turn,bounds,access},parts:instance.parts};
     }
   }

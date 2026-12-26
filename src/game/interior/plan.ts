@@ -1,13 +1,14 @@
 import type {Rect,structureRecord} from '../city/structureRecord.ts';
 import type {Part} from '../engine/types.ts';
 import {center,floorGrid,intersects,pad,type Point} from './grid.ts';
+import {finish,styles,type StyleId} from './styles.ts';
 import {bays,frame,gallery,partition,placements,program,stairFlight,
   type Use,type Reservation,type Item,type Room} from './layout.ts';
 
 export type InteriorRecord=ReturnType<typeof structureRecord> & {
   shopEvidence?:{face:string;value:number|null;method:string}[];
 };
-export const template='orchard-interior-lab-2';
+export const template='orchard-interior-lab-3';
 const eps=1e-6;
 function footprint([x,,z,w,,d]:number[]) {
   return {x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2};
@@ -17,11 +18,14 @@ function same(a:Rect,b:Rect) {
 }
 
 // 默认首层商铺、楼上住宅只是混合用途的游戏假设；测试覆盖不回写档案。
-export function generateFloor(record:InteriorRecord,level:number,override?:Use) {
+export function generateFloor(record:InteriorRecord,level:number,override?:Use,styleId?:StyleId) {
   const story=record.stories.find(s=>s.level===level);
   if (!story) throw new RangeError(record.id+' 无此楼层 '+level);
   const {base,top}=story;
   const use=override??(level===1?'shop':'home');
+  const seed=[...record.id].reduce((s,c)=>s+c.charCodeAt(0),level);
+  if (styleId!==undefined && !Object.hasOwn(styles,styleId)) throw new RangeError('未知装修 '+styleId);
+  const style=styleId?styles[styleId]:Object.values(styles)[seed%4];
   if (!['home','shop','office'].includes(use)) throw new RangeError('未知用途 '+use);
   const evidence=record.shopEvidence??[];
   const basis=override?'显式测试用途':level>1?'上层住宅模板':
@@ -29,9 +33,9 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use) 
   const id=template+'/'+record.id+'/'+level;
   const rooms:Room[]=[], items:Item[]=[], reserved:Reservation[]=[], parts:Part[]=[], diagnostics:string[]=[];
   const skipped:{bounds:Rect;reason:string}[]=[];
-  const plan={id,level,base,top,use,template,building:record.id,layout:record.layout,
+  const plan={id,level,base,top,use,template,style:{...style},building:record.id,layout:record.layout,
     inference:{method:'template',confidence:'low',basis,shopEvidence:evidence.map(e=>({...e})),
-      fields:['use','rooms','partitions','stairs','items']},
+      fields:['use','rooms','partitions','stairs','items','style']},
     rooms,items,reserved,parts,routes:[] as Point[][],diagnostics,skipped};
   function fail(reason:string) {
     diagnostics.push(id+'：'+reason);
@@ -112,13 +116,16 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use) 
     parts.push(...steps);
   }
   reserved.push(...windows.sort((a,b)=>a.source! < b.source! ? -1:1));
+  const variant=seed%3;
   const slots=bays(hole,grid.span,r=>grid.fits(r) && !overhead.some(s=>intersects(r,s)) &&
-    !reserved.some(s=>intersects(r,s.bounds)));
+    !reserved.some(s=>intersects(r,s.bounds)),plates.length?0:variant);
   nextBay: for (const bay of slots) {
     const key=id+'/room/'+rooms.length;
-    const [name,...models]=program(use,rooms.length);
+    const [name,...models]=program(use,rooms.length,variant,bay.area/10);
     let reason='分隔后门或既有目标不可达';
-    for (const offset of [bay.width/2,.85,bay.width-.85]) {
+    const offsets=[bay.width/2,.85,bay.width-.85];
+    for (let n=0;n<offsets.length;n++) {
+      const offset=offsets[(n+variant+rooms.length)%offsets.length];
       const wall=partition(bay,key,base,ceiling,offset);
       if (!grid.routes([...blocks,...wall.walls],[...targets,wall.target])) continue;
       reason=name+'主件无法兼顾占地与通路';
@@ -140,7 +147,7 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use) 
       if (!placed.length) continue;
       reserved.push({type:'door',bounds:room.door,source:key});
       rooms.push(room);
-      parts.push(...wall.parts,...pieces);
+      parts.push(...finish(style,[...wall.parts,...pieces],base,ceiling));
       items.push(...placed);
       blocks.push(...wall.walls,...placed.map(p=>p.bounds));
       targets.push(wall.target,...placed.map(p=>center(p.access)));

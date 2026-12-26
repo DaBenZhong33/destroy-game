@@ -95,7 +95,7 @@ function batch(boxes, material) {
 
 function structure(plan, boxes) {
   const palette = {wall:0x526568, column:0x39494c, window:0x71c6e5, door:0xcd743b,
-    slab:0xe4dbca, ground:0xe4dbca};
+    slab:plan.style.floor, ground:plan.style.floor};
   for (const {box:[x, y, z, w, h, d], role} of record().members) {
     if (!(role in palette)) continue;
     if (role === 'slab' || role === 'ground') {
@@ -149,7 +149,7 @@ function refresh() {
     structure(plan, boxes);
     paths(plan);
     el('title').textContent = uses[plan.use] + (el('use').value ? ' · 测试' : ' · 推断');
-    el('stats').textContent = ['层高 ' + (plan.top - base).toFixed(2) + ' 米', plan.rooms.length + ' 间',
+    el('stats').textContent = [plan.style.name, '层高 ' + (plan.top - base).toFixed(2) + ' 米', plan.rooms.length + ' 间',
       plan.items.length + ' 件陈设'].join(' · ');
     el('detail').textContent = [...new Set(plan.rooms.map(r => r.name)), '几何预研，未经游戏通行验证'].join(' · ');
     const notes = [...plan.diagnostics];
@@ -160,7 +160,8 @@ function refresh() {
     el('diagnostics').hidden = !notes.length;
     el('diagnostics').textContent = notes.join('；');
   }
-  for (const {x,y,z,width,height,depth,kind,color} of parts) {
+  for (const {id,x,y,z,width,height,depth,kind,color} of parts) {
+    if (!library && /\/(light|print)\/\d+$/.test(id)) continue;
     const bottom = y-base-height/2;
     const h = kind === 'wall' ? Math.min(height, .83-bottom) : height;
     if (h > 0) boxes.push([x,bottom+h/2,z,width,h,depth,color]);

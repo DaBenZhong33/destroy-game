@@ -9,7 +9,10 @@ const axes=[['x','width'],['y','height'],['z','depth']];
 test('家具目录：部件有材质、编号唯一，面接触可追溯到底面且不相互穿插',()=>{
   const required=['bed','sofa','table','chair','wardrobe','fridge','stove','washer',
     'shelf','checkout','desk','file','sink','toilet'];
+  const detailed=['singleBed','nightstand','bookcase','tvStand',
+    'coffeeTable','armchair','plant','cooler','printer','sectional','kitchen','officeChair'];
   for (const key of required) assert.ok(Object.hasOwn(catalog,key),key);
+  for (const key of detailed) assert.ok(catalog[key]?.parts.length>=8,key);
   for (const [key,{parts,clearance}] of Object.entries(catalog)) {
     assert.ok(clearance>=.8 && parts.length>=4,key);
     assert.equal(new Set(parts.map(p=>p.id)).size,parts.length,key);
@@ -31,6 +34,26 @@ test('家具目录：部件有材质、编号唯一，面接触可追溯到底�
     }
     for (const p of grounded) for (const q of contacts.get(p)) grounded.add(q);
     assert.deepEqual(parts.filter(p=>!grounded.has(p)).map(p=>p.id),[],key+' 有悬空件');
+  }
+});
+
+test('组合家具：书架分层、沙发留凹位、日常操作件在正面',()=>{
+  const spines=catalog.bookcase.parts.filter(p=>p.id.startsWith('spine/'));
+  assert.equal(new Set(spines.map(p=>(p.y-p.height/2).toFixed(3))).size,4);
+  assert.ok(new Set(spines.map(p=>p.color)).size>=5);
+
+  const sofa=catalog.sectional;
+  const occupied=(x,z)=>sofa.parts.some(p=>Math.abs(p.x-x)<p.width/2 && Math.abs(p.z-z)<p.depth/2);
+  assert.ok(occupied(-.65,-.25) && occupied(.65,-.25) && occupied(.65,.5));
+  assert.ok(!occupied(-.65,.5));
+
+  for (const [key,part] of [['cooler','handle/1'],['printer','panel'],['kitchen','pull/0'],
+    ['nightstand','knob/0'],['tvStand','tv/glass']]) {
+    const p=catalog[key].parts.find(p=>p.id===part);
+    assert.ok(p && p.z>0,key+'/'+part);
+    assert.ok(!catalog[key].parts.some(q=>q.z>p.z &&
+      Math.abs(q.x-p.x)<(q.width+p.width)/2-eps && Math.abs(q.y-p.y)<(q.height+p.height)/2-eps),
+      key+'/'+part+' 正面被挡');
   }
 });
 

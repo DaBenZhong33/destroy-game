@@ -8,6 +8,7 @@ import {generateFloor,template} from '../../src/game/interior/plan.ts'
 export function check(records,override) {
   const ids=new Set()
   const floors=[]
+  let minArea=Infinity,maxCoverage=0
   for(const record of records) {
     const reversed={...record,members:record.members.toReversed(),stories:record.stories.toReversed()}
     let previous
@@ -21,6 +22,14 @@ export function check(records,override) {
         ids.add(part.id)
       }
       assert(p.rooms.length && p.items.length,p.id)
+      for(const room of p.rooms) {
+        const b=room.bounds,area=(b.x1-b.x0-.2)*(b.z1-b.z0-.2)
+        const contents=p.items.filter(i=>i.id.startsWith(room.id+'/'))
+        const used=contents.reduce((sum,{bounds:r})=>sum+(r.x1-r.x0)*(r.z1-r.z0),0)
+        assert(area>=5 && used>0 && used<=area*.5,room.id+' 净面积或占地比异常 '+area+' / '+used)
+        minArea=Math.min(minArea,area)
+        maxCoverage=Math.max(maxCoverage,used/area)
+      }
       floors.push({building:record.id,level,use:p.use,basis:p.inference.basis,rooms:p.rooms.length,
         items:p.items.length,parts:p.parts.length,routes:p.routes.length,skipped:p.skipped.length,
         entries:p.reserved.filter(r=>r.type==='entry').length})
@@ -30,7 +39,8 @@ export function check(records,override) {
   const sum=key=>floors.reduce((n,p)=>n+p[key],0)
   return {template,buildings:records.length,levels:floors.length,entries:sum('entries'),
     links:floors.length-records.length,rooms:sum('rooms'),items:sum('items'),parts:ids.size,
-    routes:sum('routes'),skipped:sum('skipped'),floors}
+    routes:sum('routes'),skipped:sum('skipped'),minArea:+minArea.toFixed(2),
+    maxCoverage:+maxCoverage.toFixed(3),floors}
 }
 
 if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {

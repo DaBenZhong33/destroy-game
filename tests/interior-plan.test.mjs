@@ -11,12 +11,30 @@ const site=key=>records.find(b=>b.id==='b'+key+'-v1')
 test('室内预研：20 栋混合用途逐层可复现、无穿插且门梯和陈设前连通',()=>{
   const {floors,...summary}=check(records)
   assert.deepEqual(summary,{template,buildings:20,levels:120,entries:33,links:100,
-    rooms:820,items:2124,parts:28048,routes:3177,skipped:0})
+    rooms:835,items:2715,parts:55025,routes:3783,skipped:0,minArea:5.32,maxCoverage:.409})
   for(const p of floors) {
     assert.equal(p.use,p.level===1?'shop':'home')
     assert(p.rooms>=2)
     assert.equal(p.skipped,0)
   }
+})
+
+test('装修与分段：四种风格不改变空间；相同立面的不同层允许分房和陈设变化',()=>{
+  const b=site(1158170), initial=generateFloor(b,2)
+  const finishes=new Set()
+  for(const id of ['nordic','loft','garden','deco']) {
+    const p=generateFloor(b,2,'home',id)
+    assert.deepEqual(p.rooms,initial.rooms)
+    assert.deepEqual(p.items,initial.items)
+    assert.deepEqual(audit(b,p),[])
+    assert.equal(p.parts.filter(s=>s.id.endsWith('/light/1')).length,p.rooms.length)
+    finishes.add(p.parts.find(s=>s.id.endsWith('/wall/2')).color)
+  }
+  assert.equal(finishes.size,4)
+  assert.throws(()=>generateFloor(b,2,'home','invalid'),/未知装修/)
+  const variants=[2,3,4].map(n=>generateFloor(b,n))
+  assert.equal(new Set(variants.map(p=>JSON.stringify(p.rooms.map(r=>r.door)))).size,3)
+  assert.notDeepEqual(variants[0].items.map(i=>i.model),variants[1].items.map(i=>i.model))
 })
 
 test('狭颈楼：逐层比对 a1a8fe5 舍弃的 72 个开间原坐标与陈设，缺梯前板必须失败',()=>{
