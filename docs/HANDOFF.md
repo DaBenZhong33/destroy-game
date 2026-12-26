@@ -1,6 +1,6 @@
 # 开发交接
 
-**当前：[V2.11 建筑结构](milestones/V2.11.md)接缝修复待复审，未合并。** 基线 ca113fc，独立分支 codex/v2-11-structure，限 20 栋，未进入 V2.12。
+**当前：[V2.11 建筑结构](milestones/V2.11.md)复审通过，已合并至 `codex/v2-foundation`。** [接缝修复与复测](milestones/V2.11.md#接缝复测)对应 `72af85b`，限 20 栋，未进入 V2.12。
 
 - [跨栋接缝](nyc/structure.md#跨栋接缝)已修复，重跑 `node scripts/check-parts.mjs --sample` 检查离线实体盒。原布局 4 与 4-demo 不兼容，保留旧库。
 - [结构档案与逐栋验收](nyc/structure.md)含 20 栋部件和路径。重跑 `node scripts/nyc/structure.mjs`；变更生成器需复核差异及存档边界。实楼不再借高度固定，WorldState.buildingLoads 记录各盒支撑及失效，结构不运动。
