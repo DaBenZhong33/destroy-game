@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {Vector3} from 'three/webgpu';
+import R from '@dimforge/rapier3d-compat';
+import {Scene,Texture,Vector3} from 'three/webgpu';
+import {city as source} from '../scripts/nyc/sites.mjs';
+import {sampleDistrict} from '../src/game/city/sample.ts';
+import {sampleFacade} from '../src/game/city/sampleFacade.ts';
+import {frontage} from '../src/game/world/frontage.ts';
+import {Blocks} from '../src/game/assets/facadeGeometry.ts';
 import {sampleScene} from '../src/game/city/types.ts';
 import {blueprint,WorldState} from '../src/game/world/state.ts';
 import {createSignPhysics} from '../src/game/physics/sign.ts';
@@ -28,13 +34,13 @@ const direction=(from,to)=>new Vector3().copy(to).sub(from).normalize();
 const eye=new Vector3(-2,1.64,-.45);
 const volume=boxes=>boxes.reduce((v,b)=>v+b.width*b.height*b.depth,0);
 
-async function setup(t) {
-  const world=new WorldState(blueprint(city,[],parts));
-  const physics=await createSignPhysics(parts,[],undefined,city);
+async function setup(t,members=parts,owner=id) {
+  const world=new WorldState(blueprint(city,[],members));
+  const physics=await createSignPhysics(members,[],undefined,city);
   t.after(()=>physics.dispose());
   const rubble=createRubble(world,physics.world,noop);
-  const walk=locomotion(city,[],parts,world.missing,undefined,world.surfaceIndex);
-  const building=collapse(world,{parts:new Map(parts.map(p=>[p.id,p])),
+  const walk=locomotion(city,[],members,world.missing,undefined,world.surfaceIndex);
+  const building=collapse(world,{parts:new Map(members.map(p=>[p.id,p])),
     effects:{blocks:{emit:noop},burst:noop,reset:noop}},{
     rubble,remove:physics.remove,replace:physics.replace,
     restore:()=>physics.restore(physics.snapshot(),world.missing,world.remnants),
@@ -59,10 +65,66 @@ async function setup(t) {
     assert.ok(!rubble.stable());
   }
   building.restore(null);
-  assert.equal(world.buildingLoads.get(id).failed.size,0);
+  assert.equal(world.buildingLoads.get(owner).failed.size,0);
   assert.ok(walk.safe({x:eye.x,y:0,z:eye.z}));
   return {world,rubble,physics,building,walk,step,settle,detach};
 }
+
+function checkFriction(d,friction,rule) {
+  for (let i=0;i<d.body.numColliders();i++) {
+    const c=d.body.collider(i);
+    assert.equal(c.friction(),Math.fround(friction),d.boxes[i].id+' age='+d.age);
+    assert.equal(c.frictionCombineRule(),rule);
+  }
+}
+
+test('127667：整楼断裂件在提前固定或满 120 步时恢复普通摩擦',async t=>{
+  const key='b127667-v1', {city,plans}=sampleDistrict(source),layer=frontage();
+  sampleFacade(new Blocks(),layer,city.buildings.find(b=>b.id===key),plans.get(key));
+  const {fronts}=layer.finish(new Scene(),new Texture(),new Texture());
+  const {world,building,step}=await setup(t,fronts,'front/'+key);
+  // 固定复现原路线前四击，击间严格推进 60 步，不随重新取证改变。
+  const hits=[
+    [[5.4,1.79,-44.579009],[7.219,1.2,-44.579009]],
+    [[5.4,1.79,-39.07999],[7.304,1,-39.07999]],
+    [[5.59395,1.79,-39.123253],[13.158,1.6,-40.8105]],
+    [[6.297583,1.79,-39.49602],[13.158,1.6,-43.1305]],
+  ];
+  for (const [i,[eye,target]] of hits.entries()) {
+    if (i) for (let k=0;k<60;k++) step();
+    const from=new Vector3(...eye);
+    assert.ok(building.strike(from,direction(from,new Vector3(...target)),true));
+    assert.ok(building.step());
+  }
+  const sheared=[...world.debris].filter(d=>d.body.collider(0).friction()===Math.fround(.035));
+  assert.ok(sheared.length);
+  for (const d of sheared) checkFriction(d,.035,R.CoefficientCombineRule.Min);
+  const early=new Set();
+  for (let k=1;k<=240;k++) {
+    step();
+    for (const d of sheared) if (world.debris.has(d)) {
+      if (d.body.isFixed() && d.age<120) early.add(d);
+      if (early.has(d) || d.age===120) checkFriction(d,.65,R.CoefficientCombineRule.Average);
+    }
+  }
+  assert.ok(early.size);
+});
+
+test('实楼残骸：无根解困滑移跨过 120 步仍保持零摩擦，落稳后恢复',async t=>{
+  const {rubble,step,settle}=await setup(t);
+  const d=rubble.spawn([{...block,x:2,y:1}],0,new Vector3(),new Vector3());
+  d.age=118;
+  d.body.sleep();
+  rubble.after();
+  assert.ok(!d.body.isSleeping());
+  checkFriction(d,0,R.CoefficientCombineRule.Min);
+  step();
+  assert.equal(d.age,120);
+  checkFriction(d,0,R.CoefficientCombineRule.Min);
+  settle();
+  assert.ok(rubble.roots().get(d.serial)!=null);
+  checkFriction(d,.65,R.CoefficientCombineRule.Average);
+});
 
 test('实楼残骸：两次精凿后堆叠阻路，夹走小块可通行，落地能继续拆',async t=>{
   const {world,rubble,building,walk,step,settle,detach}=await setup(t);

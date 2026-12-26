@@ -10,6 +10,7 @@ import {Blocks} from '../src/game/assets/facadeGeometry.ts'
 import {sampleScene} from '../src/game/city/types.ts'
 import {collapse} from '../src/game/destruction/collapse.ts'
 import {failure} from '../src/game/destruction/buckling.ts'
+import {carve,chiselCut} from '../src/game/destruction/fracture.ts'
 import {traceBuilding} from '../src/game/destruction/assemblies.ts'
 import {blueprint,WorldState} from '../src/game/world/state.ts'
 import {createSignPhysics} from '../src/game/physics/sign.ts'
@@ -50,10 +51,57 @@ async function scene(t,parts) {
   return {world,game,rubble,physics,run,strike,collisions}
 }
 
-test('127667：旧版两次共振只应局部失托，内柱梁板和屋顶仍有完整支撑',async t=>{
+function sample127667() {
   const key='b127667-v1', {city,plans}=sampleDistrict(source),layer=frontage()
   sampleFacade(new Blocks(),layer,city.buildings.find(b=>b.id===key),plans.get(key))
   const {fronts}=layer.finish(new Scene(),new Texture(),new Texture())
+  return {fronts,owner:'front/'+key}
+}
+
+for(const mode of ['等体积分盒','逐墙精凿一格']) test('127667：断两根柱后仍稳定，'+mode+'不应误倒',()=>{
+  const {fronts,owner}=sample127667()
+  const base=fronts.filter(p=>![owner+'/column/0',owner+'/column/1'].includes(p.id))
+  const check=boxes=>failure(fronts,traceBuilding(owner,boxes))
+  assert(!check(base))
+  const split=mode==='等体积分盒'
+  const walls=new Set(Array.from({length:split?12:10},(_,i)=>owner+'/side/'+i*5))
+  const changed=base.flatMap(p=>{
+    if(!walls.has(p.id)) return p
+    if(split) {
+      const min=p.y-p.height/2,max=p.y+p.height/2
+      return [{...p,y:(min+1.2)/2,height:1.2-min},{...p,y:(max+1.2)/2,height:max-1.2}]
+    }
+    const normal=p.width>p.depth?new Vector3(0,0,-1):new Vector3(-1,0,0)
+    const hit=new Vector3(p.x,1.2,p.z).addScaledVector(normal,-Math.min(p.width,p.depth)/2)
+    return carve(p,[chiselCut(p,hit,normal,true)])
+  })
+  const volume=boxes=>boxes.reduce((s,b)=>s+b.width*b.height*b.depth,0)
+  assert(Math.abs(volume(base)-volume(changed)-(split?0:.004675156))<1e-8)
+  assert(!check(changed))
+})
+
+test('127667：拆光屋顶后仍按剩余上层荷载判稳，断四柱后全部楼板失稳',()=>{
+  const {fronts,owner}=sample127667()
+  const roofless=fronts.filter(p=>p.role!=='roof')
+  assert.equal(fronts.length-roofless.length,51)
+  assert(!failure(fronts,traceBuilding(owner,roofless)))
+  const cut=roofless.filter(p=>p.role!=='column'||p.y>2.4)
+  assert.equal(roofless.length-cut.length,4)
+  for(const boxes of [cut,[...cut,fronts.find(p=>p.role==='roof')]]) {
+    const result=failure(fronts,traceBuilding(owner,boxes))
+    assert(result && result.demand>result.capacity && Math.abs(result.capacity-.64)<1e-8)
+    assert.equal(result.loose.filter(p=>p.role==='slab').length,224)
+    const split=boxes.flatMap(p=>p.role!=='wall'||p.y>2.4?p:[-1,1].map(sign=>({
+      ...p,width:p.width/2,x:p.x+sign*p.width/4,
+    })))
+    const again=failure(fronts,traceBuilding(owner,split))
+    for(const key of ['capacity','demand','margin']) assert(Math.abs(again[key]-result[key])<1e-9,key)
+    assert(again.center.distanceTo(result.center)<1e-9)
+  }
+})
+
+test('127667：旧版两次共振只应局部失托，内柱梁板和屋顶仍有完整支撑',async t=>{
+  const {fronts,owner}=sample127667()
   const {world,game,run}=await scene(t,fronts)
   for(const [x,y,z] of [[7.219,1.2,-44.579009],[7.304,1,-39.079990]]) {
     const from=new Vector3(5.4,1.79,z)
@@ -61,7 +109,7 @@ test('127667：旧版两次共振只应局部失托，内柱梁板和屋顶仍�
     game.step()
     run(60)
   }
-  const load=world.buildingLoads.get('front/'+key)
+  const load=world.buildingLoads.get(owner)
   assert([...world.debris].some(d=>d.boxes.some(b=>b.role==='wall')))
   for(const [role,count] of Object.entries({column:20,beam:10,slab:224,roof:51})) {
     assert.equal([...load.parent.keys()].filter(p=>p.role===role).length,count,role)

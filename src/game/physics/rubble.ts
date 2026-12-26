@@ -186,7 +186,8 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     }
   }
   function freeze(d: Debris) {
-    if (!sample && d.age<120) restoreFriction(d);
+    // 固定后不再计龄；无根件仍须等整堆支撑复核通过才结束解困滑移。
+    if (d.age<120 && !sliding.has(d)) restoreFriction(d);
     d.body.setLinvel(d.velocity.setScalar(0),false);
     d.body.setAngvel(d.spin.setScalar(0),false);
     d.body.setBodyType(R.RigidBodyType.Fixed,false);

@@ -101,11 +101,14 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
         if (!fixed.length) missing.add(id);
       }
       supports.stress.splice(0,24,...save.stress);
-      world.rebuildLoads();
     }
     grip.restore(save?.sign);
-    if (save) rubble.reset(save.rubble);
-    else for (const [id,group] of models) releaseGroup(id,rest,group);
+    if (save) {
+      rubble.reset(save.rubble);
+      // V2.11 的实楼档可能仍有失托的固定盒。仅重算现存余料，已脱落的部分不再释放。
+      for (const [id,group] of street) if (group[0].role) releaseGroup(id,rest,group);
+      if (removed.length) rubble.wakeAt(removed);
+    } else for (const [id,group] of models) releaseGroup(id,rest,group);
     removed.length=0;
     changedParts.clear();
     world.refreshSurfaces([...missing,...remnants.keys()]);

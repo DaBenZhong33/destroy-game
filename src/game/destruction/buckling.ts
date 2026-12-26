@@ -4,19 +4,23 @@ import {materials} from '../engine/materials.ts';
 import {clusters, type traceBuilding} from './assemblies.ts';
 
 type Load = ReturnType<typeof traceBuilding>;
-const volume = (p:Part) => p.width*p.height*p.depth;
+const loadPlane=2.4;
 const face = (p:Part) => p.id.split('/')[2];
 const crosses = (p:Part,y:number) => y>=p.y-p.height/2-1e-6 && y<p.y+p.height/2-1e-6;
 
 const pier=(p:Part)=>p.role==='wall'||p.role==='column';
 const directions=Array.from({length:16},(_,i)=>new Vector3(Math.cos(i*Math.PI/8),0,Math.sin(i*Math.PI/8)));
 
-function weight(parts:Part[]) {
+function upperWeight(parts:Part[],plane:number) {
   const center=new Vector3(),point=new Vector3();
   let mass=0;
   for (const p of parts) {
-    const m=volume(p)*materials[p.material].density;
-    center.addScaledVector(point.copy(p),m);
+    // 跨截面的盒只计上段，切削重新分盒不应改变未损部分的质量和一阶矩。
+    const top=p.y+p.height/2;
+    const height=Math.min(p.height,top-plane);
+    if (height<=0) continue;
+    const m=p.width*height*p.depth*materials[p.material].density;
+    center.addScaledVector(point.set(p.x,top-height/2,p.z),m);
     mass+=m;
   }
   return {mass,center:center.divideScalar(mass||1)};
@@ -29,13 +33,26 @@ function section(original:Part[],live:Part[],demand:number,center:Vector3) {
   const columns=original.reduce((a,b)=>a+(b.role==='column'?area(b):0),0);
   const walls=original.reduce((a,b)=>a+(b.role==='wall'?area(b):0),0);
   const share=!columns?0:!walls?1:.6;
-  const supports=live.map(p=>({p,capacity:area(p)*1.6*(p.role==='column'?share/columns:(1-share)/walls),arm:0}));
+  // 同一构件的连通截面是一个支点，横向切成多个盒也不能改变反力分配。
+  const byId=new Map<string,Part[]>();
+  for (const p of live) {
+    if (!byId.has(p.id)) byId.set(p.id,[]);
+    byId.get(p.id)!.push(p);
+  }
+  const supports=[...byId.values()].flatMap(clusters).map(boxes=>{
+    const column=boxes[0].role==='column';
+    const total=boxes.reduce((sum,p)=>sum+area(p),0);
+    const capacity=total*1.6*(column?share/columns:(1-share)/walls);
+    const x=boxes.reduce((sum,p)=>sum+p.x*area(p),0)/total;
+    const z=boxes.reduce((sum,p)=>sum+p.z*area(p),0)/total;
+    return {boxes,capacity,x,z,arm:0};
+  });
   const capacity=supports.reduce((sum,b)=>sum+b.capacity,0);
   if (capacity>=1.6-1e-7) return;
   const offset=new Vector3();
-  for (const {p,capacity:c} of supports) {
-    offset.x+=(center.x-p.x)*c;
-    offset.z+=(center.z-p.z)*c;
+  for (const {x,z,capacity:c} of supports) {
+    offset.x+=(center.x-x)*c;
+    offset.z+=(center.z-z)*c;
   }
   // 每个方向把反力优先分给力臂最大的支点，直到抵消重量。这样仍不足以
   // 平衡力矩，才判定重心超出支承范围；不能把所有支点都当无限承载。
@@ -43,9 +60,11 @@ function section(original:Part[],live:Part[],demand:number,center:Vector3) {
   let margin=0;
   for (const n of directions) {
     for (const s of supports) {
-      const p=s.p;
-      s.arm=(p.x-center.x)*n.x+(p.z-center.z)*n.z+
-        (p.width*Math.abs(n.x)+p.depth*Math.abs(n.z))/2;
+      s.arm=-Infinity;
+      for (const p of s.boxes) {
+        s.arm=Math.max(s.arm,(p.x-center.x)*n.x+(p.z-center.z)*n.z+
+          (p.width*Math.abs(n.x)+p.depth*Math.abs(n.z))/2);
+      }
     }
     supports.sort((a,b)=>b.arm-a.arm);
     let left=Math.min(capacity,demand),moment=0;
@@ -64,26 +83,37 @@ function section(original:Part[],live:Part[],demand:number,center:Vector3) {
 
 export function failure(members:Part[],load:Load) {
   const live=[...load.parent.keys()];
-  if (!live.some(p=>p.role==='roof')) {
-    if ([...load.failed].some(p=>p.role==='roof'))
-      return {loose:[...load.failed],sway:new Vector3(),center:new Vector3()};
-    return;
-  }
-  const base=(p:Part)=>pier(p)&&p.y-p.height/2<2.4;
+  const detachedRoof=!live.some(p=>p.role==='roof') && [...load.failed].some(p=>p.role==='roof');
+  const falling=detachedRoof ? {loose:[...load.failed],sway:new Vector3(),center:new Vector3()} : undefined;
+  const base=(p:Part)=>pier(p)&&p.y-p.height/2<=loadPlane+1e-6;
   const before=members.filter(base),after=live.filter(base);
-  if (before.length===after.length && after.every(p=>before.includes(p))) return;
-  const upper=(p:Part)=>p.y>2.4;
-  const {mass,center}=weight(live.filter(upper));
-  const demand=mass/weight(members.filter(upper)).mass;
+  if (before.length===after.length && after.every(p=>before.includes(p))) return falling;
+  // 断柱会同时卸掉自身重量，不能用这部分减重抵消仍压在柱顶的偏心板荷载。
+  let deck=Infinity;
+  for (const p of members) if (p.role==='slab' || p.role==='roof') {
+    const bottom=p.y-p.height/2;
+    if (bottom>loadPlane) deck=Math.min(deck,bottom);
+  }
+  const loads=[];
+  for (const plane of [loadPlane,deck]) {
+    const {mass,center}=upperWeight(live,plane);
+    if (!mass) break;
+    loads.push({center,demand:mass/upperWeight(members,plane).mass});
+  }
+  if (!loads.length) return falling;
   for (let i=6;i<=24;i++) {
     const at=(p:Part)=>crosses(p,i/10);
     const original=before.filter(at);
     if (!original.length) continue;
-    const result=section(original,after.filter(at),demand,center);
-    if (!result) continue;
-    const loose=live.filter(p=>p.role!=='ground' && p.role!=='foundation');
-    return {...result,center,loose:[...loose,...load.failed]};
+    const remaining=after.filter(at);
+    for (const {demand,center} of loads) {
+      const result=section(original,remaining,demand,center);
+      if (!result) continue;
+      const loose=live.filter(p=>p.role!=='ground' && p.role!=='foundation');
+      return {...result,center,loose:[...loose,...load.failed]};
+    }
   }
+  return falling;
 }
 
 // 失去侧向约束后，底层受压墙段还会向楼内空跨屈曲，避免各层等速平移、
