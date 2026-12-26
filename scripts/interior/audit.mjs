@@ -127,8 +127,9 @@ export function audit(record,plan) {
   if(!story || !near(story.base,plan.base) || !near(story.top,plan.top)) return ['楼层标高不符']
   const {base,top}=story
   const upper=record.stories.find(s=>s.level===plan.level+1)
-  const holes=story.holes.length?story.holes:upper?.holes??[]
-  const above=upper?.holes.find(h=>h.type==='stairs')
+  const source=story.holes.length?story.holes:upper?.holes??[]
+  const holes=plan.reserved.filter(r=>r.type==='stairs'||r.type==='lift').map(r=>r.bounds)
+  const above=upper && plan.reserved.find(r=>r.type==='stairs')?.bounds
   const floor=[], structure=[], ids=new Set()
   for(const m of record.members) {
     ids.add(m.id)
@@ -141,19 +142,25 @@ export function audit(record,plan) {
   if(count('entry')!==story.entrances.length) errors.push('入口预留数量不符')
   const downstairs=story.holes.some(h=>h.type==='stairs')
   if(count('landing')!==Number(downstairs)+Number(!!above)) errors.push('梯前预留数量不符')
-  for(const h of holes) {
-    if(!plan.reserved.some(r=>r.type===h.type && inside(h,r.bounds))) errors.push('未预留洞口 '+h.type)
+  for(const h of source) {
+    const opening=plan.reserved.find(r=>r.type===h.type)?.bounds
+    if(!opening || !inside(opening,h) || (h.type==='lift' && !inside(h,opening))) errors.push('未预留洞口 '+h.type)
   }
   const parts=[], steps=[]
   for(const p of plan.parts) {
     if(!p.id || ids.has(p.id)) errors.push('空或重复部件编号 '+p.id)
     ids.add(p.id)
     const q=box(p.id,p.x,p.y,p.z,p.width,p.height,p.depth)
-    if(!valid(q) || !(q.y1>q.y0 && q.y0>=base-eps && q.y1<=top+eps)) {
+    const plate=p.kind==='floor'
+    if(!valid(q) || !(q.y1>q.y0 && q.y0>=base-(plate?.18:0)-eps && q.y1<=top+eps)) {
       errors.push('尺寸或标高异常 '+p.id)
     }
     if(p.kind==='step') steps.push(q)
-    else {
+    else if(plate) {
+      if(!near(q.y1,base) || !story.holes.some(h=>h.type==='stairs' && inside(q,h)) ||
+         holes.some(h=>overlap(h,q)) || floor.some(t=>overlap(t,q))) errors.push('梯前板越界 '+q.id)
+      floor.push(q)
+    } else {
       if(!covered(q,floor)) errors.push('部件越出板面 '+p.id)
       for(const r of plan.reserved) {
         if(r.type==='door' && q.y0>=base+height-eps) continue
@@ -166,8 +173,12 @@ export function audit(record,plan) {
     }
     parts.push(q)
   }
+  floor.sort((a,b)=>a.z0-b.z0)
+  for(const h of story.holes) {
+    if(!covered(h,[...floor,...holes].sort((a,b)=>a.z0-b.z0))) errors.push('梯前板未补齐洞口')
+  }
   checkSteps(steps,above,base,top,errors)
-  const blocks=[...structure,...parts].filter(p=>p.y0<base+height-eps)
+  const blocks=[...structure,...parts].filter(p=>p.y0<base+height-eps && p.y1>base+eps)
   const furniture=plan.items.map(({bounds,id})=>({...bounds,id}))
   for(const {id,bounds,access} of plan.items) {
     const pieces=parts.filter(p=>p.id.startsWith(id+'/'))

@@ -29,8 +29,8 @@ function part(id:string,kind:'wall'|'step',r:Rect,base:number,top:number,color:n
 
 export function stairFlight(hole:Rect,id:string,base:number,top:number,reverse:boolean) {
   const {length,width,rect}=frame(hole,reverse);
-  const n=Math.ceil((top-base)/.38), run=length-1;
-  if (width<1.8 || run/n<.25) return [];
+  const n=Math.ceil((top-base)/.38), run=length-Math.min(width/2,1);
+  if (width<1.7 || run/n<.23) return [];
   const parts:Part[]=[];
   const at=(t:number)=>-length/2+run*t;
   function step(i:number,r:Rect) {
@@ -43,6 +43,20 @@ export function stairFlight(hole:Rect,id:string,base:number,top:number,reverse:b
   step(n,rect(at(1),length/2,-width/2,width/2));
   for (let i=1;i<=n;i++) step(n+i,rect(at(1-i/n),at(1-(i-1)/n),0,width/2));
   return parts;
+}
+
+// 若梯前两柱外侧均不足 0.8 米，原洞内收进双跑梯，给负 v 侧补一条绕柱步道。
+export function gallery(hole:Rect,reverse:boolean,walls:Rect[],id:string,base:number) {
+  const {rect,length,width}=frame(hole,reverse);
+  const a=-length/2,b=length/2,c=-width/2,d=width/2;
+  const narrow=[1,-1].every(s=>walls.some(w=>intersects(w,rect(a-.43,a-.09,s*1.3,s*2.1))));
+  if (!narrow) return {opening:hole,plates:[]};
+  const opening=rect(a+.9,b,c+.28,d);
+  const plates=[rect(a,a+.9,c,d),rect(a+.9,b,c,c+.28)].map((r,i):Part=>({
+    id:id+'/gallery/'+i,kind:'floor',material:'metal',color:0x83969a,...center(r),
+    width:r.x1-r.x0,depth:r.z1-r.z0,y:base-.06,height:.12,
+  }));
+  return {opening,plates};
 }
 
 // 从中央通道向外探测每条 10 cm 宽板带的可用深度。长条动态分段，

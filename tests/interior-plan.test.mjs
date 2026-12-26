@@ -11,15 +11,42 @@ const site=key=>records.find(b=>b.id==='b'+key+'-v1')
 test('室内预研：20 栋混合用途逐层可复现、无穿插且门梯和陈设前连通',()=>{
   const {floors,...summary}=check(records)
   assert.deepEqual(summary,{template,buildings:20,levels:120,entries:33,links:100,
-    rooms:748,items:1933,parts:25838,routes:2914,skipped:72})
+    rooms:820,items:2124,parts:28048,routes:3177,skipped:0})
   for(const p of floors) {
     assert.equal(p.use,p.level===1?'shop':'home')
     assert(p.rooms>=2)
-    if(p.skipped) {
-      assert.match(p.building,/^b(15298|509883|510185)-v1$/)
-      assert.equal(p.skipped,4)
+    assert.equal(p.skipped,0)
+  }
+})
+
+test('狭颈楼：逐层比对 a1a8fe5 舍弃的 72 个开间原坐标与陈设，缺梯前板必须失败',()=>{
+  // 各楼六层的旧版 skipped 边界相同。冻结原值，不能靠减少候选来清零。
+  const former={
+    15298:[[-29.5155,-25.0155,-48.0815,-45.5815],[-29.6155,-25.4155,-44.1415,-41.5415],
+      [-33.9155,-29.5155,-48.0815,-45.5815],[-33.9155,-29.6155,-44.1415,-41.5415]],
+    509883:[[-29.4515,-24.9515,-36.513,-33.513],[-29.7515,-25.5515,-40.753,-37.953],
+      [-33.8515,-29.4515,-36.513,-33.513],[-33.8515,-29.7515,-40.753,-37.953]],
+    510185:[[-29.323,-24.923,-21.1635,-18.3635],[-29.323,-24.923,-25.3035,-22.6035],
+      [-33.723,-29.323,-21.1635,-18.2635],[-33.723,-29.323,-25.3035,-22.6035]],
+  }
+  let count=0
+  for(const [key,areas] of Object.entries(former)) {
+    const b=site(key)
+    for(const {level} of b.stories) {
+      const p=generateFloor(b,level)
+      for(const area of areas) {
+        const room=p.rooms.find(({bounds:r})=>[r.x0,r.x1,r.z0,r.z1].every((v,i)=>Math.abs(v-area[i])<1e-6))
+        assert(room && p.items.some(item=>item.id.startsWith(room.id+'/')),p.id+' '+area)
+        count++
+      }
+      assert.equal(p.parts.filter(s=>s.kind==='floor').length,level===1?0:2)
+      if(level===2) {
+        p.parts=p.parts.filter(s=>s.kind!=='floor')
+        assert.match(audit(b,p).join(' '),/未补齐/)
+      }
     }
   }
+  assert.equal(count,72)
 })
 
 test('室内预研：未知商铺数仍为 null，办公室为显式测试，不回写实楼或替换楼板',()=>{

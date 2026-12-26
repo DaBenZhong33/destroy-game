@@ -41,7 +41,8 @@ try {
     await page.selectOption('#building', 'b15298-v1');
     await page.selectOption('#level', '1');
     assert.match(await page.textContent('#title'), /商铺.*推断/);
-    assert.match(await page.textContent('#diagnostics'), /未采用 4 个候选开间/);
+    assert(await page.locator('#diagnostics').isHidden());
+    assert.match(await page.textContent('#stats'), /6 间/);
     await inspect('narrow');
     await page.selectOption('#building', 'b1158170-v1');
     assert.equal(await page.locator('#level option').count(), 16);

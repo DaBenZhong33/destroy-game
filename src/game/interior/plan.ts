@@ -1,13 +1,13 @@
 import type {Rect,structureRecord} from '../city/structureRecord.ts';
 import type {Part} from '../engine/types.ts';
 import {center,floorGrid,intersects,pad,type Point} from './grid.ts';
-import {bays,frame,partition,placements,program,stairFlight,
+import {bays,frame,gallery,partition,placements,program,stairFlight,
   type Use,type Reservation,type Item,type Room} from './layout.ts';
 
 export type InteriorRecord=ReturnType<typeof structureRecord> & {
   shopEvidence?:{face:string;value:number|null;method:string}[];
 };
-export const template='orchard-interior-lab-1';
+export const template='orchard-interior-lab-2';
 const eps=1e-6;
 function footprint([x,,z,w,,d]:number[]) {
   return {x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2};
@@ -44,7 +44,7 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use) 
   if (upper && Math.abs(upper.base-top)>eps) return fail('相邻标高未对齐');
   if (upper && down && (upper.holes.length!==story.holes.length ||
     story.holes.some(a=>!upper.holes.some(b=>a.type===b.type && same(a,b))))) return fail('相邻洞口未对齐');
-  const deck:Rect[]=[], fixed:Rect[]=[];
+  const deck:Rect[]=[], fixed:Rect[]=[], overhead:Rect[]=[], walls:Rect[]=[];
   let ceiling=top;
   const windows:Reservation[]=[];
   for (const m of record.members) {
@@ -57,27 +57,35 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use) 
       continue;
     }
     const r=footprint(m.box);
-    fixed.push(r);
+    if (m.role==='wall') walls.push(r);
+    if (lo>=base+1.8) overhead.push(r);
+    else fixed.push(r);
     if (m.role==='window') windows.push({type:'window',source:m.id,bounds:pad(r,.65)});
   }
   if (!deck.length) return fail('没有可用楼板');
   if (story.holes.some(r=>deck.some(t=>intersects(r,t)))) return fail('本层楼板封堵洞口');
   if (ceiling-base<=2.1) return fail('净高不足以容纳房门');
   if (level===1 && !story.entrances.length) return fail('首层没有入口');
-  for (const h of down?story.holes:upper!.holes) {
-    if (h.type!=='stairs' && h.type!=='lift') return fail('未知洞口类型 '+h.type);
-    if (fixed.some(r=>intersects(r,h))) return fail('结构侵入洞口 '+h.type);
-    reserved.push({type:h.type,bounds:{...h}});
-    fixed.push(h);
-  }
-  const grid=floorGrid(deck,fixed);
   // 在狭颈楼，楼梯背侧不一定能绕行。整栋以同一首层门位选择折返端。
   const first=record.stories.find(s=>s.level===1);
   const firstId=first?.entrances.slice().sort()[0];
   const entry=record.members.find(m=>m.id===firstId);
   const reverse=!!entry && (hole.x1-hole.x0>hole.z1-hole.z0 ?
     entry.box[0]>center(hole).x : entry.box[2]>center(hole).z);
-  const {rect,length,width}=frame(hole,reverse);
+  const {opening,plates}=gallery(hole,reverse,walls,id,base);
+  for (const h of down?story.holes:upper!.holes) {
+    if (h.type!=='stairs' && h.type!=='lift') return fail('未知洞口类型 '+h.type);
+    if ([...fixed,...overhead].some(r=>intersects(r,h))) return fail('结构侵入洞口 '+h.type);
+    const bounds=h.type==='stairs'?opening:h;
+    reserved.push({type:h.type,bounds:{...bounds}});
+    fixed.push(bounds);
+  }
+  if (down) for (const p of plates) {
+    parts.push(p);
+    deck.push(footprint([p.x,p.y,p.z,p.width,p.height,p.depth]));
+  }
+  const grid=floorGrid(deck,fixed);
+  const {rect,length,width}=frame(opening,reverse);
   const blocks:Rect[]=[],targets:Point[]=[];
   for (const key of [...story.entrances].sort()) {
     const m=record.members.find(p=>p.id===key && p.role==='door');
@@ -99,12 +107,13 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use) 
   }
   if (!grid.routes(blocks,targets)) return fail('入口与梯前区不连通');
   if (up) {
-    const steps=stairFlight(up,id,base,top,reverse);
+    const steps=stairFlight(opening,id,base,top,reverse);
     if (!steps.length) return fail('洞口长度或宽度不足以排布踏步');
     parts.push(...steps);
   }
   reserved.push(...windows.sort((a,b)=>a.source! < b.source! ? -1:1));
-  const slots=bays(hole,grid.span,r=>grid.fits(r) && !reserved.some(s=>intersects(r,s.bounds)));
+  const slots=bays(hole,grid.span,r=>grid.fits(r) && !overhead.some(s=>intersects(r,s)) &&
+    !reserved.some(s=>intersects(r,s.bounds)));
   nextBay: for (const bay of slots) {
     const key=id+'/room/'+rooms.length;
     const [name,...models]=program(use,rooms.length);
