@@ -1,6 +1,6 @@
 # 当前进度
 
-**[V2.13](milestones/V2.13.md) NYC-031 至 033 已完成。** [物理基线](nyc/loads/README.md)九轮实测，单楼与连续六轮达标，重叠三轮 P99 83.3 至 83.4 毫秒超限。[休眠修复](nyc/rubble-sleep.md)解决 510185 八击无根问题，默认路线仍未过下降判据。[碰撞优化](nyc/collision.md)已集成，待恢复和统一验收。
+**[V2.13](milestones/V2.13.md) NYC-031 至 034 已完成。** [物理基线](nyc/loads/README.md)九轮实测，单楼与连续六轮达标，重叠三轮 P99 83.3 至 83.4 毫秒超限。[休眠修复](nyc/rubble-sleep.md)解决 510185 八击无根问题，默认路线仍未过下降判据。[碰撞优化](nyc/collision.md)已集成，[重开恢复](nyc/recovery/README.md)40 组通过（含 2 组追加补测），待统一验收。
 
 **[V2.12 动态坍塌与第一人称交互](milestones/V2.12.md)已合并至 `codex/v2-foundation`。** 合入版本 `0242527` 包含[六项审查修复](milestones/V2.12.md#审查修复)。类型检查、234 项单测、日常、完整发布（39 项）、夹取重建和双后端坍塌输入通过。`ad785b6` 预览[逐栋留证](nyc/collapse/README.md) 40 组通过，含 4 组改变瞄点的补测，原路线及无根残骸限制见 [I-10](ISSUES.md)。
 
