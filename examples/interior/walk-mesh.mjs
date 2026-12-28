@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {carve} from '../../src/game/destruction/fracture.ts';
+import {pixelPitch} from '../../src/game/interior/triptych.ts';
 
 function sheet(size) {
   const canvas = document.createElement('canvas');
@@ -13,19 +15,7 @@ function pattern(kind) {
   const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const box = (x,y,w,h,color) => { c.fillStyle=color; c.fillRect(x,y,w,h); };
   box(0,0,512,512,'#fcfbf9');
-  if (kind.startsWith('print')) {
-    const i = Number(kind.at(-1));
-    c.fillStyle='#73441e';
-    c.beginPath(); c.arc(138+110*i,135,67,0,2*Math.PI); c.fill();
-    for(let j=0; j<3; j++) {
-      c.fillStyle=['#b49d75','#72654c','#364754'][j];
-      c.beginPath();
-      c.moveTo(0,512); c.lineTo(0,210+j*90);
-      c.quadraticCurveTo(240,120+i*52+j*125,512,300-i*45+j*80); c.lineTo(512,512);
-      c.fill();
-    }
-    c.strokeStyle='#603d2d'; c.lineWidth=26; c.strokeRect(0,0,512,512);
-  } else if (kind==='window') {
+  if (kind==='window') {
     const sky = c.createLinearGradient(0,0,0,512);
     sky.addColorStop(0,'#77b9da');
     sky.addColorStop(.65,'#fffbe8');
@@ -102,6 +92,59 @@ function floorMap(plan, span, x0, z0) {
 const cube = new T.BoxGeometry();
 const {position:pos,normal,uv} = cube.attributes;
 
+// 每层挂画共享一批实例。点击时只重建命中层，保留原始户型供重置。
+function paintings(group,plans) {
+  const batches=new Map(), remaining=new Map();
+  const material=new T.MeshLambertMaterial();
+  function rebuild(plan) {
+    const old=batches.get(plan);
+    if (old) {
+      group.remove(old);
+      old.dispose();
+    }
+    const panels=plan.parts.filter(p=>p.profile);
+    const boxes=p=>remaining.get(p)??p.profile;
+    const count=panels.reduce((n,p)=>n+boxes(p).length,0);
+    const mesh=new T.InstancedMesh(cube,material,count);
+    const matrix=new T.Matrix4(), color=new T.Color();
+    const owners=[];
+    for (const p of panels) for (const b of boxes(p)) {
+      const i=owners.length;
+      mesh.setMatrixAt(i,matrix.makeScale(b.width,b.height,b.depth).setPosition(b.x,b.y,b.z));
+      mesh.setColorAt(i,color.setHex(b.color));
+      owners.push(p);
+    }
+    mesh.userData={plan,owners};
+    batches.set(plan,mesh);
+    group.add(mesh);
+  }
+  plans.forEach(rebuild);
+  return {
+    chip(ray) {
+      const hit=ray.intersectObject(group)[0];
+      if (!hit?.object.userData.owners) return false;
+      const {plan,owners}=hit.object.userData;
+      const panel=owners[hit.instanceId];
+      const cut={...hit.point,radius:.06};
+      remaining.set(panel,carve(panel,[cut],pixelPitch,undefined,remaining.get(panel)));
+      rebuild(plan);
+      return true;
+    },
+    restore() {
+      if (!remaining.size) return;
+      remaining.clear();
+      plans.forEach(rebuild);
+    },
+    dispose() {
+      for (const mesh of batches.values()) {
+        group.remove(mesh);
+        mesh.dispose();
+      }
+      material.dispose();
+    },
+  };
+}
+
 // 每种表面一个批次。按面选材，楼板下表面使用下层天花色。
 export function buildingMesh(record,plans) {
   const batches = new Map();
@@ -121,7 +164,7 @@ export function buildingMesh(record,plans) {
       const shade = kind==='wall' && pos.getY(i)<0 && height>1.5 ? .76 : 1;
       b.colors.push(color.r*shade,color.g*shade,color.b*shade);
       if (typeof kind==='number') b.uvs.push((a-x0)/span,1-(c-z0)/span);
-      else if (kind==='window'||kind.startsWith('print')) b.uvs.push(uv.getX(i),uv.getY(i));
+      else if (kind==='window') b.uvs.push(uv.getX(i),uv.getY(i));
       else b.uvs.push((side<2?c:a)/2,(side===2||side===3?c:t)/2);
     }
     for (let i=0;i<6;i++) b.indices.push(start+cube.index.getX(i));
@@ -140,10 +183,10 @@ export function buildingMesh(record,plans) {
     }
   }
   for (const plan of plans) for(const p of plan.parts) {
+    if (p.profile) continue;
     const {x,y,z,width,height,depth,color,kind,material}=p;
     for(let side=0;side<6;side++) {
-      const surface = p.id.includes('/print/') ? 'print'+p.id.at(-1) :
-        kind==='wall' ? 'wall' : material==='wood' ? 'wood' : 'solid';
+      const surface = kind==='wall' ? 'wall' : material==='wood' ? 'wood' : 'solid';
       const tread = kind==='step' && side===2;
       face([x,y,z,width,height,depth],side,tread?'wood':surface,tread?plan.style.floor:color);
     }
@@ -167,7 +210,9 @@ export function buildingMesh(record,plans) {
     }
     group.add(new T.Mesh(geometry,material));
   }
-  return {group,x0,z0,w,d,span,dispose() {
+  const art=paintings(group,plans);
+  return {group,x0,z0,w,d,span,art,dispose() {
+    art.dispose();
     for (const mesh of group.children) {
       mesh.geometry.dispose();
       mesh.material.map?.dispose();

@@ -8,7 +8,7 @@ import {bays,frame,gallery,partition,placements,program,stairFlight,
 export type InteriorRecord=ReturnType<typeof structureRecord> & {
   shopEvidence?:{face:string;value:number|null;method:string}[];
 };
-export const template='orchard-interior-lab-3';
+export const template='orchard-interior-lab-4';
 const eps=1e-6;
 function footprint([x,,z,w,,d]:number[]) {
   return {x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2};

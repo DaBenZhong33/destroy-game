@@ -1,4 +1,5 @@
 import type {Part} from '../engine/types.ts';
+import {triptych} from './triptych.ts';
 
 export const styles={
   nordic:{id:'nordic',name:'白橡北欧',wall:0xf4f1e7,accent:0x689399,floor:0xd6ac7e,
@@ -35,12 +36,7 @@ export function finish(style:Style,parts:Part[],base:number,top:number) {
   const id=back.id.slice(0,back.id.lastIndexOf('/wall/'));
   // 壁画贴在主题墙内侧 1 cm 内，家具与墙之间保留 1.5 cm 安装间隙。
   const dx=Math.sign(x-back.x), dz=Math.sign(z-back.z);
-  for (const [i,color] of [style.trim,style.ceiling,style.fabric].entries()) {
-    extra.push({id:id+'/print/'+i,kind:'fixture',material:'wood',color,
-      x:back.x+dx*.055+(horizontal?(i-1)*.39:0),y:base+1.58,
-      z:back.z+dz*.055+(horizontal?0:(i-1)*.39),
-      width:horizontal?.34:.01,depth:horizontal?.01:.34,height:i===1?.75:.55});
-  }
+  extra.push(...triptych(id,back.x+dx*.055,base+1.58,back.z+dz*.055,horizontal,style.trim));
   for (const [i,color] of [style.trim,0xfff4c8].entries()) {
     extra.push({id:id+'/light/'+i,kind:'fixture',material:i?'glass':'metal',color,x,z,
       width:i?.68:.74,depth:i?.26:.32,y:top-.025-i*.05,height:.05});

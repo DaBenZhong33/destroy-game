@@ -156,19 +156,26 @@ window.addEventListener('keydown',e=>{
   pressed.add(e.code);
 });
 window.addEventListener('keyup',e=>pressed.delete(e.code));
-function drag(element,move,release) {
-  let pointer, start;
+function drag(element,move,release,tap) {
+  let pointer, start, origin;
   element.onpointerdown=e=>{
     if(pointer!==undefined) return;
     document.activeElement.blur();
     pointer=e.pointerId;
     element.setPointerCapture(pointer);
-    start=e;
+    start=origin=e;
   };
   element.onpointermove=e=>{
     if(e.pointerId!==pointer) return;
+    if(tap && origin) {
+      if(Math.hypot(e.clientX-origin.clientX,e.clientY-origin.clientY)<4) return;
+      origin=undefined;
+    }
     move(e.clientX-start.clientX,e.clientY-start.clientY);
     if(element===canvas) start=e;
+  };
+  element.onpointerup=e=>{
+    if(e.pointerId===pointer&&origin&&e.button===0) tap?.(e);
   };
   element.onlostpointercapture=e=>{
     if(e.pointerId!==pointer) return;
@@ -180,6 +187,11 @@ drag(canvas,(dx,dy)=>{
   yaw+=dx*.005;
   pitch=T.MathUtils.clamp(pitch-dy*.005,-1.45,1.45);
   dirty=true;
+},undefined,e=>{
+  const r=canvas.getBoundingClientRect();
+  const ray=new T.Raycaster();
+  ray.setFromCamera({x:2*(e.clientX-r.left)/r.width-1,y:1-2*(e.clientY-r.top)/r.height},camera);
+  if(mesh.art.chip(ray)) dirty=true;
 });
 drag(stick,(x,y)=>{
   const size=Math.max(36,Math.hypot(x,y));
@@ -226,7 +238,10 @@ for(const pick of document.querySelectorAll('select')) pick.onchange=()=>{
   else load();
 };
 el('reset').append(createElement(RotateCcw));
-el('reset').onclick=()=>reset();
+el('reset').onclick=()=>{
+  mesh.art.restore();
+  reset();
+};
 window.addEventListener('resize',resize);
 resize();
 load();

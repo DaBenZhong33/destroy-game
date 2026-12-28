@@ -41,6 +41,26 @@ try {
     assert.equal(await page.textContent('#room'),'起居室');
     assert.equal(await page.locator('#building option').count(),20);
     const room=await capture('room');
+    // 点中默认机位正对的落日，检查缺口与旁边的山、画框，而非只比较整屏。
+    const [cx,cy]=mobile?[93,324]:[494,219];
+    if(mobile) {
+      await page.touchscreen.tap(cx,293);
+      assert.equal(delta(room,await capture('wall'),cx,cy),0);
+      await page.touchscreen.tap(cx,cy);
+    } else await page.mouse.click(cx,cy);
+    const chipped=await capture('chipped');
+    function delta(a,b,x,y) {
+      const i=(y*width+x)*4;
+      return Math.max(...[0,1,2].map(j=>Math.abs(a.data[i+j]-b.data[i+j])));
+    }
+    assert(delta(room,chipped,cx,cy)>45,'点击挂画后未露出墙面');
+    for(let y=cy-24;y<=cy+42;y++) for(let x=cx-42;x<=cx+42;x++) {
+      if(Math.hypot(x-cx,y-cy)>14) assert(delta(room,chipped,x,y)<10,'缺口外画面变色');
+    }
+    const target=await page.inputValue('#target');
+    await page.click('#reset');
+    await page.selectOption('#target',target);
+    assert(delta(room,await capture('restored'),cx,cy)<5,'重置未恢复挂画');
     if(mobile) {
       const session=await page.context().newCDPSession(page);
       const fingers=(type,touchPoints)=>session.send('Input.dispatchTouchEvent',{type,touchPoints});

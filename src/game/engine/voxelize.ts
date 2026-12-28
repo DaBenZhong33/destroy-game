@@ -171,7 +171,8 @@ function overrideRegions(cells:Int32Array,size:Size,palette:MeshRule[],regions:R
   }
 }
 
-function merge(cells: Int32Array, [width,height,depth]: Size, palette: MeshRule[], foundation: boolean) {
+// 原地消耗色号网格，0 为空格，正数从 1 开始索引调色板。
+export function mergeCells(cells: Int32Array, [width,height,depth]: Size, palette: MeshRule[], foundation: boolean) {
   const result: VoxelBox[] = [], plane = width * height;
   for (let z=0; z<depth; z++) for (let y=0; y<height; y++) for (let x=0; x<width; x++) {
     const start = x + y*width + z*plane, id = cells[start];
@@ -209,5 +210,5 @@ export function voxelize(root: Object3D, options: BakeOptions): VoxelAsset {
   const { cells, size } = rasterize(source, length, pitch);
   if (solid) fill(cells, size);
   if (options.regions) overrideRegions(cells,size,source.palette,options.regions);
-  return { name, pitch, size, boxes: merge(cells, size, source.palette, foundation) };
+  return { name, pitch, size, boxes: mergeCells(cells, size, source.palette, foundation) };
 }
