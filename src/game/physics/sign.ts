@@ -107,6 +107,19 @@ function street(world: R.World, objects: readonly Obstacle[], parts:readonly Apa
   }
 }
 
+function stepRigidScene(world:R.World, events:R.EventQueue) {
+  // Rapier 0.21 的 World.step 还会全量扫描撕裂产生或移除的对象。
+  // 纯刚体场景的增删均通过 World 完成，仍使用相同的管线、CCD 和事件队列。
+  const {softBodies,impulseJoints,multibodyJoints} = world;
+  if (softBodies.len() || impulseJoints.len() || multibodyJoints.len()) {
+    world.step(events);
+    return;
+  }
+  world.physicsPipeline.step(world.gravity, world.integrationParameters, world.islands,
+    world.broadPhase, world.narrowPhase, world.bodies, world.colliders, softBodies,
+    impulseJoints, multibodyJoints, world.ccdSolver, events);
+}
+
 export async function createSignPhysics(parts: readonly ApartmentPart[], objects: readonly Obstacle[], limit?:number, city?:City) {
   await (ready ??= R.init());
   const world = new R.World({ x: 0, y: -9.81, z: 0 });
@@ -193,7 +206,7 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
       motion.spin.copy(sign.angvel());
     }
     const start = meter ? performance.now() : 0;
-    world.step(events);
+    stepRigidScene(world,events);
     if (meter) meter.solveMs = performance.now() - start;
     const hits = new Map<string,Impact>();
     if (sign && sign.translation().y < floor) {

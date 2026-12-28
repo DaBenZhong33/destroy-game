@@ -6,6 +6,8 @@
 
 [固定步时钟](../../src/game/app/clock.ts)驱动[夹取与物理步](../../src/game/gameplay/grab.ts)。Rapier 中[侧灯牌](../../src/game/physics/sign.ts)有独立姿态，[残骸](../../src/game/physics/rubble.ts)管理断裂后的实体。主循环把接触结果反馈给破坏系统。
 
+Rapier 0.21 纯刚体、无关节时直接调用相同的 PhysicsPipeline.step，保留 CCD 和事件，只省去 World.step 末尾对全部实体的自动创建/销毁映射扫描。所有刚体和碰撞盒仍由 World 显式增删。有软体或关节时回退 World.step；升级 Rapier 时必须复核其步进包装并跑[对照测试](../../tests/nyc-rigid-step.test.mjs)。
+
 `#check&sample&low&bench` 仅在非手动步进下挂接定点共振和逐步计量，测量夹取物理、Rapier 求解、开始接触与实际减材。口径和复算见[物理负载](../nyc/loads/README.md)。
 
 检查模式 `#check&steps` 的 `preview.advance(steps, axes?, endTime?)` 可用毫秒时间指定最后一步的输入截止点，省略时从已派发输入开始。传入逐步位移用于复现破坏路线；检验玩家操控须省略位移，使用页面输入。[坍塌输入专项](../../scripts/nyc/collapse-controls.mjs) 用同一事件时间轴分批推进；另由[时序单测](../../tests/input-timing.test.mjs) 验证实际固定步时钟。
