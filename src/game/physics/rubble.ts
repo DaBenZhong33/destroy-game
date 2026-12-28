@@ -108,6 +108,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
   const sample=world.blueprint.parts.some(p=>p.role);
   const roots=()=>grounding(physics,debris,fixedId);
   const sliding=new WeakSet<Debris>();
+  const syncedSleep=new WeakSet<Debris>();
   const iterations = physics.numSolverIterations;
   const owners = new Map<number, {piece: Debris; box: Part}>();
   const contacts = new Map<Debris, {box: Part; point: Vector3; speed: number; energy: number}>();
@@ -211,6 +212,20 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
   function envelope(d: Debris) {
     return new Box3().setFromCenterAndSize(d.center,d.extent).applyMatrix4(d.matrix);
   }
+  function wake(d: Debris) {
+    syncedSleep.delete(d);
+    d.quiet = 0;
+    if (d.body.isFixed()) d.body.setBodyType(R.RigidBodyType.Dynamic,true);
+    d.body.wakeUp();
+  }
+  function slide(d: Debris) {
+    sliding.add(d);
+    for (let i=0;i<d.body.numColliders();i++) {
+      const c=d.body.collider(i);
+      c.setFriction(0);
+      c.setFrictionCombineRule(R.CoefficientCombineRule.Min);
+    }
+  }
   function wakeStack(sources: Box3[]) {
     if (!sources.length || !debris.size) return;
     // 静止残块可能叠在另一块上。只传播到与移除区域相接的堆，不唤醒整条街。
@@ -227,9 +242,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
         if (!source.intersectsBox(b)) continue;
         near.delete(d);
         sources.push(b);
-        d.quiet = 0;
-        if (d.body.isFixed()) d.body.setBodyType(R.RigidBodyType.Dynamic,true);
-        d.body.wakeUp();
+        wake(d);
       }
     }
   }
@@ -255,6 +268,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     remove(d);
     for (const boxes of children) {
       const child = spawn(boxes,level,v,w,d.matrix);
+      if (sliding.has(d)) slide(child);
       // 每片继承求解后原刚体在新质心处的速度，不施加额外分离冲量。
       child.velocity.copy(w).cross(vector(child.body.worldCom()).sub(center)).add(v);
       child.body.setLinvel(child.velocity,true);
@@ -406,13 +420,22 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     for (const d of debris) {
       if (d.body.isFixed()) continue;
       d.age++;
-      sync(d);
       if (d.age === 120) {
         if (!sliding.has(d)) restoreFriction(d);
         d.body.setAngularDamping(3);
         d.body.setLinearDamping(1.5);
       }
-      if (d === held || d.body.isSleeping()) continue;
+      // 入睡那一步仍需提交最终姿态；连续休眠时不重复求逆矩阵。
+      if (d.body.isSleeping()) {
+        if (!syncedSleep.has(d)) {
+          sync(d);
+          syncedSleep.add(d);
+        }
+        continue;
+      }
+      syncedSleep.delete(d);
+      sync(d);
+      if (d === held) continue;
       const v = d.body.linvel(), w = d.body.angvel();
       // 压在大板间的细杆受离散接触挤压时，限制求解器注入的反弹能量。
       if (v.y > 2.5 || Math.hypot(v.x,v.z) > 7) {
@@ -433,15 +456,20 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       stats.impacts++;
       impact(box,[point.x,point.y,point.z],speed);
       if (split(d,box,point,speed,energy)) stats.splits++;
+      // 未达到断裂阈值的有效撞击也要解除固定，让后续接触继续参与求解。
+      else if (d.body.isFixed() || d.body.isSleeping()) wake(d);
     }
     contacts.clear();
     const hits = [...strikes.values()];
     strikes.clear();
     // 冻结后接触流消失，静止岛可能在下方支点被搬走后错误地停在空中。
-    if (sample && debris.size && !held && [...debris].every(d=>d.body.isFixed() || d.body.isSleeping())) {
+    if (sample && debris.size && stable()) {
       const support=roots();
       for (const d of debris) {
-        if (support.get(d.serial)!==null) {
+        // 遍历期间切出的新件未参与本轮检测，不能当作已接地。
+        const root=support.get(d.serial);
+        if (root===undefined) continue;
+        if (root!==null) {
           if (sliding.has(d) || d.age<120) restoreFriction(d);
           continue;
         }
@@ -455,20 +483,18 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
             continue;
           }
         }
-        sliding.add(d);
-        d.quiet=0;
-        d.body.setBodyType(R.RigidBodyType.Dynamic,true);
-        d.body.wakeUp();
-        for (let i=0;i<d.body.numColliders();i++) {
-          const c=d.body.collider(i);
-          c.setFriction(0);
-          c.setFrictionCombineRule(R.CoefficientCombineRule.Min);
-        }
+        slide(d);
+        wake(d);
       }
     }
     return hits;
   }
 
+  function stable() {
+    if (held) return false;
+    for (const d of debris) if (!d.body.isFixed() && !d.body.isSleeping()) return false;
+    return true;
+  }
   function save(): DebrisSave[] {
     return Array.from(debris, d => {
       const {x,y,z} = d.body.translation(), q = d.body.rotation();
@@ -503,10 +529,6 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       held?.body.setGravityScale(1,true);
       held = undefined;
     },
-    stable() {
-      if (held) return false;
-      for (const d of debris) if (!d.body.isFixed() && !d.body.isSleeping()) return false;
-      return true;
-    },
+    stable,
   };
 }
