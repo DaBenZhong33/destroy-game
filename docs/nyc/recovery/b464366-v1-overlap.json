@@ -1,0 +1,305 @@
+{
+  "previewHash": "e6a55b9bcb8920089ac82099a6467de0b08509fd4f1878cd512159b5b9e2cec9",
+  "channel": "chrome",
+  "boots": [
+    {
+      "pid": 79920,
+      "version": "158.0.8127.37",
+      "exited": true
+    },
+    {
+      "pid": 82544,
+      "version": "158.0.8127.37",
+      "exited": true
+    }
+  ],
+  "id": "front/b464366-v1",
+  "route": "overlap",
+  "height": 1.6,
+  "direct": false,
+  "hits": [
+    {
+      "tick": 0,
+      "id": "front/b284703-v1",
+      "from": [
+        -5.4,
+        1.79,
+        23.962994
+      ],
+      "aim": [
+        -7.663,
+        1.2,
+        23.962994
+      ],
+      "source": "front/b284703-v1/o/16"
+    },
+    {
+      "tick": 30,
+      "id": "front/b464366-v1",
+      "from": [
+        -30.196006,
+        1.79,
+        5.85
+      ],
+      "aim": [
+        -30.196006,
+        1.4,
+        8.022
+      ],
+      "source": "front/b464366-v1/r/383"
+    },
+    {
+      "tick": 126,
+      "id": "front/b284703-v1",
+      "from": [
+        -5.4,
+        1.79,
+        30.372005
+      ],
+      "aim": [
+        -7.593,
+        1.4,
+        30.372005
+      ],
+      "source": "front/b284703-v1/o/0"
+    },
+    {
+      "tick": 156,
+      "id": "front/b464366-v1",
+      "from": [
+        -24.029495,
+        1.79,
+        5.85
+      ],
+      "aim": [
+        -24.029495,
+        1.2,
+        7.9605
+      ],
+      "source": "front/b464366-v1/r/0"
+    },
+    {
+      "tick": 187,
+      "id": "front/b284703-v1",
+      "from": [
+        -5.4,
+        1.79,
+        30.372005
+      ],
+      "aim": [
+        -11.564,
+        1.6,
+        28.1505
+      ],
+      "source": "front/b284703-v1/o/3"
+    },
+    {
+      "tick": 217,
+      "id": "front/b464366-v1",
+      "from": [
+        -24.529495,
+        1.79,
+        7.35
+      ],
+      "aim": [
+        -25.3595,
+        1.6,
+        15.091
+      ],
+      "source": "front/b464366-v1/column/2"
+    },
+    {
+      "tick": 248,
+      "id": "front/b284703-v1",
+      "from": [
+        -5.4,
+        1.79,
+        30.372005
+      ],
+      "aim": [
+        -11.564,
+        1.6,
+        28.1505
+      ],
+      "source": "front/b284703-v1/column/3"
+    },
+    {
+      "tick": 278,
+      "id": "front/b464366-v1",
+      "from": [
+        -26.829495,
+        1.79,
+        7.35
+      ],
+      "aim": [
+        -27.6795,
+        1.6,
+        15.091
+      ],
+      "source": "front/b464366-v1/r/8"
+    },
+    {
+      "tick": 309,
+      "id": "front/b284703-v1",
+      "from": [
+        -5.4,
+        1.79,
+        30.372005
+      ],
+      "aim": [
+        -11.564,
+        1.6,
+        25.8305
+      ],
+      "source": "front/b284703-v1/column/1"
+    },
+    {
+      "tick": 339,
+      "id": "front/b464366-v1",
+      "from": [
+        -26.829495,
+        1.79,
+        7.35
+      ],
+      "aim": [
+        -27.6795,
+        1.6,
+        15.091
+      ],
+      "source": "front/b464366-v1/column/0"
+    }
+  ],
+  "save": {
+    "tick": 700,
+    "safe": true,
+    "stable": true,
+    "player": {
+      "x": -26.829495,
+      "y": 0.15000000000000002,
+      "z": 7.35,
+      "yaw": 3.032225225849078,
+      "pitch": -0.024393147352115268
+    },
+    "bodies": 471,
+    "cuts": 93,
+    "sha256": "3841a6525eb44c7fc69984f9a8596b5ea6c5a99ad2f5c8eeef33e386ee3d41fd",
+    "bytes": 607938,
+    "manual": "3841a6525eb44c7fc69984f9a8596b5ea6c5a99ad2f5c8eeef33e386ee3d41fd",
+    "auto": "3841a6525eb44c7fc69984f9a8596b5ea6c5a99ad2f5c8eeef33e386ee3d41fd",
+    "before": "3841a6525eb44c7fc69984f9a8596b5ea6c5a99ad2f5c8eeef33e386ee3d41fd",
+    "source": "manual",
+    "cleared": true
+  },
+  "drops": {
+    "trim": -0.15870836651715095,
+    "side": 7.932060148794819,
+    "wall": -0.3026976733151052,
+    "window": -0.3997156344523954,
+    "column": 8.601845850031419,
+    "beam": 9.834881610683896,
+    "slab": 7.525590442826718,
+    "roof": 14.27857169024743
+  },
+  "rooted": 471,
+  "before": {
+    "player": {
+      "x": -26.829495,
+      "y": 0.15000000000000002,
+      "z": 7.35,
+      "yaw": 3.032225225849078,
+      "pitch": -0.024393147352115268
+    },
+    "upper": 0,
+    "supported": 32720,
+    "supportHash": "f6c2b26d3537c0dce5dce472128c24a25f16da012f1a32f327f508e4c391e5db",
+    "missing": 1353,
+    "missingHash": "afad8e1bce3060bd49a76759c00e0015096e1e7f82fa6b0ed80b95f40abfcd5b",
+    "cutsHash": "7f643d83f29945547c0550ee2fc853c6b581838fc97d89a4b03bb93954b17020",
+    "damageHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "retainedHash": "aa2fa46337b9c6f35fba88cbc9a84637d41cc69124b2724655607eb9b91736cc",
+    "retainedBoxes": 0,
+    "sourcesHash": "e1cfbac28d7625851c42a91dcd72d8043bfd70f5889ed712c752eb3cf204590b",
+    "bodies": 471,
+    "boxes": 2659,
+    "owners": {
+      "b284703-v1": 1311,
+      "b464366-v1": 1348
+    }
+  },
+  "after": {
+    "player": {
+      "x": -26.829495,
+      "y": 0.15000000000000002,
+      "z": 7.35,
+      "yaw": 3.032225225849078,
+      "pitch": -0.024393147352115268
+    },
+    "upper": 0,
+    "supported": 32720,
+    "supportHash": "f6c2b26d3537c0dce5dce472128c24a25f16da012f1a32f327f508e4c391e5db",
+    "missing": 1353,
+    "missingHash": "afad8e1bce3060bd49a76759c00e0015096e1e7f82fa6b0ed80b95f40abfcd5b",
+    "cutsHash": "7f643d83f29945547c0550ee2fc853c6b581838fc97d89a4b03bb93954b17020",
+    "damageHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "retainedHash": "aa2fa46337b9c6f35fba88cbc9a84637d41cc69124b2724655607eb9b91736cc",
+    "retainedBoxes": 0,
+    "sourcesHash": "e1cfbac28d7625851c42a91dcd72d8043bfd70f5889ed712c752eb3cf204590b",
+    "bodies": 471,
+    "boxes": 2659,
+    "owners": {
+      "b284703-v1": 1311,
+      "b464366-v1": 1348
+    }
+  },
+  "errors": {
+    "position": 0,
+    "rotation": 0,
+    "collision": 0
+  },
+  "passage": {
+    "point": [
+      -26.818880217639737,
+      0.15000000000000002,
+      7.449435036055931
+    ],
+    "actual": [
+      -26.818880217639737,
+      0.15000000000000002,
+      7.399717518027965
+    ],
+    "staticSafe": true,
+    "safe": false,
+    "blocked": true
+  },
+  "continued": {
+    "id": "front/b464366-v1/slab/99",
+    "from": [
+      -26.829495,
+      1.79,
+      7.35
+    ],
+    "aim": [
+      -26.2011184213232,
+      3.7241665220671294,
+      13.236380486832955
+    ],
+    "tool": 1,
+    "before": 1.7385597843749971,
+    "after": 1.3774826460941376
+  },
+  "adjacent": {
+    "id": "front/b284703-v1",
+    "drops": {
+      "slab": 6.1641251365798135,
+      "side": 2.3541156602195774,
+      "roof": 11.90980268220285,
+      "column": 7.09695732625899,
+      "beam": 8.440537833531453,
+      "wall": 2.431077425086795,
+      "trim": 2.318813499882071,
+      "window": 2.409045658204908
+    },
+    "before": 262.74677555367106,
+    "after": 262.74677555367106
+  }
+}

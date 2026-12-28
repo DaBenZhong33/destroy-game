@@ -1,0 +1,144 @@
+{
+  "previewHash": "e6a55b9bcb8920089ac82099a6467de0b08509fd4f1878cd512159b5b9e2cec9",
+  "channel": "chrome",
+  "boots": [
+    {
+      "pid": 83596,
+      "version": "158.0.8127.37",
+      "exited": true
+    },
+    {
+      "pid": 82900,
+      "version": "158.0.8127.37",
+      "exited": true
+    }
+  ],
+  "id": "front/b510185-v1",
+  "route": "local",
+  "height": 1.6,
+  "direct": false,
+  "hits": [
+    {
+      "from": [
+        -5.4,
+        1.79,
+        -22.643977535527387
+      ],
+      "aim": [
+        -7.8415,
+        0.92,
+        -22.643977535527387
+      ],
+      "tool": 1,
+      "tick": 340,
+      "id": "front/b510185-v1/o/11"
+    }
+  ],
+  "save": {
+    "tick": 467,
+    "safe": true,
+    "stable": true,
+    "player": {
+      "x": -5.399999999999998,
+      "y": 0.15000000000000002,
+      "z": -22.64397753552739,
+      "yaw": 1.5707963267948981,
+      "pitch": -0.3423102295040216
+    },
+    "bodies": 1,
+    "cuts": 13,
+    "sha256": "5230decb5b1214519945e515dbaa195ae38fc30d99bb93e4cde3ffcfd7adc043",
+    "bytes": 2935,
+    "manual": "5230decb5b1214519945e515dbaa195ae38fc30d99bb93e4cde3ffcfd7adc043",
+    "auto": "5230decb5b1214519945e515dbaa195ae38fc30d99bb93e4cde3ffcfd7adc043",
+    "before": "6cbb0e7fa832b65b6adf98e83d435d712823d90824a0cc66dbb47a5a90222b79",
+    "source": "current",
+    "cleared": true
+  },
+  "drops": {},
+  "rooted": 1,
+  "before": {
+    "player": {
+      "x": -5.399999999999998,
+      "y": 0.15000000000000002,
+      "z": -22.64397753552739,
+      "yaw": 1.5707963267948981,
+      "pitch": -0.3423102295040216
+    },
+    "upper": 2076,
+    "supported": 33833,
+    "supportHash": "2d1690c88bddcc0cdf5fa5b08d4ff4274123093c9e62ff9f583788db4d556e22",
+    "missing": 2,
+    "missingHash": "d5c1bf1ff97056e1c66306ea70636fbb000110561622c2e2ee9fb076fafe0dde",
+    "cutsHash": "eabe75a3a8d4e1a408db04b0f8fecedfbb80f365ea4984d7fb66a527786e53bc",
+    "damageHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "retainedHash": "338fd707e412ffd0af469343a0408ec355fd1d9a671d541d2834a8f5bc023a75",
+    "retainedBoxes": 0,
+    "sourcesHash": "e206a7560afb836acceca83ad4de21776736ea737162eb00e1e469986a90cdb8",
+    "bodies": 1,
+    "boxes": 2,
+    "owners": {
+      "b510185-v1": 2
+    }
+  },
+  "after": {
+    "player": {
+      "x": -5.399999999999998,
+      "y": 0.15000000000000002,
+      "z": -22.64397753552739,
+      "yaw": 1.5707963267948981,
+      "pitch": -0.3423102295040216
+    },
+    "upper": 2076,
+    "supported": 33833,
+    "supportHash": "2d1690c88bddcc0cdf5fa5b08d4ff4274123093c9e62ff9f583788db4d556e22",
+    "missing": 2,
+    "missingHash": "d5c1bf1ff97056e1c66306ea70636fbb000110561622c2e2ee9fb076fafe0dde",
+    "cutsHash": "eabe75a3a8d4e1a408db04b0f8fecedfbb80f365ea4984d7fb66a527786e53bc",
+    "damageHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "retainedHash": "338fd707e412ffd0af469343a0408ec355fd1d9a671d541d2834a8f5bc023a75",
+    "retainedBoxes": 0,
+    "sourcesHash": "e206a7560afb836acceca83ad4de21776736ea737162eb00e1e469986a90cdb8",
+    "bodies": 1,
+    "boxes": 2,
+    "owners": {
+      "b510185-v1": 2
+    }
+  },
+  "errors": {
+    "position": 0,
+    "rotation": 0,
+    "collision": 0
+  },
+  "passage": {
+    "point": [
+      -7.249200415599036,
+      0,
+      -22.549904677837866
+    ],
+    "actual": [
+      -7.249200415599036,
+      0,
+      -22.549904677837866
+    ],
+    "staticSafe": true,
+    "safe": true,
+    "blocked": false
+  },
+  "continued": {
+    "id": "front/b510185-v1/o/449",
+    "from": [
+      -5.399999999999998,
+      1.79,
+      -22.64397753552739
+    ],
+    "aim": [
+      -8.304336489390657,
+      0.29801550471650895,
+      -22.592637455151973
+    ],
+    "tool": 1,
+    "before": 0.011119615684714642,
+    "after": 0
+  }
+}
