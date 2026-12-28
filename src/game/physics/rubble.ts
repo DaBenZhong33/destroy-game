@@ -1,5 +1,5 @@
 import R from '@dimforge/rapier3d-compat';
-import {grounding} from './grounding.ts';
+import {grounding,supportNormal,supportQuery} from './grounding.ts';
 import {Box3, Matrix4, Quaternion, Vector3} from 'three/webgpu';
 import {cast, type Point} from '../destruction/damage.ts';
 import {areaCut, carve, chiselCut, retune, type Cut} from '../destruction/fracture.ts';
@@ -128,6 +128,8 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
   const syncedSleep=new WeakSet<Debris>();
   const iterations = physics.numSolverIterations;
   const owners = new Map<number, {piece: Debris; box: Part}>();
+  const nearby=supportQuery(physics);
+  const supports=new Set<{base:Debris; top:Debris; box:R.Collider; other:R.Collider}>();
   const contacts = new Map<Debris, {box: Part; point: Vector3; speed: number; energy: number}>();
   const strikes = new Map<string, Strike>();
   let held: Debris | undefined;
@@ -235,6 +237,26 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     d.quiet = 0;
     if (d.body.isFixed()) d.body.setBodyType(R.RigidBodyType.Dynamic,true);
     d.body.wakeUp();
+  }
+  function wakeBase(base: Debris) {
+    // 底座尚未移动时只记录它原本托住的静止件，侧接触和包围盒空隙不算。
+    nearby(base.body,(box,other)=>{
+      const top=owners.get(other.handle)?.piece;
+      if (!top || top===base || !(top.body.isFixed() || top.body.isSleeping())) return;
+      if (supportNormal(box,other)>0) supports.add({base,top,box,other});
+    });
+    wake(base);
+  }
+  function checkSupports() {
+    // 撞击不一定移走支点。只在实际失托时向上接续追踪，不等松手或全场停稳。
+    for (const link of supports) {
+      const {base,top,box,other}=link;
+      if (debris.has(top) && (top.body.isFixed() || top.body.isSleeping())) {
+        if (!debris.has(base) || supportNormal(box,other)<=0) wakeBase(top);
+        else if (!base.body.isFixed() && !base.body.isSleeping()) continue;
+      }
+      supports.delete(link);
+    }
   }
   function slide(d: Debris) {
     sliding.add(d);
@@ -485,12 +507,12 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
         else d.quiet = 35;
       }
     }
+    if (supports.size) checkSupports();
     for (const [d,{box,point,speed,energy}] of contacts) {
       stats.impacts++;
       impact(box,[point.x,point.y,point.z],speed);
       if (split(d,box,point,speed,energy)) stats.splits++;
-      // 未达到断裂阈值的有效撞击也要解除固定，让后续接触继续参与求解。
-      else if (d.body.isFixed() || d.body.isSleeping()) wake(d);
+      else if (d.body.isFixed() || d.body.isSleeping()) wakeBase(d);
     }
     contacts.clear();
     const hits = [...strikes.values()];
@@ -538,6 +560,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
   }
   function reset(saved: DebrisSave[] = []) {
     for (const d of debris) remove(d);
+    supports.clear();
     contacts.clear();
     strikes.clear();
     stats.impacts = stats.splits = 0;
