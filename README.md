@@ -65,6 +65,8 @@ node scripts/bake-model.mjs examples/portal.obj checks/portal.json examples/port
 
 - `node scripts/check-sample.mjs` 在离线预览核对两种屏幕上的原街角往返、真实楼号、楼高与全部 24 处导览。加 `--webgl` 复测兼容后端。数据制作与复算见[档案说明](docs/nyc/archive.md)。
 - `node scripts/nyc/collapse.mjs`：从离线预览逐栋实击，默认输出到 `checks/collapse/`；可附楼号数字单独重测。证据更新和校验见[V2.12](docs/milestones/V2.12.md#逐栋取证)。
+- `node scripts/nyc/recovery.mjs`：逐栋备份、关闭浏览器重开并续拆；加 `--multi` 验证双楼归属。合入版证据见[逐栋恢复](docs/nyc/recovery/0fa7d6ad679c/README.md)。
+- `node scripts/nyc/load-bench.mjs --out repeat`：独占机器测单楼、双楼连续及重叠坍塌各三轮。构建、采样与复算见[物理负载协议](docs/nyc/loads/README.md#复测)。
 
 - `node scripts/check-workshop.mjs`：构建预览后，桌面和触屏测试 OBJ 导入、修改材质、切削、切换存档、水塔试拆、重建及预制 JSON 导入。
 

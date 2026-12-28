@@ -1,5 +1,7 @@
 # NYC-031 物理负载基线
 
+**V2.13 合入版：** [统一验收](#滑移整改复验)与[独立复审](#独立复审)使用相同预览，作为室内装配前的对照。下文保留优化前和各阶段的原始结果。
+
 [固定协议](../../../scripts/nyc/load-route.mjs)使用 orchard20-5 完好街区。Windows 11 10.0.26200，i7-14700、GT 730 驱动 30.0.14.7298，Chrome 158.0.8127.37 硬件 WebGPU（nvidia kepler，fallback=false），Node 24.18.0。离线低画质，1280×720，每轮新页面预热 2 秒。按单栋、连续、重叠顺序独占执行，每类三轮。每轮平均 ≥ 30 FPS、最近秩 P99 ≤ 66.7 ms、最长帧 ≤ 500 ms，按未取整值判断。
 
 ## 固定操作
@@ -145,3 +147,17 @@ node scripts/nyc/load-report.mjs docs/nyc/loads/budget docs/nyc/loads/slide
 **轨迹差异。** 对照 support，九轮命中记录相同。截取至末个活跃步后一步、去掉 physicsMs 和 solveMs，单楼每轮 869 步、重叠每轮 803 步一致。连续每轮前 1,808 步一致，随后本版活跃数先降到零，截取长度由 1,845 变为 1,809；新接触少 1 次，候选 141、有效 40 和末步计数、屋顶位移不变。不能称九轮轨迹完全相同。
 
 **性能风险。** 重叠最差 P99 从 budget 33.5 到 support 66.6，再到本次 66.1 毫秒，距 66.7 毫秒仅 0.6。三轮平均帧率的算术均值约 55.13 → 49.66 → 48.03 FPS，最长帧本轮为重叠第 3 轮 215.9 毫秒。达标不代表没有卡顿，三轮不足以将耗时差归因于某次改动。
+
+## 独立复审
+
+合入版 `b0d8144` 按同一协议独占机器重新采样，预览和路线哈希与 `slide` 一致。以下为逐帧、逐步原始数据，按未取整值判定各轮均通过。
+
+| 负载 | 三轮原始记录 | 三轮平均 FPS | 最差 P99 ms | 最长帧 ms |
+| --- | --- | ---: | ---: | ---: |
+| 单楼 | [1](review/single-1.json.gz)、[2](review/single-2.json.gz)、[3](review/single-3.json.gz) | 58.11 | 49.9 | 166.5 |
+| 连续 | [1](review/serial-1.json.gz)、[2](review/serial-2.json.gz)、[3](review/serial-3.json.gz) | 58.38 | 33.8 | 166.9 |
+| 重叠 | [1](review/overlap-1.json.gz)、[2](review/overlap-2.json.gz)、[3](review/overlap-3.json.gz) | 50.82 | 50.1 | 249.9 |
+
+连续每轮保留前楼 1,285 个残骸盒，重叠每轮有 151 步两栋屋顶同时运动。与 `slide` 逐轮核对命中，并截取至末个活跃步的下一步，去掉 `physicsMs`、`solveMs` 后共 10,443 步记录一致。两批采样均有长帧，不能以较低的一次 P99 替代另一批实测。
+
+复算两批同版结果：`node scripts/nyc/load-report.mjs docs/nyc/loads/slide docs/nyc/loads/review`。该命令读取留证，不重新采样。

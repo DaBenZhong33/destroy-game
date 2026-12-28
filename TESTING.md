@@ -35,7 +35,14 @@
 | [模板街景](docs/nyc/streetscape.md) | 四段稳定重算、定制优先、33 个店铺入口、两条街步行通过路口、全量街具隔离抽测；两后端桌面实击两种灯杆、失托、重开续拆与跨布局拒档 | streetscape.test、props.test、check-sample、check-parts --sample、check-streetscape |
 | [实楼坍塌](docs/nyc/collapse/README.md) | 20 栋逐一从完好做局部和整楼路线；核对真实命中、全程逐步限速与抬升上限、逐层残留和实际触底链、接触归因、通行、停稳净空、手动备份、导出、复击及重建槽。另验整楼纯失托、无接触、搬运和运动中重建 | `node scripts/nyc/collapse.mjs` 单独串行运行；nyc-collapse、nyc-impact、nyc-grounding、nyc-high-save、locomotion、sample-debris 单测 |
 
-实楼多楼坍塌按[九轮负载协议](docs/nyc/loads/README.md)独占采样；逐栋重开续拆、双楼归属和导入兼容按[恢复专项](docs/nyc/recovery/README.md)验证。[室内验收](docs/milestones/V2.14.md)还需逐栋步行进出、上下楼、破坏后离楼返回和重开续拆，并复测坍塌性能。现有街面导览和原街角样板不覆盖这些项目。
+实楼多楼坍塌按[九轮负载协议](docs/nyc/loads/README.md#复测)独占采样；逐栋重开续拆、双楼归属和导入兼容按[恢复专项](docs/nyc/recovery/0fa7d6ad679c/README.md#复现)验证。两项均独立于发布回归。[室内验收](docs/milestones/V2.14.md)还需逐栋步行进出、上下楼、破坏后离楼返回和重开续拆，并复测坍塌性能。现有街面导览和原街角样板不覆盖这些项目。
+
+复核 [V2.13 合入版](docs/nyc/slide-recheck.md#独立复审)时，在项目根目录运行以下命令。第一条按本地预览哈希读取恢复记录，第二条只对比归档数据。两者均不会重新采样，也不能证明其他预览版本达标。
+
+```powershell
+node scripts/nyc/recovery-report.mjs
+node scripts/nyc/load-report.mjs docs/nyc/loads/slide docs/nyc/loads/review
+```
 
 灯牌、店招、雨棚、遮挡、运动和耐久专项在 WebGPU 与 WebGL 2 下分别跑桌面和竖屏触控。竖屏为浏览器模拟，不替代真机测试；竖屏遮挡专项用触屏精凿键。check-touch-tools 检查小屏布局及夹持，check-look 检查锁定、输入取消和起跳落锤投影。逐件抽测隔离周围物体，不证明物件在游戏内一定可见、可达，也无法发现没注册的独立渲染模型。
 
