@@ -1,12 +1,7 @@
 # 开发交接
 
-**当前：[V2.13](milestones/V2.13.md) NYC-034 已合入 14d7f5b 和 47c6c86。** A 复核 [40 份跨进程恢复](nyc/recovery/README.md)与 7,434 个刚体、50,434 个残骸盒，沿用 V2.12 留证路线 38 组及另改 2 组。接续 NYC-035，同协议硬件九轮与发布回归。不可提前进入 V2.14。
+**[V2.13](milestones/V2.13.md) 统一验收未通过。** 候选只在 `codex/v2-13-benchmark`，基础分支仍为 594bd9f。B/C/D 已依次集成至 A，未推送。下一步原对话独立复审，不进 V2.14。
 
-**[V2.12 审查修复](milestones/V2.12.md#审查修复)已合并至 `codex/v2-foundation`。** 合入版本 `0242527` 包含动态坍塌、第一人称交互及六项修复。预览 `ad785b6` 已重新取证。完整发布复跑 39 项通过，[硬件基准](milestones/V2.12.md#候选硬件复测)持续拆除三轮 P99 超限，暂不按性能达标交付。实际设备的视角失控反馈仍需玩家复核；如复现，查看 `#check` 的 `preview.look` 与 `preview.lastSwing`。
-
-- [跨栋接缝](nyc/structure.md#跨栋接缝)已修复，重跑 `node scripts/check-parts.mjs --sample` 检查离线实体盒。原布局 4 与 4-demo 不兼容，保留旧库。
-- [新证据](nyc/collapse/README.md)覆盖 40 次停稳原位备份、导出和复击重建，44,298 步无异常抬升。默认路线 36/40，通过[变更瞄点补测](milestones/V2.12.md#回归)另外 4 条。保留 [I-10](ISSUES.md) 原路线及无根件限制。此为 V2.12 留证，重开见上。
-- 类型检查、234 项单测、日常回归、夹取重建和双后端 [127667 坍塌输入](../scripts/nyc/collapse-controls.mjs)通过。[碰撞](../tests/locomotion.test.mjs)覆盖斜门、宽堆、低门和薄残骸；[真人控制](../tests/player-motion.test.mjs)另测起停、跳跃和翻越，未测触屏真机。
-- [街景记录](nyc/streetscape.md)区分快照与模板。保留[墙角](milestones/V2.9.md#缺陷回归)与[地面](modules/destruction.md)回归，原街角与实楼分库。
-- 离线预览 `#sample`、`#sample&custom` 分别使用 orchard20-5 和 orchard20-5-demo。拒绝其他布局的旧档；同布局 V2.11 档仅在内存中迁移，不回写。
-- [已知限制](ISSUES.md)：结构是游戏推断，预留洞口不代表通行。未装配通用室内。
+- [逐栋结果、合入与失败复现](nyc/physics-acceptance.md)：结构与 V2.12 实击引用原证据；本版 40 组重开续拆通过，沿用留证参数 38 组、追加补测 2 组。运行 `node scripts/nyc/recovery-report.mjs` 复核。默认参数与双楼临街墙限制见 [I-10](ISSUES.md)。
+- [硬件前后对照](nyc/loads/README.md#集成后)：`node scripts/nyc/load-report.mjs docs/nyc/loads/before docs/nyc/loads/after` 退出 1，重叠三轮 P99 83.4、83.3、83.3 毫秒。复审重点是高负载求解、受撞唤醒和帧尾耗时；修改后须独占硬件重跑原协议。
+- 最终离线预览哈希与重开取证一致。类型检查、252 项单测、完整发布回归 39 项通过。实楼与定制场景保留 orchard20-5 和 orchard20-5-demo；旧布局拒绝，同布局旧档仅在内存迁移。未测触屏真机、全街区同时坍塌或通用室内。
