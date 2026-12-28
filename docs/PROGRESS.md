@@ -1,6 +1,6 @@
 # 当前进度
 
-**[V2.13](milestones/V2.13.md) 第二轮整改复验中。** `6aafca8` 合入 A，[I-11](nyc/slide-recheck.md) 509883 默认 1.6 米两次均在 1,400 步停稳，P1 外部 4/4、267 项单测及日常通过。[原参数恢复](nyc/recovery/0fa7d6ad679c/README.md) 40/40、双楼与兼容通过；发布和硬件待复验。
+**[V2.13](milestones/V2.13.md) 第二轮整改约定路线通过，待独立复审。** `6aafca8` 合入 A，[I-11](nyc/slide-recheck.md) 509883 默认 1.6 米两次均在 1,400 步停稳，P1 外部 4/4、267 项单测及日常通过。[原参数恢复](nyc/recovery/0fa7d6ad679c/README.md) 40/40、双楼与兼容通过；发布 39 项、[硬件九轮](nyc/loads/README.md#滑移整改复验)达标。重叠最差 P99 66.1 毫秒，仍有卡顿风险，I-10 旧失败保留，不进 V2.14。
 
 **[V2.13](milestones/V2.13.md) 原候选 0b951a6 独立复审未通过。** [P1 撞走底座](nyc/support-recheck.md)随 29e1225 合入 A，外部复现 4/4、7 项专项、263 项单测及日常通过。[NYC-034 复验](nyc/recovery/623d0101ad5c/README.md)原参数 39/40，509883 首次及复跑超时，1.8 米补测通过。完整发布 39 项及[九轮](nyc/loads/README.md#失托整改复验)通过；重叠最差 P99 66.6 毫秒。NYC-035 未通过，留在 V2.13。
 
