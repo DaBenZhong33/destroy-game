@@ -118,13 +118,17 @@ type Cell = {width: number; height: number; depth: number; matrix?: Matrix4};
 type Emit = (part: Part, cut: Cut, x: number, y: number, z: number, cell: Cell) => void;
 type Scatter = (part: Part, cut: Cut, dir: Vector3, x: number, y: number, z: number, cell: Cell) => void;
 type Strike = {id:string; source:string; serial:number; point:[number,number,number]; speed:number; mass:number};
+type SupportLink = {box:R.Collider; other:R.Collider; base?:Debris; previous?:SupportLink};
+type Slide = {path?:SupportLink; steps:number; retry:number};
 const minSpeed = 2.65;
+const quietSteps = 42;
+const supportRetrySteps = 7;
 export function createRubble(world: WorldState, physics: R.World, impact: Impact, scatter?: Scatter,
                              fixedId?:(handle:number)=>string|undefined) {
   const {debris} = world;
   const sample=world.blueprint.parts.some(p=>p.role);
   const roots=()=>grounding(physics,debris,fixedId);
-  const sliding=new WeakSet<Debris>();
+  const sliding=new Map<Debris,Slide>();
   const syncedSleep=new WeakSet<Debris>();
   const iterations = physics.numSolverIterations;
   const owners = new Map<number, {piece: Debris; box: Part}>();
@@ -207,7 +211,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     }
   }
   function freeze(d: Debris) {
-    // 固定后不再计龄；无根件仍须等整堆支撑复核通过才结束解困滑移。
+    // 固定后不再计龄；解困件仍须确认接地才恢复摩擦。
     if (d.age<120 && !sliding.has(d)) restoreFriction(d);
     d.body.setLinvel(d.velocity.setScalar(0),false);
     d.body.setAngvel(d.spin.setScalar(0),false);
@@ -259,11 +263,63 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     }
   }
   function slide(d: Debris) {
-    sliding.add(d);
+    sliding.set(d,{steps:0,retry:0});
     for (let i=0;i<d.body.numColliders();i++) {
       const c=d.body.collider(i);
       c.setFriction(0);
       c.setFrictionCombineRule(R.CoefficientCombineRule.Min);
+    }
+  }
+  function resting(d: Debris) {
+    return d!==held && !contacts.has(d) && (d.body.isFixed() || d.body.isSleeping());
+  }
+  // 固定残骸本身不是根。只沿局部向下接触找一条到静态面的路径，互托不能自证接地。
+  function findSupport(start: Debris) {
+    const queue=new Map<Debris,SupportLink|undefined>([[start,undefined]]);
+    let root:SupportLink|undefined;
+    for (const [piece,previous] of queue) {
+      nearby(piece.body,(box,other)=>{
+        if (root) return;
+        const base=owners.get(other.handle)?.piece;
+        if (base) {
+          if (queue.has(base) || !resting(base)) return;
+        } else {
+          const body=other.parent();
+          if (body && !body.isFixed()) return;
+        }
+        if (supportNormal(box,other)>=0) return;
+        const link={box,other,base,previous};
+        if (base) queue.set(base,link);
+        else root=link;
+      });
+      if (root) return root;
+    }
+  }
+  function intact(path: SupportLink) {
+    for (let link:SupportLink|undefined=path;link;link=link.previous) {
+      const {box,other,base}=link;
+      if (!box.isValid() || !other.isValid() || !box.isEnabled() || !other.isEnabled() ||
+          box.isSensor() || other.isSensor()) return false;
+      const body=other.parent();
+      if (base ? !resting(base) : body && !body.isFixed()) return false;
+      if (supportNormal(box,other)>=0) return false;
+    }
+    return true;
+  }
+  function checkSlides() {
+    for (const [d,state] of sliding) {
+      if (d===held || contacts.has(d) || (state.path && !intact(state.path))) {
+        state.path=undefined;
+        state.steps=state.retry=0;
+        continue;
+      }
+      // 无根时降低局部搜索频率；找到后逐步复核原链，换支点不累计。
+      if (!state.path) {
+        if (state.retry>0) { state.retry--; continue; }
+        state.path=findSupport(d);
+        if (!state.path) { state.retry=supportRetrySteps-1; continue; }
+      }
+      if (++state.steps>=quietSteps) restoreFriction(d);
     }
   }
   function wakeStack(sources: Box3[]) {
@@ -298,6 +354,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     wakeStack([new Box3().setFromCenterAndSize(vector(bladePart),new Vector3(width,height,depth)).applyMatrix4(matrix)]);
   }
   function remove(d: Debris) {
+    sliding.delete(d);
     if (d === held) held = undefined;
     for (let i = 0; i < d.body.numColliders(); i++) owners.delete(d.body.collider(i).handle);
     physics.removeRigidBody(d.body);
@@ -305,10 +362,11 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
   }
   function replace(d: Debris, children: Part[][], level: number) {
     const v = vector(d.body.linvel()), w = vector(d.body.angvel()), center = vector(d.body.worldCom());
+    const wasSliding=sliding.has(d);
     remove(d);
     for (const boxes of children) {
       const child = spawn(boxes,level,v,w,d.matrix);
-      if (sliding.has(d)) slide(child);
+      if (wasSliding) slide(child);
       // 每片继承求解后原刚体在新质心处的速度，不施加额外分离冲量。
       child.velocity.copy(w).cross(vector(child.body.worldCom()).sub(center)).add(v);
       child.body.setLinvel(child.velocity,true);
@@ -502,12 +560,13 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
         d.anchor.copy(pos);
         d.facing.copy(rotation);
         d.quiet = 0;
-      } else if (++d.quiet >= 42 && !contacts.has(d)) {
+      } else if (++d.quiet >= quietSteps && !contacts.has(d)) {
         if (supported(d)) freeze(d);
-        else d.quiet = 35;
+        else d.quiet = quietSteps-supportRetrySteps;
       }
     }
     if (supports.size) checkSupports();
+    if (sliding.size) checkSlides();
     for (const [d,{box,point,speed,energy}] of contacts) {
       stats.impacts++;
       impact(box,[point.x,point.y,point.z],speed);
