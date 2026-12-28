@@ -5,7 +5,7 @@ import {cast, type Point} from '../destruction/damage.ts';
 import {areaCut, carve, chiselCut, retune, type Cut} from '../destruction/fracture.ts';
 import {connected} from '../destruction/connectivity.ts';
 import {structural} from '../destruction/structure.ts';
-import {clusters, roadside} from '../destruction/assemblies.ts';
+import {assemblyId, clusters, roadside} from '../destruction/assemblies.ts';
 import {materials} from '../engine/materials.ts';
 import {sourceSlice} from '../world/awning.ts';
 import {bladePart} from '../world/blade.ts';
@@ -47,23 +47,40 @@ export type BladeMotion = Motion & {handle:number};
 // 取步前接触点的法向相对速度；步后线速已被求解器抵消，质心线速也无法表示翻转。
 export function closingContact(world:R.World, a:R.Collider, b:R.Collider, first?:Motion, second?:Motion) {
   let speed = 0, point: Vector3 | undefined;
-  const delta = new Vector3();
-  function normalSpeed(d:Motion | undefined, p:Point, n:Point) {
-    if (!d) return 0;
-    return delta.subVectors(p,d.com).crossVectors(d.spin,delta).add(d.velocity).dot(n);
-  }
+  const rotating = first?.spin.lengthSq() || second?.spin.lengthSq();
   world.contactPair(a,b,(m,flipped)=>{
     // 预测接触可能只有近邻而没有冲量。
+    const count = m.numSolverContacts();
+    if (!count) return;
+    const contacts = m.numContacts();
     let active = false;
-    for (let i=0; i<m.numContacts(); i++) {
+    for (let i=0; i<contacts; i++) {
       if (m.contactImpulse(i)>0) { active=true; break; }
     }
     if (!active) return;
     const n = m.normal();
-    for (let i=0; i<m.numSolverContacts(); i++) {
-      const p = m.solverContactPoint(i)!;
-      const closing = (normalSpeed(first,p,n)-normalSpeed(second,p,n)) * (flipped ? -1 : 1);
-      if (closing > speed) { speed = closing; point = vector(p); }
+    const sign = flipped ? -1 : 1;
+    // 纯平移时同一流形各点等速，沿用首个点；旋转时仍比较所有棱角。
+    if (!rotating) {
+      const closing = ((first?.velocity.dot(n) ?? 0)-(second?.velocity.dot(n) ?? 0))*sign;
+      if (closing > speed) {
+        speed = closing;
+        point = vector(m.solverContactPoint(0)!);
+      }
+      return;
+    }
+    const delta = new Vector3(), candidate = new Vector3();
+    function normalSpeed(d:Motion | undefined, p:Point) {
+      if (!d) return 0;
+      return delta.subVectors(p,d.com).crossVectors(d.spin,delta).add(d.velocity).dot(n);
+    }
+    for (let i=0; i<count; i++) {
+      const p = m.solverContactPoint(i,candidate)!;
+      const closing = (normalSpeed(first,p)-normalSpeed(second,p)) * sign;
+      if (closing > speed) {
+        speed = closing;
+        (point ??= new Vector3()).copy(p);
+      }
     }
   });
   if (point) return {point,speed};
@@ -357,8 +374,13 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     replace(d,roadside(box.id) ? clusters(boxes) : connected(boxes),level);
     return true;
   }
+  const buildingBoxes = new Map<string,number>();
+  const heavyLoad = 220, denseBodies = 300;
   function before(target?: Vector3) {
     let active = 0, activeBoxes = 0;
+    let heavyBuildings = 0;
+    const checkDensity = sample && debris.size>denseBodies;
+    buildingBoxes.clear();
     for (const d of debris) {
       if (d.body.isFixed()) continue;
       if (d.body.isSleeping()) {
@@ -368,18 +390,28 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       }
       active++;
       activeBoxes += d.boxes.length;
+      // 单栋大堆和撞落的零星邻墙仍需原精度。按原楼号统计进入四轮档的负载。
+      if (checkDensity && heavyBuildings<2 && d.boxes[0].role) {
+        const id = assemblyId(d.boxes[0].id);
+        const prior = buildingBoxes.get(id) ?? 0;
+        const boxes = prior+d.boxes.length;
+        buildingBoxes.set(id,boxes);
+        if (prior<=2*heavyLoad && boxes>2*heavyLoad) heavyBuildings++;
+      }
       if (d === held && target) {
         const v = target.clone().sub(d.body.translation()).multiplyScalar(12).clampLength(0,8);
         d.body.setLinvel(v,true);
         d.body.setAngvel({x:0,y:0,z:0},true);
       }
-      d.velocity.copy(d.body.linvel());
-      d.spin.copy(d.body.angvel());
-      d.com.copy(d.body.worldCom());
+      d.body.linvel(d.velocity);
+      d.body.angvel(d.spin);
+      d.body.worldCom(d.com);
     }
     // 同一块残墙可带数十个碰撞盒。分级恢复求解次数，避免刚低于峰值就跳回十次。
     const load = Math.max(active,activeBoxes/2);
-    const count = Math.min(iterations,load>220 ? 4 : load>160 ? 6 : iterations);
+    // 多楼同时失稳的密集阶段才再减一轮，回落后按原档位压稳堆叠。
+    const dense = heavyBuildings>=2 && active>denseBodies && activeBoxes>1600;
+    const count = Math.min(iterations,dense ? 3 : load>heavyLoad ? 4 : load>160 ? 6 : iterations);
     if (physics.numSolverIterations!==count) physics.numSolverIterations=count;
     return active>0;
   }
