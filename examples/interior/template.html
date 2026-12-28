@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>室内样本 | 纽约街角</title>
+<style>/*CSS*/</style>
+<header>
+  <h1><i data-icon="Box"></i>室内样本</h1>
+  <nav aria-label="视图">
+    <button id="layout" aria-pressed="true"><i data-icon="PanelsTopLeft"></i>户型</button>
+    <button id="library" aria-pressed="false"><i data-icon="Armchair"></i>家具</button>
+  </nav>
+  <section id="floor">
+    <select id="building" aria-label="楼号"></select>
+    <select id="level" aria-label="楼层"></select>
+    <select id="use" aria-label="用途">
+      <option value="">推断用途</option>
+      <option value="home">测试住宅</option>
+      <option value="shop">测试商铺</option>
+      <option value="office">测试办公室</option>
+    </select>
+  </section>
+  <section id="model" hidden>
+    <button id="prev" title="上一件"><i data-icon="ChevronLeft"></i></button>
+    <select id="product" aria-label="家具"></select>
+    <button id="next" title="下一件"><i data-icon="ChevronRight"></i></button>
+  </section>
+</header>
+<main>
+  <canvas aria-label="三维剖视图"></canvas>
+  <div id="scale"></div>
+  <aside aria-label="视角工具">
+    <button id="routes" title="几何通路" aria-pressed="false"><i data-icon="Route"></i></button>
+    <button id="left" title="向左旋转"><i data-icon="RotateCcw"></i></button>
+    <button id="right" title="向右旋转"><i data-icon="RotateCw"></i></button>
+    <button id="plus" title="放大"><i data-icon="Plus"></i></button>
+    <button id="minus" title="缩小"><i data-icon="Minus"></i></button>
+    <button id="reset" title="恢复视角"><i data-icon="Scan"></i></button>
+  </aside>
+</main>
+<footer aria-live="polite">
+  <div>
+    <strong id="title"></strong>
+    <span id="stats"></span>
+  </div>
+  <div id="detail"></div>
+  <div id="diagnostics" role="status" hidden></div>
+</footer>
+<script type="application/json" id="records">/*RECORDS*/</script>
+<script>/*JS*/</script>
+</html>

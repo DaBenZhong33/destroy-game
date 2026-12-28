@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>室内漫游 | 纽约街角</title>
+<style>
+* { box-sizing:border-box }
+body {
+  margin:0; overflow:hidden; background:#283534; user-select:none; color:white;
+  font:14px/1.5 "Microsoft YaHei UI","PingFang SC",sans-serif;
+}
+#scene { width:100vw; height:100dvh; display:block; cursor:grab; touch-action:none }
+#scene:active { cursor:grabbing }
+header, aside, footer {
+  position:absolute; border:1px solid #ffffff36; border-radius:8px;
+  background:#182726da; box-shadow:0 3px 15px #121e2520; backdrop-filter:blur(10px);
+}
+header { top:18px; left:18px; display:flex; align-items:center; padding:6px; gap:5px }
+select, button {
+  min-width:0; font:inherit; color:inherit; height:36px; padding:0 6px;
+  border:0; border-radius:4px; background:#ffffff12; cursor:pointer;
+}
+select:hover, button:hover { background:#ffffff2b }
+option { background:#203539 }
+button { display:grid; place-items:center; width:36px; flex-shrink:0 }
+svg { width:18px; height:18px }
+aside { right:18px; top:18px; width:190px; padding:7px }
+#map { width:100%; aspect-ratio:1; display:block }
+#target { width:100%; margin-top:4px }
+footer { bottom:18px; left:18px; padding:10px 14px }
+strong { color:#9defd6; margin-right:11px }
+#info { font-size:12px; color:#d2dad7; margin-top:2px }
+#stick {
+  display:none; position:absolute; left:25px; bottom:30px; border-radius:50%;
+  width:118px; height:118px; border:2px solid #fffc; background:#1f343766;
+  touch-action:none; place-items:center;
+}
+#stick span { width:44px; height:44px; background:#fffe; border-radius:50%; box-shadow:0 1px 3px #0004 }
+@media (pointer:coarse) {
+  #stick { display:grid }
+  footer { left:auto; right:12px; bottom:16px; max-width:calc(100vw - 166px) }
+}
+@media (max-width:820px) {
+  body { font-size:12px }
+  header { left:8px; top:8px; gap:3px; width:calc(100% - 16px); padding:4px }
+  #building { flex:1 1 100px }
+  #level { flex:1 1 50px }
+  #use, #style { flex:1 1 72px }
+  select { padding:0 1px }
+  aside { right:8px; top:62px; width:126px; padding:3px }
+  footer { padding:7px 9px }
+  #info { font-size:11px }
+}
+@media (max-height:460px) {
+  aside { right:8px; top:62px; width:100px }
+}
+</style>
+<canvas id="scene" aria-label="第一人称漫游"></canvas>
+<header>
+  <select id="building" aria-label="楼号"></select>
+  <select id="level" aria-label="楼层"></select>
+  <select id="use" aria-label="用途">
+    <option value="">推断用途</option>
+    <option value="home">住宅</option>
+    <option value="shop">商铺</option>
+    <option value="office">办公室</option>
+  </select>
+  <select id="style" aria-label="风格"><option value="">默认风格</option></select>
+  <button id="reset" title="回到本层起点"></button>
+</header>
+<aside>
+  <canvas id="map" width="420" height="420" aria-label="楼层位置"></canvas>
+  <select id="target" aria-label="房间观察点"></select>
+</aside>
+<footer>
+  <strong id="location"></strong><span id="room"></span>
+  <div id="info"></div>
+</footer>
+<div id="stick" aria-label="移动摇杆"><span></span></div>
+<script type="application/json" id="records">/*RECORDS*/</script>
+<script>/*JS*/</script>
+</html>
