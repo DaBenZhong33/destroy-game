@@ -23,3 +23,7 @@
 - [P1 原脚本及仓内远近堆](support-recheck.md#nyc-032)复测通过，外部脚本哈希未变。实楼与非实楼分别测试原场景及读档，共 4/4；初始 Y 0.738850 米，夹持 360 步与松手再过 600 步均为 0.246431 米，均落到地面。8 米外独立堆 960 步保持固定。
 - `node scripts/nyc/rubble-510185.mjs` 八击 810 步，490 体全部有根。`node scripts/nyc/collision-overlap.mjs` 第 660 步 471 体，2,659 个材料盒与碰撞盒，34 次有效撞击。`node scripts/nyc/collapse.mjs --handling` 搬动 2.364 米，中途重建清空 141 体。
 - **仍失败**：`node scripts/nyc/collapse.mjs --full 510185` 默认整楼四项加权下降 0.147886、1.821、7.956、15.030 米。临街墙下降不足，与上轮一致，不能由八击或恢复专项代替。
+
+## NYC-034
+
+[逐栋结构、历史实击与本版恢复](recovery/0fa7d6ad679c/README.md)按 `0b951a6` 参数 40/40 通过，双楼归属与兼容隔离通过。未用 1.8 米替代 509883。两个更早的失败方案另行复现、单列留证。127667 双后端 `node scripts/nyc/collapse.mjs --controls`（另加 `--webgl`）在 60、30、10 Hz 均于第 777 步落锤。

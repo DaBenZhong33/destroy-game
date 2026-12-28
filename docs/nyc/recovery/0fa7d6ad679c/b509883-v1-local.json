@@ -1,0 +1,151 @@
+{
+  "previewHash": "0fa7d6ad679c65b4f6cc76b2657063739dccd0494bc907e428a208270bf78088",
+  "channel": "chrome",
+  "boots": [
+    {
+      "pid": 71516,
+      "version": "158.0.8127.37",
+      "exited": true
+    },
+    {
+      "pid": 20796,
+      "version": "158.0.8127.37",
+      "exited": true
+    }
+  ],
+  "id": "front/b509883-v1",
+  "route": "local",
+  "height": 1.6,
+  "direct": false,
+  "hits": [
+    {
+      "from": [
+        -5.4,
+        1.79,
+        -37.99347714268488
+      ],
+      "aim": [
+        -7.9704999999999995,
+        0.92,
+        -37.99347714268488
+      ],
+      "tool": 1,
+      "tick": 479,
+      "id": "front/b509883-v1/o/11"
+    }
+  ],
+  "settled": {
+    "tick": 656,
+    "steps": 160,
+    "changes": []
+  },
+  "save": {
+    "tick": 656,
+    "safe": true,
+    "stable": true,
+    "player": {
+      "x": -5.400000000000003,
+      "y": 0.15000000000000002,
+      "z": -37.99347714268491,
+      "yaw": 1.5707963267949077,
+      "pitch": -0.3263534467863721
+    },
+    "bodies": 1,
+    "cuts": 9,
+    "sha256": "814a88a1487f1f5206dfd3d6ddf66259c34c15cf5583cc3406623b6fe121d3db",
+    "bytes": 2676,
+    "manual": "814a88a1487f1f5206dfd3d6ddf66259c34c15cf5583cc3406623b6fe121d3db",
+    "auto": "814a88a1487f1f5206dfd3d6ddf66259c34c15cf5583cc3406623b6fe121d3db",
+    "before": "68cb7e4b8516152e133b1eed09765bedbff1b8b3753a1adf737d3e0f9da84394",
+    "source": "current",
+    "cleared": true
+  },
+  "drops": {},
+  "rooted": 1,
+  "before": {
+    "player": {
+      "x": -5.400000000000003,
+      "y": 0.15000000000000002,
+      "z": -37.99347714268491,
+      "yaw": 1.5707963267949077,
+      "pitch": -0.3263534467863721
+    },
+    "upper": 2010,
+    "supported": 33832,
+    "supportHash": "ee3e97b3c5e1852dd387b3134dfedb4a922aeb2453e63d85e43eb21f575bc325",
+    "missing": 2,
+    "missingHash": "be7bb59999c15590cc83b83ee46a69bec4dc22fd87885ce933d5bf5c7077515c",
+    "cutsHash": "4936c099777df481bd4e51998ee97d03c2dbd025e8fc7211ef8fabd9637be141",
+    "damageHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "retainedHash": "d35b7c965fde9a766931b388fa5471122fc5f49721d203b817dff2080bbcf9d7",
+    "retainedBoxes": 0,
+    "sourcesHash": "cac990697da99c12e753fdad2ec25e1336ba9ceb09c20e732b969c8032805c0e",
+    "materialsHash": "95c602bedf93086bd18a9b87d6cd47064f90a3a34592e1820bf7d7a8be2a7aef",
+    "bodies": 1,
+    "boxes": 3,
+    "owners": {
+      "b509883-v1": 3
+    }
+  },
+  "after": {
+    "player": {
+      "x": -5.400000000000003,
+      "y": 0.15000000000000002,
+      "z": -37.99347714268491,
+      "yaw": 1.5707963267949077,
+      "pitch": -0.3263534467863721
+    },
+    "upper": 2010,
+    "supported": 33832,
+    "supportHash": "ee3e97b3c5e1852dd387b3134dfedb4a922aeb2453e63d85e43eb21f575bc325",
+    "missing": 2,
+    "missingHash": "be7bb59999c15590cc83b83ee46a69bec4dc22fd87885ce933d5bf5c7077515c",
+    "cutsHash": "4936c099777df481bd4e51998ee97d03c2dbd025e8fc7211ef8fabd9637be141",
+    "damageHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "retainedHash": "d35b7c965fde9a766931b388fa5471122fc5f49721d203b817dff2080bbcf9d7",
+    "retainedBoxes": 0,
+    "sourcesHash": "cac990697da99c12e753fdad2ec25e1336ba9ceb09c20e732b969c8032805c0e",
+    "materialsHash": "95c602bedf93086bd18a9b87d6cd47064f90a3a34592e1820bf7d7a8be2a7aef",
+    "bodies": 1,
+    "boxes": 3,
+    "owners": {
+      "b509883-v1": 3
+    }
+  },
+  "errors": {
+    "position": 0,
+    "rotation": 0,
+    "collision": 0
+  },
+  "passage": {
+    "point": [
+      -7.1357902667985345,
+      0,
+      -38.21603533661959
+    ],
+    "actual": [
+      -7.1357902667985345,
+      0.15701131059497891,
+      -38.21603533661959
+    ],
+    "staticSafe": true,
+    "safe": false,
+    "blocked": false
+  },
+  "continued": {
+    "id": "front/b509883-v1/o/450",
+    "from": [
+      -5.400000000000003,
+      1.79,
+      -37.99347714268491
+    ],
+    "aim": [
+      -7.438043374243456,
+      0.11445026180599172,
+      -38.13838393351567
+    ],
+    "tool": 1,
+    "before": 0.014084838021175519,
+    "after": 0
+  }
+}
