@@ -1,0 +1,72 @@
+{
+  "previewHash": "e6a55b9bcb8920089ac82099a6467de0b08509fd4f1878cd512159b5b9e2cec9",
+  "channel": "chrome",
+  "boots": [
+    {
+      "pid": 78296,
+      "version": "158.0.8127.37",
+      "exited": true
+    },
+    {
+      "pid": 12116,
+      "version": "158.0.8127.37",
+      "exited": true
+    },
+    {
+      "pid": 57580,
+      "version": "158.0.8127.37",
+      "exited": true
+    }
+  ],
+  "imports": [
+    {
+      "bytes": 4194303,
+      "accept": true,
+      "yaw": 0.125
+    },
+    {
+      "bytes": 4194304,
+      "accept": true,
+      "yaw": 0.25
+    },
+    {
+      "bytes": 4194305,
+      "accept": false,
+      "yaw": 0.25
+    }
+  ],
+  "large": {
+    "yaw": 1.25,
+    "bytes": 4194642,
+    "sha256": "cf3c93b465bc27b7b9cdfa5319513fc106592800a6bf147987daac12507f6bda"
+  },
+  "scenes": [
+    [
+      "orchard20-5",
+      0.25
+    ],
+    [
+      "orchard20-5-demo",
+      0.5
+    ],
+    [
+      "orchard-1",
+      0.75
+    ]
+  ],
+  "oldLayoutRejected": true,
+  "legacy": {
+    "original": {
+      "yaw": 2.185,
+      "bytes": 3215,
+      "sha256": "e96efd16a7d37c55a3f6d2f751d6de64a23e4856f3820e2ed9bbbe792e2b6d8f"
+    },
+    "migrated": {
+      "count": 3,
+      "moving": 3,
+      "stable": true,
+      "retained": 3
+    },
+    "unchanged": true
+  }
+}
