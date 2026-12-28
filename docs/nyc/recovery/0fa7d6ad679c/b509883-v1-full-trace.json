@@ -1,0 +1,329 @@
+{
+  "previewHash": "0fa7d6ad679c65b4f6cc76b2657063739dccd0494bc907e428a208270bf78088",
+  "channel": "chrome",
+  "boots": [
+    {
+      "pid": 75684,
+      "version": "158.0.8127.37",
+      "exited": true
+    },
+    {
+      "pid": 37940,
+      "version": "158.0.8127.37",
+      "exited": true
+    }
+  ],
+  "id": "front/b509883-v1",
+  "route": "full",
+  "height": 1.6,
+  "direct": false,
+  "hits": [
+    {
+      "from": [
+        -5.4,
+        1.79,
+        -40.25300580224153
+      ],
+      "aim": [
+        -8.004,
+        1,
+        -40.25300580224153
+      ],
+      "tool": 1,
+      "tick": 504,
+      "id": "front/b509883-v1/o/16"
+    },
+    {
+      "from": [
+        -5.4,
+        1.79,
+        -34.453994901060476
+      ],
+      "aim": [
+        -7.936999999999999,
+        1.4,
+        -34.453994901060476
+      ],
+      "tool": 1,
+      "tick": 623,
+      "id": "front/b509883-v1/o/0"
+    },
+    {
+      "from": [
+        -11.187390243902428,
+        1.7999999999999998,
+        -34.34272685710613
+      ],
+      "aim": [
+        -18.7415,
+        1.6,
+        -36.07300000000001
+      ],
+      "tool": 1,
+      "tick": 742,
+      "id": "front/b509883-v1/column/3"
+    },
+    {
+      "from": [
+        -11.890098128190587,
+        1.7999999999999998,
+        -34.719496451793816
+      ],
+      "aim": [
+        -18.7415,
+        1.6,
+        -38.393
+      ],
+      "tool": 1,
+      "tick": 811,
+      "id": "front/b509883-v1/column/1"
+    }
+  ],
+  "settled": {
+    "tick": 2247,
+    "steps": 1400,
+    "changes": [
+      {
+        "steps": 0,
+        "active": 392,
+        "serial": 383,
+        "friction": 0.03500000014901161,
+        "rule": 1,
+        "moving": true
+      },
+      {
+        "steps": 90,
+        "active": 450,
+        "serial": 383,
+        "friction": 0.6499999761581421,
+        "rule": 0,
+        "moving": false
+      },
+      {
+        "steps": 110,
+        "active": 404,
+        "serial": 383,
+        "friction": 0.6499999761581421,
+        "rule": 0,
+        "moving": true
+      },
+      {
+        "steps": 140,
+        "active": 202,
+        "serial": 383,
+        "friction": 0.6499999761581421,
+        "rule": 0,
+        "moving": false
+      },
+      {
+        "steps": 510,
+        "active": 479,
+        "serial": 383,
+        "friction": 0.6499999761581421,
+        "rule": 0,
+        "moving": true
+      },
+      {
+        "steps": 540,
+        "active": 436,
+        "serial": 383,
+        "friction": 0.6499999761581421,
+        "rule": 0,
+        "moving": false
+      },
+      {
+        "steps": 970,
+        "active": 4,
+        "serial": 383,
+        "friction": 0,
+        "rule": 1,
+        "moving": true
+      },
+      {
+        "steps": 1020,
+        "active": 26,
+        "serial": 722,
+        "friction": 0,
+        "rule": 1,
+        "moving": true
+      },
+      {
+        "steps": 1280,
+        "active": 27,
+        "serial": 722,
+        "friction": 0.6499999761581421,
+        "rule": 0,
+        "moving": true
+      },
+      {
+        "steps": 1300,
+        "active": 19,
+        "serial": 722,
+        "friction": 0.6499999761581421,
+        "rule": 0,
+        "moving": false
+      }
+    ]
+  },
+  "save": {
+    "tick": 2247,
+    "safe": true,
+    "stable": true,
+    "player": {
+      "x": -8.103536088075051,
+      "y": 2.547247051948844,
+      "z": -36.97689834637252,
+      "yaw": 2.2768025012787274,
+      "pitch": 0.45
+    },
+    "bodies": 515,
+    "cuts": 59,
+    "sha256": "bd91547630ef2771ccae2d2971b49cc46d9878b818abf8df024349f7a6cac804",
+    "bytes": 845256,
+    "manual": "bd91547630ef2771ccae2d2971b49cc46d9878b818abf8df024349f7a6cac804",
+    "auto": "bd91547630ef2771ccae2d2971b49cc46d9878b818abf8df024349f7a6cac804",
+    "before": "bd91547630ef2771ccae2d2971b49cc46d9878b818abf8df024349f7a6cac804",
+    "source": "manual",
+    "cleared": true
+  },
+  "drops": {
+    "slab": 8.163520434976018,
+    "side": 2.2617889712734316,
+    "trim": 3.8999426477946053,
+    "roof": 15.473490328144695,
+    "wall": 2.6597541371685303,
+    "window": 1.728889934117473,
+    "column": 8.880384634061233,
+    "beam": 10.264006787921101
+  },
+  "trace": {
+    "source": "front/b509883-v1/o/109",
+    "before": [
+      {
+        "serial": 722,
+        "path": [
+          722,
+          503,
+          "road/1/482:200"
+        ],
+        "material": "metal",
+        "volume": 0.007473743999999999,
+        "collider": [
+          -5.856654644012451,
+          1.0628830194473267,
+          -40.902923583984375,
+          0.10057199746370316,
+          0.12719400227069855,
+          0.07000599801540375
+        ],
+        "friction": 0.6499999761581421,
+        "rule": 0
+      }
+    ],
+    "after": [
+      {
+        "serial": 500,
+        "path": [],
+        "material": "metal",
+        "volume": 0.007473743999999999,
+        "collider": [
+          -5.856654644012451,
+          1.0628830194473267,
+          -40.902923583984375,
+          0.10057199746370316,
+          0.12719400227069855,
+          0.07000599801540375
+        ],
+        "friction": 0.6499999761581421,
+        "rule": 0
+      }
+    ]
+  },
+  "rooted": 515,
+  "before": {
+    "player": {
+      "x": -8.103536088075051,
+      "y": 2.547247051948844,
+      "z": -36.97689834637252,
+      "yaw": 2.2768025012787274,
+      "pitch": 0.45
+    },
+    "upper": 0,
+    "supported": 31784,
+    "supportHash": "39c4bdb09294456644759dbb9dc9fedaced74fab19c3f4dcb3d200b79dc2ffa4",
+    "missing": 2154,
+    "missingHash": "fae95f8d9a6a89fb899a29671e37720620ea710525f6574b21dcc8f359e5da77",
+    "cutsHash": "cb77c5da0d2b28fd95ab6592150516c145ef2b9a7021fe0cebf39d9af8dd280e",
+    "damageHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "retainedHash": "307dfcc7e3598d4d27f365047a74c4176e3c93862e30fc7f9269ad6f486c9e19",
+    "retainedBoxes": 0,
+    "sourcesHash": "3e1f81cf526cb4bcac4a57c4e3eb769acca490092ca037f6e3f6496ec8943dd2",
+    "materialsHash": "dd6c910e679bf8de06a50cf254269fd725cc62c71139d729a0e2d754b32e4b1d",
+    "bodies": 515,
+    "boxes": 3663,
+    "owners": {
+      "b509883-v1": 3663
+    }
+  },
+  "after": {
+    "player": {
+      "x": -8.103536088075051,
+      "y": 2.547247051948844,
+      "z": -36.97689834637252,
+      "yaw": 2.2768025012787274,
+      "pitch": 0.45
+    },
+    "upper": 0,
+    "supported": 31784,
+    "supportHash": "39c4bdb09294456644759dbb9dc9fedaced74fab19c3f4dcb3d200b79dc2ffa4",
+    "missing": 2154,
+    "missingHash": "fae95f8d9a6a89fb899a29671e37720620ea710525f6574b21dcc8f359e5da77",
+    "cutsHash": "cb77c5da0d2b28fd95ab6592150516c145ef2b9a7021fe0cebf39d9af8dd280e",
+    "damageHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "retainedHash": "307dfcc7e3598d4d27f365047a74c4176e3c93862e30fc7f9269ad6f486c9e19",
+    "retainedBoxes": 0,
+    "sourcesHash": "3e1f81cf526cb4bcac4a57c4e3eb769acca490092ca037f6e3f6496ec8943dd2",
+    "materialsHash": "dd6c910e679bf8de06a50cf254269fd725cc62c71139d729a0e2d754b32e4b1d",
+    "bodies": 515,
+    "boxes": 3663,
+    "owners": {
+      "b509883-v1": 3663
+    }
+  },
+  "errors": {
+    "position": 0,
+    "rotation": 0,
+    "collision": 0
+  },
+  "passage": {
+    "point": [
+      -8.103536088075051,
+      0.16,
+      -36.97689834637252
+    ],
+    "actual": [
+      -8.103536088075051,
+      2.547247051948844,
+      -36.97689834637252
+    ],
+    "staticSafe": true,
+    "safe": false,
+    "blocked": false
+  },
+  "continued": {
+    "id": "front/b509883-v1/side/215",
+    "from": [
+      -8.103536088075051,
+      4.187247051948844,
+      -36.97689834637252
+    ],
+    "aim": [
+      -13.514166075661691,
+      6.997296775521541,
+      -35.623501296945186
+    ],
+    "tool": 1,
+    "before": 1.9508994400000077,
+    "after": 1.1263958898550777
+  }
+}

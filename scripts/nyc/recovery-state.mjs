@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 
 // 前后两次均从实时世界读取，不从存档槽拼出预期状态。
-export async function inspect({id,inventory,settled}) {
+export async function inspect({id,inventory,settled,source}) {
   const {buildingLoads,cuts,missing,supports,marks,debris,player,walk}=preview
   async function digest(value) {
     const bytes=new TextEncoder().encode(JSON.stringify(value))
@@ -23,7 +23,7 @@ export async function inspect({id,inventory,settled}) {
   }
   const ordered=map=>[...map].sort(([a],[b])=>a.localeCompare(b))
   const retained=ordered(supports.retained).map(([key,list])=>[key,list.map(box)])
-  const sources=[],poses=[],colliders=[],owners={},drops={}
+  const sources=[],poses=[],colliders=[],owners={},drops={},trace=[],materials=[]
   // 全休眠读档没有求解步，不能查旧的宽相位索引。停稳现场核实触底，恢复后直接对碰撞实体。
   const graph=settled?preview.grounding():null
   for(const d of debris) {
@@ -31,12 +31,28 @@ export async function inspect({id,inventory,settled}) {
     const body=d.body,q=body.rotation()
     if(body.numColliders()!==d.boxes.length)throw Error('碰撞盒缺失 '+d.serial)
     sources.push([d.level,d.boxes.map(box)])
+    materials.push(d.boxes.map(b=>b.material))
     poses.push([...xyz(body.translation()),...xyz(q),q.w])
     for(const [i,b] of d.boxes.entries()) {
       const c=body.collider(i),shape=c.halfExtents()
       const at=d.center.clone().copy(b).applyMatrix4(d.matrix)
       if(!c.isEnabled()||c.isSensor()||at.distanceTo(c.translation())>.0001)throw Error('碰撞盒错位 '+b.id)
       colliders.push([...xyz(c.translation()),...xyz(shape)])
+      if(source&&b.id===source) {
+        // 重开后编号可变；支撑链只取自备份前已经更新的接触索引。
+        const path=[]
+        if(graph) {
+          let k=d.serial
+          while(typeof k==='number') {
+            if(path.includes(k)||graph.get(k)==null)throw Error('无根或循环支撑 '+k)
+            path.push(k)
+            k=graph.get(k)
+          }
+          path.push(k)
+        }
+        trace.push({serial:d.serial,path,material:b.material,volume:b.width*b.height*b.depth,
+          collider:colliders.at(-1),friction:c.friction(),rule:c.frictionCombineRule()})
+      }
       const owner=b.id.startsWith('front/')?b.id.split('/',2)[1]:'other'
       owners[owner]=(owners[owner]??0)+1
       const role=high.get(b.id)
@@ -50,12 +66,12 @@ export async function inspect({id,inventory,settled}) {
   const {x,y,z,yaw,pitch}=player
   const stats=preview.stats()
   if(!stats.stable||stats.active||!walk.safe(player))throw Error('现场未停稳或玩家无支承')
-  return {poses,colliders,rooted:graph?.size,summary:{
+  return {poses,colliders,trace,rooted:graph?.size,summary:{
     player:{x,y,z,yaw,pitch},upper,supported:fixed.length,supportHash:await digest(fixed),
     missing:missing.size,missingHash:await digest([...missing].sort()),cutsHash:await digest(ordered(cuts)),
     damageHash:await digest(ordered(marks)),retainedHash:await digest(retained),
     retainedBoxes:retained.reduce((n,[,boxes])=>n+boxes.length,0),
-    sourcesHash:await digest(sources),bodies:poses.length,boxes:colliders.length,owners,
+    sourcesHash:await digest(sources),materialsHash:await digest(materials),bodies:poses.length,boxes:colliders.length,owners,
   },drops:Object.fromEntries(Object.entries(drops).map(([key,v])=>[key,v.total/v.volume]))}
 }
 

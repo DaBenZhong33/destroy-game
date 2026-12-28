@@ -10,6 +10,7 @@ import {compare,inspect,verifyDamage} from './recovery-state.mjs'
 import {protocol} from './load-route.mjs'
 
 const original=process.argv.includes('--original')
+const traceSource=process.argv.find(a=>a.startsWith('--trace-source='))?.split('=')[1]
 
 async function setup(page) {
   for(const [name,fn] of Object.entries({routes,nextLeg,coreShot,probe}))await page.evaluate('window.'+name+'='+fn.toString())
@@ -47,10 +48,22 @@ async function strike(page,id,shot) {
   return hit
 }
 
-const settle=page=>page.evaluate(()=>{
+const settle=(page,source)=>page.evaluate(source=>{
+  const changes=[],last=new Map()
   for(let n=0;n<=12000;n+=10) {
     const {stable,active}=preview.stats()
-    if(!active&&stable)return {tick:preview.tick}
+    if(source)for(const d of preview.debris) {
+      const i=d.boxes.findIndex(b=>b.id===source)
+      if(i<0)continue
+      const c=d.body.collider(i)
+      const friction=c.friction(),rule=c.frictionCombineRule()
+      const moving=!d.body.isFixed()&&!d.body.isSleeping()
+      const key=[friction,rule,moving].join('/')
+      if(last.get(d.serial)===key)continue
+      last.set(d.serial,key)
+      changes.push({steps:n,active,serial:d.serial,friction,rule,moving})
+    }
+    if(!active&&stable)return {tick:preview.tick,steps:n,changes}
     if(n<12000)preview.advance(10)
   }
   const {active,bodies}=preview.stats()
@@ -58,7 +71,7 @@ const settle=page=>page.evaluate(()=>{
     .slice(0,8).map(d=>({serial:d.serial,id:d.boxes[0].id,level:d.level,position:d.body.translation()}))
   throw Error('12000 步未停稳 '+JSON.stringify({active,bodies,grounded:preview.player.grounded,
     safe:preview.walk.safe(preview.player),moving}))
-})
+},source)
 
 async function damage(page,id,route,height) {
   const full=route==='full'
@@ -164,14 +177,16 @@ async function run(boot,{id:key,inventory},route) {
   const height=full?Number(process.argv.find(a=>a.startsWith('--height='))?.split('=')[1]??standard):1.6
   assert(height>=.6&&height<=2.4)
   const direct=full&&(number==='15298'||(!original&&number==='382407')||process.argv.includes('--direct'))
-  const state=(page,settled=false)=>page.evaluate(inspect,{id,inventory,settled})
-  const {pristine,hits,before,save,shot,second}=await boot(async page=>{
+  const source=traceSource&&id+'/'+traceSource
+  const state=(page,settled=false)=>page.evaluate(inspect,{id,inventory,settled,source})
+  const {pristine,hits,before,save,shot,second,settled}=await boot(async page=>{
     await setup(page)
     assert(await page.locator('#save-restore').isDisabled())
     const pristine=await state(page)
     const hits=multi?await overlap(page):await damage(page,id,route,height)
-    const settled=await settle(page)
+    const settled=await settle(page,source)
     const before=await state(page,true)
+    if(source)assert(before.trace.length,'指定来源无残骸：'+source)
     const second=multi?await secondary(page):undefined
     if(multi) {
       // 公共双楼路线只验屋顶下降与来源；四类分项仍记录，不当作逐栋整楼通过。
@@ -179,7 +194,7 @@ async function run(boot,{id:key,inventory},route) {
     } else verifyDamage(before,id,full)
     const save=await backup(page,settled)
     const shot=await target(page,id,hits[multi?1:0].from,direct)
-    return {pristine,hits,before,save,shot,second}
+    return {pristine,hits,before,save,shot,second,settled}
   })
   return boot(async page=>{
     assert.equal(await page.locator('#save-message').textContent(),'已恢复上次进度')
@@ -202,7 +217,8 @@ async function run(boot,{id:key,inventory},route) {
     }
     const rebuilt=await checkRebuild(page,save,()=>reset(page))
     compare(pristine,await state(page))
-    return {id,route,height,direct,hits,save:rebuilt,drops:before.drops,
+    return {id,route,height,direct,hits,settled,save:rebuilt,drops:before.drops,
+      trace:source?{source,before:before.trace,after:after.trace}:undefined,
       rooted:before.rooted,before:before.summary,after:after.summary,errors,passage:shot.passage,continued,adjacent}
   })
 }
@@ -217,7 +233,7 @@ for(const building of jobs)for(const route of multi?['overlap']:['local','full']
   if(process.argv.includes('--local')&&route!=='local')continue
   const height=process.argv.find(a=>a.startsWith('--height='))
   const variant=height?'-height-'+Number(height.slice(9)):process.argv.includes('--direct')?'-direct':''
-  const name=building.id+'-'+route+(original?'-original':'')+variant
+  const name=building.id+'-'+route+(original?'-original':'')+variant+(traceSource?'-trace':'')
   console.log('恢复',name)
   try {
     const result=await isolated(boot=>run(boot,building,route))
