@@ -134,13 +134,14 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
   let serial = 0;
   const stats = {impacts: 0, splits: 0};
   const origin = new Vector3(), direction = new Vector3(), rotation = new Quaternion();
+  const linear = new Vector3(), angular = new Vector3();
   const ray = new Vector3(), delta = new Vector3();
   const parts = new Map(world.blueprint.parts.map(p => [p.id,p]));
 
   function sync(d: Debris) {
-    const q = d.body.rotation();
-    rotation.set(q.x,q.y,q.z,q.w).normalize();
-    d.worldCenter.copy(d.body.translation());
+    d.body.rotation(rotation);
+    rotation.normalize();
+    d.body.translation(d.worldCenter);
     d.matrix.compose(d.worldCenter, rotation, unit);
     d.matrix.setPosition(origin.copy(d.worldCenter).sub(direction.copy(d.center).applyQuaternion(rotation)));
     d.inverse.copy(d.matrix).invert();
@@ -468,7 +469,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       syncedSleep.delete(d);
       sync(d);
       if (d === held) continue;
-      const v = d.body.linvel(), w = d.body.angvel();
+      const v = d.body.linvel(linear), w = d.body.angvel(angular);
       // 压在大板间的细杆受离散接触挤压时，限制求解器注入的反弹能量。
       if (v.y > 2.5 || Math.hypot(v.x,v.z) > 7) {
         d.body.setLinvel(vector(v).setY(Math.min(2.5,v.y)).clampLength(0,7),true);

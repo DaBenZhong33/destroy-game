@@ -45,6 +45,21 @@ test('30、60、144 Hz 均每秒推进 60 步；暂停后限制追帧', () => {
   }
 });
 
+test('单步耗尽一帧时先绘制，再按原输入时间顺序补完积压', () => {
+  let now = 0;
+  const clock = fixedClock(() => now);
+  const lag = [];
+  const step = (dt, age) => {
+    assert.equal(dt, STEP);
+    lag.push(Math.round(age / STEP));
+    now += lag.length === 1 ? 18 : 2;
+  };
+  clock(4 * STEP, step);
+  assert.deepEqual(lag, [3]);
+  clock(0, step);
+  assert.deepEqual(lag, [3, 2, 1, 0]);
+});
+
 test('重负载追帧分批执行，后续帧按原顺序补足固定步', () => {
   let time = 0, count = 0;
   const clock = fixedClock(() => time);

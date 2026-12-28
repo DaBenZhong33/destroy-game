@@ -9,7 +9,8 @@ export function fixedClock(now = () => performance.now()) {
     while (pending + 1e-10 >= STEP) {
       pending -= STEP;
       simulate(STEP, Math.max(0, pending));
-      if (pending + 1e-10 >= STEP && now() - start >= 20) break;
+      // 已耗尽一帧时先绘制，保留剩余积压，避免再启动一个同样昂贵的求解步。
+      if (pending + 1e-10 >= STEP && now() - start >= STEP * 1000) break;
     }
   };
 }

@@ -4,7 +4,7 @@
 
 [主动翻越](../../src/game/gameplay/locomotion.ts) 只在站稳时向前输入分量至少 0.6 并新按跳跃时尝试。0.21 米内自动上下阶；0.81 至 1.2 米的近处边沿须有中心和四角支承，残骸必须固定或休眠。沿途逐步复查净空和落点，障碍变化则转回正常物理，不锁视角。详见[移动专项](../../tests/player-motion.test.mjs)。
 
-[固定步时钟](../../src/game/app/clock.ts)驱动[夹取与物理步](../../src/game/gameplay/grab.ts)。Rapier 中[侧灯牌](../../src/game/physics/sign.ts)有独立姿态，[残骸](../../src/game/physics/rubble.ts)管理断裂后的实体。主循环把接触结果反馈给破坏系统。
+[固定步时钟](../../src/game/app/clock.ts)驱动[夹取与物理步](../../src/game/gameplay/grab.ts)。Rapier 中[侧灯牌](../../src/game/physics/sign.ts)有独立姿态，[残骸](../../src/game/physics/rubble.ts)管理断裂后的实体。主循环把接触结果反馈给破坏系统。 累计求解耗时达到一帧（1000/60 毫秒）即绘制，积压留在时钟内，仍按原顺序补步并保留六步上限。
 
 Rapier 0.21 纯刚体、无关节时直接调用相同的 PhysicsPipeline.step，保留 CCD 和事件，只省去 World.step 末尾对全部实体的自动创建/销毁映射扫描。所有刚体和碰撞盒仍由 World 显式增删。有软体或关节时回退 World.step；升级 Rapier 时必须复核其步进包装并跑[对照测试](../../tests/nyc-rigid-step.test.mjs)。
 

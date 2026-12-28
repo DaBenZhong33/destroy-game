@@ -4,6 +4,19 @@ import {assess,read} from '../scripts/nyc/load-report.mjs'
 
 const baseline=load=>read('docs/nyc/loads/before',load,1)
 
+test('追加优化的九轮留证保持每步碰撞、实际减材、屋顶位移和全部命中',()=>{
+  // 最后一次补步可能多出若干空闲步，只比到最后运动步的下一步。
+  const motion=steps=>steps.slice(0,steps.findLastIndex(s=>s.active)+2)
+    .map(({physicsMs,solveMs,...step})=>step)
+  for(const load of ['single','serial','overlap'])for(let round=1;round<=3;round++) {
+    const original=read('docs/nyc/loads/after',load,round)
+    const current=read('docs/nyc/loads/budget',load,round)
+    assert.deepEqual(assess(current).failures,[])
+    assert.deepEqual(current.hits,original.hits)
+    assert.deepEqual(motion(current.steps),motion(original.steps))
+  }
+})
+
 test('九轮基线可从逐帧和逐步记录独立复算',()=>{
   for(const load of ['single','serial','overlap'])for(let round=1;round<=3;round++) {
     const data=read('docs/nyc/loads/before',load,round)
