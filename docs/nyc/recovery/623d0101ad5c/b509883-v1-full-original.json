@@ -1,0 +1,5 @@
+{
+  "previewHash": "623d0101ad5c458690b12ebdb4fa32214b5638b9d60716b50f905f27194c899b",
+  "channel": "chrome",
+  "failed": "page.evaluate: Error: 12000 步未停稳 {\"active\":1,\"bodies\":515,\"grounded\":true,\"safe\":true,\"moving\":[{\"serial\":722,\"id\":\"front/b509883-v1/o/109\",\"level\":1,\"position\":{\"x\":-5.947189807891846,\"y\":0.9209495186805725,\"z\":-40.90211486816406}}]}\n    at eval (eval at evaluate (:290:30), <anonymous>:10:9)\n    at UtilityScript.evaluate (<anonymous>:292:16)\n    at UtilityScript.<anonymous> (<anonymous>:1:44)"
+}

@@ -1,0 +1,213 @@
+{
+  "previewHash": "623d0101ad5c458690b12ebdb4fa32214b5638b9d60716b50f905f27194c899b",
+  "channel": "chrome",
+  "boots": [
+    {
+      "pid": 16812,
+      "version": "158.0.8127.37",
+      "exited": true
+    },
+    {
+      "pid": 84528,
+      "version": "158.0.8127.37",
+      "exited": true
+    }
+  ],
+  "id": "front/b464366-v1",
+  "route": "full",
+  "height": 1.6,
+  "direct": false,
+  "hits": [
+    {
+      "from": [
+        -30.196005522694904,
+        1.79,
+        5.85
+      ],
+      "aim": [
+        -30.196005522694904,
+        1.4,
+        8.021999999999998
+      ],
+      "tool": 1,
+      "tick": 442,
+      "id": "front/b464366-v1/r/383"
+    },
+    {
+      "from": [
+        -24.02949514672266,
+        1.79,
+        5.85
+      ],
+      "aim": [
+        -24.02949514672266,
+        1.2,
+        7.9605
+      ],
+      "tool": 1,
+      "tick": 565,
+      "id": "front/b464366-v1/r/0"
+    },
+    {
+      "from": [
+        -24.529495146722557,
+        1.79,
+        7.3499999999999925
+      ],
+      "aim": [
+        -25.3595,
+        1.6,
+        15.091
+      ],
+      "tool": 1,
+      "tick": 642,
+      "id": "front/b464366-v1/column/2"
+    },
+    {
+      "from": [
+        -26.829495146722554,
+        1.79,
+        7.349999999999996
+      ],
+      "aim": [
+        -27.6795,
+        1.6,
+        15.091
+      ],
+      "tool": 1,
+      "tick": 726,
+      "id": "front/b464366-v1/r/8"
+    },
+    {
+      "from": [
+        -26.82949514672259,
+        1.79,
+        7.349999999999996
+      ],
+      "aim": [
+        -27.6795,
+        1.6,
+        15.091
+      ],
+      "tool": 1,
+      "tick": 787,
+      "id": "front/b464366-v1/column/0"
+    }
+  ],
+  "save": {
+    "tick": 1243,
+    "safe": true,
+    "stable": true,
+    "player": {
+      "x": -29.826504323472978,
+      "y": 0.15000000000000002,
+      "z": 6.098728923085601,
+      "yaw": -1.9899561881134593,
+      "pitch": 0.45
+    },
+    "bodies": 254,
+    "cuts": 36,
+    "sha256": "d12f6eb41470d04a20bfd58606a645a0d6a4d1f29e175e27280beb576640ce37",
+    "bytes": 298272,
+    "manual": "d12f6eb41470d04a20bfd58606a645a0d6a4d1f29e175e27280beb576640ce37",
+    "auto": "d12f6eb41470d04a20bfd58606a645a0d6a4d1f29e175e27280beb576640ce37",
+    "before": "d12f6eb41470d04a20bfd58606a645a0d6a4d1f29e175e27280beb576640ce37",
+    "source": "manual",
+    "cleared": true
+  },
+  "drops": {
+    "trim": 2.560074313665334,
+    "wall": 2.310859036798164,
+    "window": 2.8969060161656746,
+    "side": 7.005212413260551,
+    "slab": 7.305150376228407,
+    "column": 8.324805462798853,
+    "beam": 9.723854779300101,
+    "roof": 14.43376457787115
+  },
+  "rooted": 254,
+  "before": {
+    "player": {
+      "x": -29.826504323472978,
+      "y": 0.15000000000000002,
+      "z": 6.098728923085601,
+      "yaw": -1.9899561881134593,
+      "pitch": 0.45
+    },
+    "upper": 0,
+    "supported": 33170,
+    "supportHash": "82d03fd731ac777cd363a1e425d75a012d782a41c77a7cceea5b3aa122b2f04a",
+    "missing": 670,
+    "missingHash": "c9c019e050ec0b417fa012c0fe6ace60e53f9782db9f2a97950407d67de4446a",
+    "cutsHash": "26cf7c790d4c3922110c9de53fbeebd73670cf150ca95da0b488758cc8ed49db",
+    "damageHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "retainedHash": "b0c9d84592949cae9d8389bbe0111d153c09b9948ef9c1bf63e4ea0fed6bd3b6",
+    "retainedBoxes": 0,
+    "sourcesHash": "6acd118ea2d8e3a6c0a271233f57415affcaefcdd2d58288982e32cbc711eb60",
+    "bodies": 254,
+    "boxes": 1290,
+    "owners": {
+      "b464366-v1": 1290
+    }
+  },
+  "after": {
+    "player": {
+      "x": -29.826504323472978,
+      "y": 0.15000000000000002,
+      "z": 6.098728923085601,
+      "yaw": -1.9899561881134593,
+      "pitch": 0.45
+    },
+    "upper": 0,
+    "supported": 33170,
+    "supportHash": "82d03fd731ac777cd363a1e425d75a012d782a41c77a7cceea5b3aa122b2f04a",
+    "missing": 670,
+    "missingHash": "c9c019e050ec0b417fa012c0fe6ace60e53f9782db9f2a97950407d67de4446a",
+    "cutsHash": "26cf7c790d4c3922110c9de53fbeebd73670cf150ca95da0b488758cc8ed49db",
+    "damageHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "retainedHash": "b0c9d84592949cae9d8389bbe0111d153c09b9948ef9c1bf63e4ea0fed6bd3b6",
+    "retainedBoxes": 0,
+    "sourcesHash": "6acd118ea2d8e3a6c0a271233f57415affcaefcdd2d58288982e32cbc711eb60",
+    "bodies": 254,
+    "boxes": 1290,
+    "owners": {
+      "b464366-v1": 1290
+    }
+  },
+  "errors": {
+    "position": 0,
+    "rotation": 0,
+    "collision": 0
+  },
+  "passage": {
+    "point": [
+      -30.696301192169038,
+      0.15000000000000002,
+      6.996478001172819
+    ],
+    "actual": [
+      -30.661509317421196,
+      0.3287070474820094,
+      6.996478001172819
+    ],
+    "staticSafe": true,
+    "safe": false,
+    "blocked": true
+  },
+  "continued": {
+    "id": "front/b464366-v1/roof/3",
+    "from": [
+      -29.826504323472978,
+      1.79,
+      6.098728923085601
+    ],
+    "aim": [
+      -33.978138140486834,
+      1.5686771921011626,
+      10.383781635872646
+    ],
+    "tool": 1,
+    "before": 1.738559784374997,
+    "after": 1.5589357157850783
+  }
+}

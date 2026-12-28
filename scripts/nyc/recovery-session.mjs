@@ -10,8 +10,10 @@ import {sampleScene,customScene} from '../../src/game/city/types.ts'
 const file='纽约街角-预览.html'
 const channel=process.env.BROWSER_CHANNEL||'chrome'
 const hash=data=>createHash('sha256').update(data).digest('hex')
-const previewHash=hash(await readFile(file))
-export const dir=process.argv.includes('--record')?'docs/nyc/recovery':'checks/recovery'
+export const previewHash=hash(await readFile(file))
+// 按预览归档，旧候选及失败记录不随下一轮取证被替换。
+export const archive='docs/nyc/recovery/'+previewHash.slice(0,12)
+export const dir=process.argv.includes('--record')?archive:'checks/recovery'
 export async function record(name,result) {
   await mkdir(dir,{recursive:true})
   await writeFile(join(dir,name+'.json'),JSON.stringify({previewHash,channel,...result},null,2)+'\n')

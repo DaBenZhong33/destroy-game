@@ -53,7 +53,11 @@ const settle=page=>page.evaluate(()=>{
     if(!active&&stable)return {tick:preview.tick}
     if(n<12000)preview.advance(10)
   }
-  throw Error('12000 步未停稳')
+  const {active,bodies}=preview.stats()
+  const moving=[...preview.debris].filter(d=>!d.body.isFixed()&&!d.body.isSleeping())
+    .slice(0,8).map(d=>({serial:d.serial,id:d.boxes[0].id,level:d.level,position:d.body.translation()}))
+  throw Error('12000 步未停稳 '+JSON.stringify({active,bodies,grounded:preview.player.grounded,
+    safe:preview.walk.safe(preview.player),moving}))
 })
 
 async function damage(page,id,route,height) {
@@ -211,7 +215,9 @@ const failures=[]
 for(const building of jobs)for(const route of multi?['overlap']:['local','full']) {
   if(process.argv.includes('--full')&&route!=='full')continue
   if(process.argv.includes('--local')&&route!=='local')continue
-  const name=building.id+'-'+route+(original?'-original':'')
+  const height=process.argv.find(a=>a.startsWith('--height='))
+  const variant=height?'-height-'+Number(height.slice(9)):process.argv.includes('--direct')?'-direct':''
+  const name=building.id+'-'+route+(original?'-original':'')+variant
   console.log('恢复',name)
   try {
     const result=await isolated(boot=>run(boot,building,route))
