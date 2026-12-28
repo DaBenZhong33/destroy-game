@@ -154,8 +154,14 @@ async function start() {
   });
   const inspect = checking && options.has('steps');
   const timings = {physics:0,damage:0,effects:0,render:0};
+  // 压测只安排共振器单击和观测，不接管帧时钟或补步。
+  const bench = checking && sample && !inspect && options.has('bench') ? {
+    counts: grip.counts, roots: rubble.roots,
+    fire: undefined as undefined | (()=>boolean),
+    record: undefined as undefined | ((measurement:Record<string,number>)=>void),
+  } : undefined;
   if (checking) Object.assign(window, { preview: Object.assign(world, {
-    impacts, look, viewAngles:input.view,
+    impacts, look, viewAngles:input.view, bench,
     ...(inspect && {
       walk,track,grounding:rubble.roots,
       staticWalk:locomotion(initial.city,initial.objects,initial.parts,world.missing,initial.yard?.limit,world.surfaceIndex),
@@ -210,6 +216,11 @@ async function start() {
       else if (!pause.open) input.step(dt, walk.control, time);
       else walk.control(player, 0, 0, 0, false, dt);
       if (!pause.open) action.step(time);
+      if (!pause.open && bench?.fire?.()) {
+        buttons.tool = 1;
+        buttons.pressed = true;
+        eye = player.y;
+      }
       // 在命中前更新视点；补步也逐步平滑，最终绘制复用末步眼高。
       eye = player.grounded && Math.abs(eye - player.y) < .45
         ? eye + (player.y - eye) * (1 - Math.exp(-dt * 20)) : player.y;
@@ -217,11 +228,14 @@ async function start() {
       camera.position.set(player.x, eye + 1.64, player.z);
       camera.getWorldDirection(dir);
       const before = world.sign;
+      const meter = bench?.record ? {starts:0, solveMs:0} : undefined;
+      const previous = impacts.length;
       let start = checking ? performance.now() : 0;
-      const {hits:contacts,moving,collisions} = grip.step(camera.position, dir, buttons.tool === 2 && buttons.pressed, buttons.tool === 2 && buttons.active);
+      const {hits:contacts,moving,collisions} = grip.step(camera.position, dir, buttons.tool === 2 && buttons.pressed, buttons.tool === 2 && buttons.active, meter);
       if (before !== world.sign) sun.shadow.needsUpdate = true;
+      const physicsMs = checking ? performance.now()-start : 0;
       if (checking) {
-        timings.physics+=performance.now()-start;
+        timings.physics+=physicsMs;
         start=performance.now();
       }
       for (const {id,speed,point} of contacts) building.apply({id,amount:speed*.65,point});
@@ -244,6 +258,8 @@ async function start() {
       }
       view.effects.tick(dt);
       if (checking) timings.effects+=performance.now()-start;
+      if (meter) bench?.record?.({...meter, ...grip.counts(), physicsMs,
+        candidates:collisions.length, effective:impacts.length-previous});
       world.tick++;
       if (inspect) track.push([player.x,player.y,player.z]);
     }

@@ -176,7 +176,7 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
       x: p.x, y: p.y, z: p.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w };
   }
 
-  function step(target?: Point, moving = false, onContact?:Contact): Impact[] {
+  function step(target?: Point, moving = false, onContact?:Contact, meter?:{starts:number; solveMs:number}): Impact[] {
     if (!moving && (!body || (!held && body.isSleeping()))) return [];
     const sign = body;
     if (held && sign) {
@@ -192,7 +192,9 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
       motion.velocity.copy(sign.linvel());
       motion.spin.copy(sign.angvel());
     }
+    const start = meter ? performance.now() : 0;
     world.step(events);
+    if (meter) meter.solveMs = performance.now() - start;
     const hits = new Map<string,Impact>();
     if (sign && sign.translation().y < floor) {
       // 挤在大块楼板和街面间时，连续碰撞也可能被解算器压穿地面。
@@ -214,6 +216,7 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
     }
     events.drainCollisionEvents((a, b, started) => {
       if (!started) return;
+      if (meter) meter.starts++;
       if (!blade || (a !== blade.handle && b !== blade.handle)) {
         onContact?.(a,b,surfaces.get(a)?.id ?? surfaces.get(b)?.id);
         return;

@@ -6,6 +6,8 @@
 
 [固定步时钟](../../src/game/app/clock.ts)驱动[夹取与物理步](../../src/game/gameplay/grab.ts)。Rapier 中[侧灯牌](../../src/game/physics/sign.ts)有独立姿态，[残骸](../../src/game/physics/rubble.ts)管理断裂后的实体。主循环把接触结果反馈给破坏系统。
 
+`#check&sample&low&bench` 仅在非手动步进下挂接定点共振和逐步计量，测量夹取物理、Rapier 求解、开始接触与实际减材。口径和复算见[物理负载](../nyc/loads/README.md)。
+
 检查模式 `#check&steps` 的 `preview.advance(steps, axes?, endTime?)` 可用毫秒时间指定最后一步的输入截止点，省略时从已派发输入开始。传入逐步位移用于复现破坏路线；检验玩家操控须省略位移，使用页面输入。[坍塌输入专项](../../scripts/nyc/collapse-controls.mjs) 用同一事件时间轴分批推进；另由[时序单测](../../tests/input-timing.test.mjs) 验证实际固定步时钟。
 
 [实楼样本](../nyc/destruction.md)从 WorldState.buildingLoads.failed 撤下失托实体，先更新静态碰撞、余料和缺件，再以原位静止状态生成局部连通刚体。样本地块不再填充隐形墙，基底及外圈覆盖背墙，玩家可穿过破口接近现有内柱。

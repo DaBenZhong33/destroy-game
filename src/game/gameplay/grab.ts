@@ -55,7 +55,8 @@ export async function setupGrip(scene: Scene, world: WorldState, impact: Paramet
     physics.release({x: 0, y: 0, z: 0});
     sync();
   }
-  function step(origin: Vector3, dir: Vector3, pressed: boolean, held: boolean) {
+  function step(origin: Vector3, dir: Vector3, pressed: boolean, held: boolean,
+                meter?:Parameters<typeof physics.step>[3]) {
     if (pressed) {
       // 松开后在同一物理步重新按下时，先恢复上一件物体的重力。
       if (world.sign.held || rubble.held) release();
@@ -76,7 +77,7 @@ export async function setupGrip(scene: Scene, world: WorldState, impact: Paramet
     const wasMoving = !world.sign.sleeping;
     target.copy(origin).addScaledVector(dir, 2.6);
     const moving = rubble.before(rubble.held ? target : undefined);
-    const hits = physics.step(follow ? target : undefined, moving, rubble.contact);
+    const hits = physics.step(follow ? target : undefined, moving, rubble.contact, meter);
     const collisions = moving || wasMoving ? rubble.after() : [];
     if (wasMoving || (moving && world.sign.detached)) {
       sync();
@@ -100,5 +101,8 @@ export async function setupGrip(scene: Scene, world: WorldState, impact: Paramet
     physics.replace(part,boxes);
     if (part===id) sync();
   }
-  return {step, release, restore, remove, unmount, rubble, replace, fragmentBlade};
+  function counts() {
+    return {bodies:physics.world.bodies.len(), colliders:physics.world.colliders.len()};
+  }
+  return {step, release, restore, remove, unmount, rubble, replace, fragmentBlade, counts};
 }
