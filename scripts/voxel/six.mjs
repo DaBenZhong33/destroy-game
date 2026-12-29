@@ -25,7 +25,9 @@ const start=performance.now(), mem=process.memoryUsage().heapUsed
 const parts=[...fronts,...interior.parts.filter(p=>p.kind==='wall')]
 for(const p of parts){
   const role=p.role??'partition'
-  const bounds=(a,w)=>[index(a-w/2),index(a+w/2)]
+  const bounds=(a,w)=>role==='window'
+    ? [Math.floor((a-w/2)/pitch),Math.ceil((a+w/2)/pitch)]
+    : [index(a-w/2),index(a+w/2)]
   const [x0,x1]=bounds(p.x+21,p.width),[y0,y1]=bounds(p.y,p.height),[z0,z1]=bounds(p.z+45,p.depth)
   for(let x=x0;x<x1;x++)for(let y=y0;y<y1;y++)for(let z=z0;z<z1;z++){
     const k=(x*1024+y)*1024+z
@@ -53,13 +55,17 @@ function stage(label,test){
   stages.push({label,removed})
   return groups
 }
-stage('原始结构',()=>false)
+const original=stage('原始结构',()=>false)
+assert.ok(original.every(g=>g.anchored))
+const precut=stress||process.argv.includes('--precut')
+if(precut){
 for(let x=-9;x<=9;x+=6)
   stage('外墙开洞',c=>Math.hypot(c.x*pitch-x,c.y*pitch-1.6)<1.35&&c.z*pitch>1)
 stage('切断首层柱',c=>c.role==='column'&&c.y*pitch<3)
 stage('纵向切缝',c=>c.y*pitch>2&&c.x%index(stress ? .6 : 2.4)===0)
 if(stress)stage('横向切缝',c=>c.y*pitch>3&&c.y%15===0)
-const groups=stage('切断底层连接',c=>c.y*pitch<2.8+0.6*Math.sin(c.x*pitch*2))
+}
+const groups=stage('切断底层连接',c=>precut?c.y*pitch<2.8+0.6*Math.sin(c.x*pitch*2):c.y<index(2.8))
 const full=components(grid.values())
 assert.equal(groups.length,full.length)
 const ref=new Map()
@@ -72,16 +78,24 @@ for(const g of groups){
 console.log('peak RSS MB',process.resourceUsage().maxRSS/1024)
 import {simulate} from './fall.mjs'
 if(pitch===.2){
-  const tracks=await simulate(groups,pitch)
-  if(!stress){
+  if(!precut)assert.equal(groups.filter(g=>!g.anchored).length,1)
+  for(const damage of precut?[true]:[true,false]){
+    const tracks=await simulate(groups,pitch,damage)
+    if(stress)continue
+    if(!precut){
+      assert.ok(Math.abs(tracks.at(-1).frames.at(-1)[1]+2.6)<.05)
+      assert.equal(tracks.length,damage?2:1)
+      if(damage)assert.ok(tracks[1].cells.length<tracks[0].cells.length)
+    }
     const {build}=await import('esbuild')
     const {mkdir,writeFile}=await import('node:fs/promises')
     const bundle=await build({entryPoints:['scripts/voxel/view.mjs'],bundle:true,minify:true,write:false})
     const pack=cells=>cells.flatMap(c=>[c.x,c.y,c.z,c.color])
-    const data={pitch,stages:stages.map(s=>[s.label,pack(s.removed)]),
+    const data={pitch,damage,precut,stages:stages.map(s=>[s.label,pack(s.removed)]),
       base:pack(groups.filter(g=>g.anchored).flatMap(g=>g.parts.flat())),
       tracks:tracks.map(t=>({...t,cells:pack(t.cells)}))}
     await mkdir('checks',{recursive:true})
-    await writeFile('checks/six.html','<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>六层楼 · 破坏回放</title><body><script>const replay='+JSON.stringify(data)+';'+bundle.outputFiles[0].text+'</script>')
+    const name=precut?'six-precut':damage?'six':'six-control'
+    await writeFile('checks/'+name+'.html','<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>六层楼 · 破坏回放</title><body><script>const replay='+JSON.stringify(data)+';'+bundle.outputFiles[0].text+'</script>')
   }
 }

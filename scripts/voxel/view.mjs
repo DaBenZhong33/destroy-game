@@ -43,7 +43,9 @@ floor.position.y=.19
 const grid=new T.GridHelper(180,90,0x91aaa7,0xa7bdb8)
 grid.position.y=.195
 scene.add(floor,grid)
-const {pitch:p,tracks,stages,base}=replay
+const {pitch:p,tracks,stages,base,damage,precut}=replay
+document.querySelector('small').textContent='15298 / '+(precut?'预切缝':damage?'碰撞损伤开启':'碰撞损伤关闭')
+const released=tracks.filter(t=>!t.step).reduce((sum,t)=>sum+t.cells.length/4,0)
 const box=new T.BoxGeometry(p,p,p),material=new T.MeshLambertMaterial()
 function mesh(cells){
   const obj=new T.InstancedMesh(box,material,cells.length/4)
@@ -80,16 +82,17 @@ function draw(now){
   slider.value=Math.floor(frame)
   const phase=Math.floor(frame/42),step=Math.max(0,Math.floor(frame-begin))
   cuts.forEach((m,i)=>m.visible=i>phase)
-  let count=0
+  let count=0,remaining=0
   for(const t of tracks){
     const pose=t.frames[step-t.step]
     t.mesh.visible=!!pose
     if(!pose)continue
     count++
+    remaining+=t.cells.length/4
     t.mesh.position.fromArray(pose)
     t.mesh.quaternion.fromArray(pose,3)
   }
-  label.textContent=frame<begin?stages[phase][0]:'自由落体与碰撞 · '+count+' 块'
+  label.textContent=frame<begin?stages[phase][0]:count+' 块 · 撞损 '+(released-remaining)+' 格'
   document.querySelector('output').textContent=(frame/60).toFixed(1)+' 秒'
   renderer.render(scene,camera)
   requestAnimationFrame(draw)

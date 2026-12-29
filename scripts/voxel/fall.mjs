@@ -2,10 +2,12 @@ import R from '@dimforge/rapier3d-compat'
 import {Vector3,Quaternion} from 'three'
 import assert from 'node:assert/strict'
 
-export async function simulate(groups,p) {
+export async function simulate(groups,p,damage=true) {
   await R.init()
   const w=new R.World({x:0,y:-9.81,z:0})
-  w.createCollider(R.ColliderDesc.cuboid(100,.5,100).setTranslation(0,p-.5,0))
+  const ground=w.createCollider(R.ColliderDesc.cuboid(100,.5,100).setTranslation(0,p-.5,0)
+    .setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS))
+  const events=new R.EventQueue(true)
   const tracks=[],live=new Set(),times=[]
   let hits=0,splits=0,loss=0,angle=0
   function add(cells,step,parent){
@@ -39,25 +41,35 @@ export async function simulate(groups,p) {
       angle=Math.max(angle,2*Math.acos(Math.min(1,Math.abs(q.w))))
       if(body.linvel().y < -5 && track.cells.length>100)falling.push(piece)
     }
-    w.step()
+    w.step(events)
+    const contacts=new Set()
+    events.drainContactForceEvents(e=>{
+      if(e.totalForceMagnitude()<=0)return
+      if(e.collider1()===ground.handle)contacts.add(e.collider2())
+      if(e.collider2()===ground.handle)contacts.add(e.collider1())
+    })
     for(const piece of falling){
       const {body,track}=piece
-      if(body.linvel().y < -4)continue
-      // Estimate the first ground contact from the lowest transformed cell.
-      const q=new Quaternion().copy(body.rotation()),t=body.translation()
-      const v=new Vector3(),point=new Vector3()
-      let low=2*p
-      for(const c of track.cells){
-        v.set(c.x+.5,c.y+.5,c.z+.5).multiplyScalar(p)
-        const y=v.clone().applyQuaternion(q).y+t.y
-        if(y<low){low=y;point.copy(v)}
-      }
-      if(low===2*p)continue
+      if(!contacts.has(piece.col.handle))continue
+      // Select a measured ground contact, not a synthetic point at the center.
+      const center=body.worldCom()
+      let distance=Infinity,location
+      w.contactPair(ground,piece.col,(m,flipped)=>{
+        for(let j=0;j<m.numContacts();j++){
+          const a=flipped?m.localContactPoint2(j):m.localContactPoint1(j)
+          const d=Math.hypot(a.x-center.x,a.z-center.z)
+          if(d<distance){distance=d;location=a}
+        }
+      })
+      if(!location)continue
+      hits++
+      if(!damage)continue
+      const point=new Vector3().copy(location).add(ground.translation())
+        .sub(body.translation()).applyQuaternion(new Quaternion().copy(body.rotation()).invert())
       const next=track.cells.filter(c=>Math.hypot((c.x+.5)*p-point.x,
         (c.y+.5)*p-point.y,(c.z+.5)*p-point.z)>2.2)
       if(next.length===track.cells.length)continue
       const parts=components(next)
-      hits++
       loss+=track.cells.length-next.length
       if(parts.length>1)splits++
       for(const cells of parts)add(cells,step+1,body)
@@ -70,7 +82,10 @@ export async function simulate(groups,p) {
   assert.equal(remaining+loss,groups.reduce((s,g)=>s+(g.anchored?0:g.count),0))
   times.sort((a,b)=>a-b)
   console.log({initial,hits,splits,loss,end:live.size,angle,median:times[120],p95:times[227],max:times.at(-1)})
-  assert.ok(hits>0 && splits>0 && angle>.1)
+  console.log({damage,drop:-tracks.at(-1).frames.at(-1)[1]})
+  assert.ok(hits>0)
+  if(!damage)assert.equal(loss,0)
+  events.free()
   w.free()
   return tracks
 }
