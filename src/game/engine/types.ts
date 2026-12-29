@@ -33,6 +33,8 @@ export type VoxelAsset = {
   boxes: VoxelBox[];
 };
 
+export type PartBox = {x:number;y:number;z:number;width:number;height:number;depth:number};
+
 export interface Part extends MeshRule {
   id: string;
   role?: BuildingRole;
@@ -45,6 +47,8 @@ export interface Part extends MeshRule {
   kind: 'floor' | 'wall' | 'step' | 'rail' | 'fixture' | 'furniture' | 'voxel';
   grid?: {group:string; pitch:number};
   profile?: Part[];
+  // 门洞独立于已侧开的门扇，入口定位不再取门扇的实际占地。
+  doorway?: PartBox;
   // 密铺彩格在完好时共用一个实心碰撞盒，切开后按原色格保留实体。
   pixelPitch?: number;
   flooring?: 'plank' | 'tile' | 'terrazzo' | 'parquet';

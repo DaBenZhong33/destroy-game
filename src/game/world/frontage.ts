@@ -99,7 +99,7 @@ export class StreetFront extends Front {
 
   private solid(u: number, y: number, v: number, w: number, h: number, d: number,
                 paint: T.ColorRepresentation, material: Part['material'], tile?: number, roll = 0, pitch = 0,
-                corner?: number, role: Part['role'] = 'trim') {
+                corner?: number, role: Part['role'] = 'trim', transparent = false) {
     const x = this.x + this.tx * u - this.tz * v, z = this.z + this.tz * u + this.tx * v;
     const span = Math.abs(w * Math.cos(roll)) + Math.abs(h * Math.sin(roll));
     const depth = Math.abs(d * Math.cos(pitch)) + Math.abs(h * Math.sin(pitch));
@@ -114,6 +114,11 @@ export class StreetFront extends Front {
     }
     const wall = material === 'brick';
     const panel = this.layer.add(this.id, box, (batch, b) => {
+      if (transparent) {
+        // 透明片与碰撞、余料共用实际盒子；不再叠放不透明底板或假室内图。
+        batch.panes.add(b.x,b.y,b.z,b.width,b.height,b.depth,tint);
+        return;
+      }
       const len = this.horizontal ? b.width : b.depth, thick = this.horizontal ? b.depth : b.width;
       const du = this.along * (this.horizontal ? b.x - box.x : b.z - box.z);
       const dv = -this.inward * (this.horizontal ? b.z - box.z : b.x - box.x);
@@ -149,7 +154,36 @@ export class StreetFront extends Front {
   entrance(u:number, w:number, tile=12) {
     const h=2.39, y=.16+h/2;
     this.openings.push({left:u-w/2,right:u+w/2,bottom:.16,top:.16+h});
-    this.solid(u,y,-.018,w,h,.078,0x394249,'wood',tile,0,0,undefined,'door');
+    const doorway={x:this.x+this.tx*u+this.tz*.018,y,z:this.z+this.tz*u-this.tx*.018,
+      width:this.horizontal?w:.078,height:h,depth:this.horizontal?.078:w};
+    const leaf=w-.08, thick=.064, hinge=u-w/2+thick/2, v=-.018-leaf/2;
+    const box={x:this.x+this.tx*hinge-this.tz*v,y,z:this.z+this.tz*hinge+this.tx*v,
+      width:this.horizontal?thick:leaf,height:h,depth:this.horizontal?leaf:thick,
+      material:'wood' as const,color:0x394249,doorway,...(this.id.startsWith('b') && {role:'door' as const})};
+    this.layer.add(this.id,box,(batch,b)=>{
+      batch.trim.add(b.x,b.y,b.z,b.width,b.height,b.depth,b.color);
+      // 两侧门面沿已打开的门扇绘制；切口仍按原门面比例取样。
+      const axis=this.horizontal?'z':'x', cross=this.horizontal?'x':'z';
+      const length=this.horizontal?b.depth:b.width, depth=this.horizontal?b.width:b.depth;
+      const offset=b[axis]-box[axis], left=offset-length/2, right=offset+length/2;
+      const [tx,ty,tw,th]=tileBounds(tile);
+      const s=(value:number)=>(tx+3+(value/leaf+.5)*(tw-6))/2048;
+      const t=(value:number)=>1-(ty+3+(.5-(value-y)/h)*(th-6))/2048;
+      for(const sign of [-1,1]) {
+        if (sign*(b[cross]-box[cross])+depth/2<thick/2-1e-5) continue;
+        const face=b[cross]+sign*(depth/2+.0015), half=length/2;
+        const dir=this.horizontal?-sign:sign;
+        const a=b[axis]-half*dir,c=b[axis]+half*dir;
+        batch.glass.quad(this.horizontal?face:a,this.horizontal?a:face,
+          this.horizontal?face:c,this.horizontal?c:face,b.y-b.height/2,b.height,white,tile,
+          [s(dir>0?left:right),t(b.y-b.height/2),s(dir>0?right:left),t(b.y+b.height/2)]);
+      }
+    });
+  }
+
+  storefront(u:number,y:number,v:number,w:number,h:number) {
+    this.openings.push({left:u-w/2,right:u+w/2,bottom:y-h/2,top:y+h/2});
+    this.solid(u,y,v-.023,w,h,.046,0x94bfcb,'glass',undefined,0,0,undefined,'window',true);
   }
 
   override panel(u: number, y: number, v: number, w: number, h: number, tile: number) {

@@ -11,7 +11,7 @@ const site=key=>records.find(b=>b.id==='b'+key+'-v1')
 test('室内预研：20 栋混合用途逐层可复现、无穿插且门梯和陈设前连通',()=>{
   const {floors,...summary}=check(records)
   assert.deepEqual(summary,{template,buildings:20,levels:120,entries:33,links:100,
-    rooms:835,items:2685,parts:56333,routes:3753,skipped:0,minArea:5.32,maxCoverage:.409})
+    rooms:833,items:2588,parts:57259,routes:3654,skipped:0,minArea:5.32,maxCoverage:.383})
   for(const p of floors) {
     assert.equal(p.use,p.level===1?'shop':'home')
     assert(p.rooms>=2)
@@ -117,7 +117,7 @@ test('室内预研：独立复核会拒绝门背障碍和上下层梯前区错�
   const b=structuredClone(site(330336))
   const lower=generateFloor(b,1),upper=generateFloor(b,2)
   const door=b.members.find(m=>m.role==='door')
-  b.members.push({...door,id:'block',role:'wall'})
+  b.members.push({...door,id:'block',role:'wall',box:door.doorway??door.box})
   assert.match(auditEntry(b,lower).join(' '),/落脚点受阻/)
   for(const r of upper.reserved) if(r.type==='landing') r.bounds.x0+=10
   assert.match(auditLink(lower,upper).join(' '),/梯前区错位/)

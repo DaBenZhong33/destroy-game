@@ -46,20 +46,20 @@ function checkSteps(steps,hole,base,top,errors) {
   }
 }
 
-// 从结构门洞投影到内侧落脚点；只在这一步假设该门件已开启。
+// 从门洞投影到内侧落脚点，侧开门扇也按实际占地检查，不能穿门验收。
 export function auditEntry(record,plan) {
   const errors=[]
   for(const entry of plan.reserved.filter(r=>r.type==='entry')) {
     const door=record.members.find(m=>m.id===entry.source)
     if(!door || door.role!=='door') {errors.push('入口未关联门件'); continue}
-    const [x,,z,w,,d]=door.box
+    const [x,,z,w,,d]=door.doorway??door.box
     const point=plan.routes.map(path=>path.at(-1)).find(p=>w>d ?
       Math.abs(x-p.x)<.06 && Math.abs(z-p.z)<1 : Math.abs(z-p.z)<.06 && Math.abs(x-p.x)<1)
     if(!point) {errors.push('缺少正对入口的落脚点 '+door.id); continue}
     const sweep={x0:Math.min(x,point.x)-radius,x1:Math.max(x,point.x)+radius,
       z0:Math.min(z,point.z)-radius,z1:Math.max(z,point.z)+radius}
     const hits=p=>p.y1>plan.base+eps && p.y0<plan.base+height-eps && overlap(sweep,p)
-    if(record.members.some(m=>m!==door && hits(box(m.id,...m.box))) ||
+    if(record.members.some(m=>(m!==door || m.doorway) && hits(box(m.id,...m.box))) ||
        plan.parts.some(p=>hits(box(p.id,p.x,p.y,p.z,p.width,p.height,p.depth)))) {
       errors.push('门至落脚点受阻 '+door.id)
     }

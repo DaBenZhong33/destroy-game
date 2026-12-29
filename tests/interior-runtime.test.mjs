@@ -9,7 +9,7 @@ test('正式室内装配：20 栋逐层用途、模板、入口和路径目标�
   const bundle=buildInteriorPlans(samples())
   assert.equal(bundle.records.length,20)
   assert.equal(bundle.floors.length,120)
-  assert.equal(bundle.parts.length,56333)
+  assert.equal(bundle.parts.length,57259)
   assert.equal(new Set(bundle.parts.map(part=>part.id)).size,bundle.parts.length)
 
   const entries=[]
@@ -22,8 +22,13 @@ test('正式室内装配：20 栋逐层用途、模板、入口和路径目标�
       assert.equal(board.color,floor.style.floor)
       assert.equal(ceiling.color,floor.style.ceiling)
       assert(Math.abs(ceiling.y-ceiling.height/2-light.y-light.height/2)<1e-6)
-      assert.equal(get('wall/2').color,floor.style.accent)
-      for(let i=0;i<3;i++) assert.equal(get('print/'+i).pixelPitch,.02)
+      if (room.open) {
+        assert.equal(get('wall/2'),undefined)
+        assert.equal(get('print/0'),undefined)
+      } else {
+        assert.equal(get('wall/2').color,floor.style.accent)
+        for(let i=0;i<3;i++) assert.equal(get('print/'+i).pixelPitch,.02)
+      }
     }
     assert.equal(floor.template,template)
     assert.deepEqual(floor.diagnostics,[])
@@ -41,7 +46,17 @@ test('正式室内装配：20 栋逐层用途、模板、入口和路径目标�
         assert(floor.routeTargets.some(target=>target.kind==='entry' && target.id===route.source))
       }
       assert.equal(floor.use,'shop')
+      assert.equal(floor.shopAccess.length,floor.entryRoutes.length)
+      for (const access of floor.shopAccess) {
+        const entry=floor.entryRoutes.find(e=>e.source===access.entrance)
+        const room=floor.rooms.find(r=>r.id===access.room)
+        assert(entry && room && ['收银区','卖场','生鲜区','展示间'].includes(room.name))
+        assert(Math.hypot(access.path[0].x-entry.inside.x,access.path[0].z-entry.inside.z)<.08)
+        const end=access.path.at(-1)
+        assert(end.x>=room.door.x0 && end.x<=room.door.x1 && end.z>=room.door.z0 && end.z<=room.door.z1)
+      }
     } else {
+      assert.equal(floor.shopAccess.length,0)
       assert.equal(floor.entryRoutes.length,0)
       assert.equal(floor.use,'home')
     }

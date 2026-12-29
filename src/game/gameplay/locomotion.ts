@@ -89,7 +89,6 @@ export function locomotion(city: City, objects: Obstacle[], parts: readonly Apar
     const local = index.at(x,z);
     if (local) for (const p of local) {
       if (missing.has(p.id)) continue;
-      if (p.role==='door') continue;
       if (Math.abs(x - p.x) >= p.width / 2 + radius || Math.abs(z - p.z) >= p.depth / 2 + radius) continue;
       const top = p.y + p.height / 2;
       if (top <= feet + step + epsilon) floor = Math.max(floor, top);

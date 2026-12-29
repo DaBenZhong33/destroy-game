@@ -7,9 +7,10 @@ import { candidates, templates, slotSeed, type Candidate, type Style } from './s
 export type Placement = Candidate & {x:number; z:number};
 export const footprint = {pole:.18,tree:.645,hydrant:.3,bin:.33,car:2.47,mailbox:.34};
 
-// 入口实体由 StreetFront.entrance 生成。用最终的轴对齐盒，包含测绘斜角产生的偏移。
+// 街具避让原门洞，不能把侧开门扇的薄边当成入口宽度。
 export function shopDoors(fronts: readonly Part[]) {
-  return fronts.filter(p=>p.material==='wood' && p.height===2.39);
+  return fronts.filter(p=>p.role==='door' || (p.material==='wood' && p.height===2.39))
+    .map(p=>p.doorway?{...p,...p.doorway}:p);
 }
 
 type Override = {grade:'A'; style:Style} | {grade:'S'; source:string;

@@ -47,20 +47,43 @@ try {
   assert(await page.evaluate(id=>preview.cuts.has(id),room+'wall/2'))
   console.log(name,'挂画单格穿透、后墙实击',loss)
 
+  // 房门避让可能使沙发与电视换边；从当前电视玻璃的实际朝向选正面站位。
+  const tv=await page.evaluate(room=>{
+    const glass=preview.blueprint.parts.find(p=>p.id===room+'tvStand/1/tv/glass')
+    const back=preview.blueprint.parts.find(p=>p.id===room+'tvStand/1/tv/case')
+    const axis=glass.width<glass.depth?'x':'z',sign=Math.sign(glass[axis]-back[axis])
+    const base=preview.blueprint.parts.find(p=>p.id===room+'flooring')
+    const y=base.y+base.height/2,at=[glass.x,glass.y,glass.z]
+    // 屏幕中心恰落在偶数列的接缝；向旁侧偏 4 cm，检验一个格子穿透后的机壳。
+    at[axis==='x'?2:0]+=.04
+    for(const distance of [.95,1.2,.75,.6,1.5]) {
+      const p={x:at[0],y,z:at[2]}
+      p[axis]+=sign*distance
+      if(preview.walk.safe(p)&&preview.aim([p.x,y+1.64,p.z],at,0)?.id===glass.id)
+        return {from:[p.x,y,p.z],at}
+    }
+  },room)
+  assert(tv,'当前起居室没有可站立且先命中电视玻璃的正面机位')
   for(const [part,target,behind] of [
     ['flooring',[20.55,3.8,-39.87],'front/b127667-v1/slab/'],
     ['ceiling',[20.55,6.9785,-39.87],'front/b127667-v1/slab/'],
-    ['tvStand/1/tv/glass',[23.131,4.653,-39.8515],room+'tvStand/1/tv/case'],
+    ['tvStand/1/tv/glass',tv.at,room+'tvStand/1/tv/case'],
   ]) {
-    const hit=await aim(part.startsWith('tv')?[22.15,3.8,-39.45]:start,target)
+    const hit=await aim(part.startsWith('tv')?tv.from:start,target)
     assert.equal(hit.id,room+part)
     const next=await fire('fine')
     assert(next.id.startsWith(behind),part+' 穿透后误中 '+next.id)
   }
 
   const plant=room+'plant/3/',crown=plant+'crown'
-  const right=[22.1305,3.8,-39.04]
-  const trunk=await aim(right,[22.1305,4.27,-40.8455])
+  const planter=await page.evaluate(({plant,room})=>{
+    const trunk=preview.blueprint.parts.find(p=>p.id===plant+'trunk')
+    const base=preview.blueprint.parts.find(p=>p.id===room+'flooring')
+    return {from:[trunk.x,base.y+base.height/2,trunk.z+1.3],
+      at:[trunk.x,trunk.y-trunk.height/2+.073,trunk.z]}
+  },{plant,room})
+  const right=planter.from
+  const trunk=await aim(right,planter.at)
   assert.equal(trunk.id,plant+'trunk')
   await fire()
   assert(await page.evaluate(id=>preview.missing.has(id)&&!preview.surfaces.some(p=>p.id===id),crown))
@@ -85,7 +108,8 @@ try {
   await loads.dispose()
   console.log(name,'残骸复击',hit.id)
 
-  const outside=[19.95,3.78,-42],wall=[19.95,5.03,-41.2505]
+  // 留开新门扇和盆栽的占地，从同一面隔墙的左侧检验破口。
+  const outside=[19.6,3.78,-42],wall=[19.6,5.03,-41.2505]
   const cross=()=>page.evaluate(()=>{
     const p=preview.player
     p.yaw=Math.PI

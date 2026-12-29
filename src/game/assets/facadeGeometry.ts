@@ -187,11 +187,13 @@ class Details {
       ? this.motion.fixture(x,y,z,w,h,d,color,yaw,roll,pitch) : this.motion.at(x,y,z));
   }
 
-  finish(scene: T.Object3D, geometry: T.BufferGeometry, name: string) {
+  finish(scene: T.Object3D, geometry: T.BufferGeometry, name: string, glass = false) {
     if (!this.matrices.length) return;
-    const mesh = new T.InstancedMesh(geometry, new T.MeshLambertMaterial(), this.matrices.length);
+    const material = glass ? new T.MeshPhongMaterial({specular:0xffffff,shininess:72,
+      transparent:true,opacity:.24,depthWrite:false}) : new T.MeshLambertMaterial();
+    const mesh = new T.InstancedMesh(geometry, material, this.matrices.length);
     mesh.name = name;
-    mesh.receiveShadow = mesh.castShadow = true;
+    mesh.receiveShadow = mesh.castShadow = !glass;
     mesh.frustumCulled = !this.motion;
     const transformed = new T.Matrix4();
     this.matrices.forEach((matrix, i) => {
@@ -240,6 +242,7 @@ export class Blocks {
   walls: Surfaces;
   glass: Surfaces;
   trim: Details;
+  panes: Details;
   tanks: Details;
   caps: Details;
 
@@ -249,6 +252,7 @@ export class Blocks {
     this.walls = new Surfaces(frontage ? motion : undefined);
     this.glass = new Surfaces(motion);
     this.trim = new Details(motion, !frontage);
+    this.panes = new Details(motion);
     this.tanks = new TowerBlocks(motion);
     this.caps = new TowerBlocks(motion,true);
   }
@@ -257,6 +261,7 @@ export class Blocks {
     if (this.walls.indices.length) this.walls.add(scene, brick ?? brickTexture(), '建筑轮廓与屋面', true);
     this.glass.add(scene, atlas, '门窗与店招', false);
     this.trim.finish(scene, new T.BoxGeometry(), '立面构件');
+    this.panes.finish(scene, new T.BoxGeometry(), '透明店面玻璃', true);
     this.tanks.finish(scene, new T.BoxGeometry(), '水塔与束带');
     this.caps.finish(scene, new T.BoxGeometry(), '水塔顶盖');
     return atlas;

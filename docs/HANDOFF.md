@@ -1,15 +1,15 @@
 # 开发交接
 
-**待确认：[127667 一梯两户试装](nyc/interior-integration.md#127667-一梯两户试装)。** `#sample&walkup=2` 单独使用 `orchard20-5-walkup1`，首层商铺不换，其他 19 栋未推广。先确认楼梯间和两户布局，不把新分间套用到原存档。
+**待确认：[127667 一梯两户试装](nyc/interior-integration.md#127667-一梯两户试装)。** `#sample&walkup=2` 单独使用 `orchard20-6-walkup1`，首层共用当前商铺模板，其他 19 栋未推广专属住宅。先确认楼梯间和两户布局，不把新分间套用到原存档。
 
-**当前：V2.14 的 NYC-036 至 NYC-039 已完成。** `orchard-interior-lab-4` 在 20 栋、120 层装配全部 56,333 个室内部件。293 项单测、双后端通行及室内破坏日常回归通过。保留 [V2.13](milestones/V2.13.md) 的 `b0d8144` 作为室内装配前对照。
+**当前：V2.14 的 NYC-036 至 NYC-039 追加[真实入口与店面修复](nyc/storefront-entry.md)。** `orchard20-6` / `orchard-interior-lab-5` 装配 20 栋、120 层、833 个房间或开放区域、57,259 个室内部件。33 个入口分别连通营业区，125 片橱窗后不再用近处高隔墙封住店面；门扇固定侧开且有实际碰撞。305 项单测及四组几何、步行通过，完整日常试玩回归通过。旧布局备份保留但不可导入。保留 [V2.13](milestones/V2.13.md) 的 `b0d8144` 作为室内装配前对照。
 
 试装剖面图：运行 `node examples/interior/walkup-build.mjs`，打开 `examples/interior/walkup.html`，点「进入楼层」试玩。修改户型后同时更新根目录的离线预览，运行 `node examples/interior/walkup-check.mjs`。
 
 **下一步：[NYC-040 按需加载与性能](milestones/V2.14.md)。** 目前一次性装配。卸载时保留支撑图、缺失编号和余料，按楼号处理外部击穿及整楼失托。室内存档重开、带室内整楼坍塌与多楼负载尚未验收。
 
 - [室内专项](nyc/interior-lab.md#批量验证)：`node scripts/interior/check.mjs` 复核四组布局，`node scripts/interior/walk.mjs --all` 复跑四组步行。独立角色从门内起步，不替代正式角色从街面入楼。
-- [正式室内集成](nyc/interior-integration.md)：`node --test tests/interior-runtime.test.mjs` 核对档案和路径，`node scripts/check-interior-entry.mjs` 逐栋从街面入楼、上下楼并返回街面。
+- [正式室内集成](nyc/interior-integration.md)：`node --test tests/interior-runtime.test.mjs` 核对档案和路径，`node scripts/check-interior-entry.mjs` 逐个街门进入营业区，再逐栋上下楼返回。`node scripts/check-storefront.mjs` 及 `--webgl` 核对透窗内景、玻璃实击和门扇碰撞。
 - [独立查看器](nyc/interior-lab.md#独立查看)与[漫游](nyc/interior-lab.md#第一人称漫游)：分别运行 `node examples/interior/build.mjs`、`node examples/interior/walk-build.mjs`，生成物不入库。
 - [室内实击](nyc/interior-integration.md#nyc-039-室内破坏与碰撞)：`node scripts/check-interior-strike.mjs` 及 `--webgl` 复测 127667；`tests/nyc-collapse.test.mjs` 另验断柱撤碰撞和整幅挂画落下后按 2 厘米彩格复击。
 

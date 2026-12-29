@@ -17,33 +17,38 @@ export type StyleId=keyof typeof styles;
 type Style=typeof styles[StyleId];
 
 export const lining=.02;
-export function finish(style:Style,parts:Part[],base:number,top:number,bounds:Rect) {
+export function finish(style:Style,parts:Part[],base:number,top:number,bounds:Rect,room?:{id:string;open:boolean}) {
   const extra:Part[]=[];
   for (const p of parts) {
     if (p.kind==='wall') {
-      if (p.id.endsWith('/lintel')) {p.color=style.trim; continue;}
+      if (p.id.endsWith('/lintel') || p.id.endsWith('/jamb')) {p.color=style.trim; continue;}
       const feature=p.id.endsWith('/wall/2');
       p.color=feature?style.accent:style.wall;
       // 踢脚线从隔墙原实体扣出，保持原有通行净宽。
       extra.push({...p,id:p.id+'/skirting',color:style.trim,height:.1,y:base+.05});
       p.y+=.05;
       p.height-=.1;
+    } else if (p.id.endsWith('/door/leaf')) {
+      p.color=style.trim;
     } else if (p.material==='fabric' && p.color!==0xfff1db && !p.id.includes('pillow')) {
       p.color=style.fabric;
     }
   }
-  const back=parts[2];
-  const horizontal=back.width>back.depth;
+  const back=parts.find(p=>p.id.endsWith('/wall/2'));
   const {x,z}=center(bounds);
-  const id=back.id.slice(0,back.id.lastIndexOf('/wall/'));
-  // 只占四面隔墙之间的净开间，不覆盖梯井、门槛或既有承重板。
+  const id=room?.id??back?.id.slice(0,back.id.lastIndexOf('/wall/'));
+  if (!id) throw new Error('装修缺少房间编号');
+  // 饰面只占净开间，开放卖场同样保留结构板与分区边界。
   const panel={x,z,width:bounds.x1-bounds.x0-.2,depth:bounds.z1-bounds.z0-.2,height:lining};
   extra.push({...panel,id:id+'/flooring',kind:'fixture',flooring:style.pattern,color:style.floor,
     material:style.pattern==='plank'||style.pattern==='parquet'?'wood':'concrete',y:base+lining/2},
     {...panel,id:id+'/ceiling',kind:'fixture',color:style.ceiling,material:'concrete',y:top-lining/2});
-  // 壁画贴在主题墙内侧 1 cm 内，家具与墙之间保留 1.5 cm 安装间隙。
-  const dx=Math.sign(x-back.x), dz=Math.sign(z-back.z);
-  extra.push(...triptych(id,back.x+dx*.055,base+1.58,back.z+dz*.055,horizontal,style.trim));
+  if (!room?.open) {
+    if (!back) throw new Error('封闭房间缺少主题墙 '+id);
+    // 壁画贴在主题墙内侧 1 cm 内；开放卖场没有主题墙，不能留下悬空挂画。
+    const dx=Math.sign(x-back.x), dz=Math.sign(z-back.z);
+    extra.push(...triptych(id,back.x+dx*.055,base+1.58,back.z+dz*.055,back.width>back.depth,style.trim));
+  }
   for (const [i,color] of [style.trim,0xfff4c8].entries()) {
     extra.push({id:id+'/light/'+i,kind:'fixture',material:i?'glass':'metal',color,x,z,
       width:i?.68:.74,depth:i?.26:.32,y:top-lining-.025-i*.05,height:.05});

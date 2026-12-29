@@ -70,7 +70,9 @@ export function structureRecord(b:Building,plan:SamplePlan, parts:readonly Part[
     if (!p.id.startsWith('front/'+id+'/') || !p.role) throw new Error('未登记的结构部件 '+p.id);
     const level=p.role==='foundation' ? 0 :
       stories.find(s=>p.y+(p.role==='slab' ? p.height/2 : 0)<s.top-1e-6)?.level ?? stories.length;
+    const doorway=p.doorway;
     return {id:p.id,level,role:p.role,material:p.material,box:[p.x,p.y,p.z,p.width,p.height,p.depth],
+      ...(doorway && {doorway:[doorway.x,doorway.y,doorway.z,doorway.width,doorway.height,doorway.depth]}),
       supports:[] as string[]};
   });
   const byId=new Map(members.map(p=>[p.id,p]));

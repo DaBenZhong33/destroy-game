@@ -11,7 +11,8 @@ function slim(floor) {
     id:floor.id,
     level:floor.level,
     base:floor.base,
-    entry:floor.entryRoutes[0],
+    entries:floor.entryRoutes,
+    shops:floor.shopAccess,
     steps:floor.parts.filter(part=>part.kind==='step').map(({x,y,z,width,height,depth})=>({x,y,z,width,height,depth})),
     targets:floor.routeTargets.map((target,index)=>({target,path:floor.routes[index]})),
   }
@@ -42,11 +43,48 @@ try {
     }
     for(const [building,floors] of buildings) {
       const first=floors[0]
-      assert(first.entry,building+' 缺少首层入口')
+      assert(first.entries.length,building+' 缺少首层入口')
+      // 每扇门均核对真实门洞、门内至公共路线的连接以及返回街面；不能只走首门。
+      for(const entry of first.entries) {
+        const target=first.targets.find(({target})=>target.kind==='entry'&&target.id===entry.source)
+        assert(target,entry.source+' 缺少室内连接路线')
+        const shop=first.shops.find(shop=>shop.entrance===entry.source)
+        assert(shop?.path.length,entry.source+' 缺少通往营业区的路线')
+        await page.evaluate(({entry,path,shop,id})=>{
+          const p=preview.player
+          Object.assign(p,{x:entry.outside.x,y:preview.ground(entry.outside.x,entry.outside.z),z:entry.outside.z,
+            yaw:Math.atan2(-(entry.inside.x-entry.outside.x),-(entry.inside.z-entry.outside.z)),pitch:0,vy:0,grounded:true})
+          // 路面查询是点高度；脚印跨路缘时先由正常移动更新落脚高度。
+          preview.walk(p,0,0,0,false,1/60)
+          if(!preview.walk.safe(p)) throw new Error('入口街外起点不可站立 '+id)
+          const eye=p.y+1.64
+          const hit=preview.aim([p.x,eye,p.z],[entry.inside.x,eye,entry.inside.z],0)
+          const distance=Math.hypot(entry.inside.x-p.x,entry.inside.z-p.z)
+          if(hit && hit.distance<distance-.05) throw new Error('可见门洞仍被实体遮挡 '+id+' '+JSON.stringify(hit))
+          function moveTo(target) {
+            for(let i=0;i<1200;i++) {
+              const dx=target.x-p.x,dz=target.z-p.z,d=Math.hypot(dx,dz)
+              if(d<.04)return
+              p.yaw=Math.atan2(-dx,-dz)
+              preview.walk(p,0,1,Math.min(.04,d),false,1/60)
+            }
+            throw new Error('入口往返受阻 '+id+' '+JSON.stringify({target,player:{x:p.x,y:p.y,z:p.z}}))
+          }
+          moveTo(entry.inside)
+          for(const point of shop.path)moveTo(point)
+          for(const point of shop.path.toReversed())moveTo(point)
+          moveTo(entry.inside)
+          for(const point of path.toReversed())moveTo(point)
+          for(const point of path)moveTo(point)
+          moveTo(entry.inside)
+          moveTo(entry.outside)
+        },{entry,path:target.path,shop,id:entry.source})
+      }
       const move=await page.evaluate(({entry,id})=>{
         const p=preview.player
         Object.assign(p,{x:entry.outside.x,y:preview.ground(entry.outside.x,entry.outside.z),z:entry.outside.z,
           yaw:Math.atan2(-(entry.inside.x-entry.outside.x),-(entry.inside.z-entry.outside.z)),pitch:0,vy:0,grounded:true})
+        preview.walk(p,0,0,0,false,1/60)
         function moveTo(target) {
           for(let i=0;i<1200;i++) {
             const dx=target.x-p.x,dz=target.z-p.z,d=Math.hypot(dx,dz)
@@ -58,8 +96,8 @@ try {
         }
         moveTo(entry.inside)
         return {x:p.x,y:p.y,z:p.z}
-      },{entry:first.entry,id:first.id})
-      assert(Math.hypot(move.x-first.entry.inside.x,move.z-first.entry.inside.z)<.08,building+' 未从街面进入')
+      },{entry:first.entries[0],id:first.id})
+      assert(Math.hypot(move.x-first.entries[0].inside.x,move.z-first.entries[0].inside.z)<.08,building+' 未从街面进入')
       const walk=async (floor,mode='root')=>page.evaluate(({floor,mode})=>{
         const p=preview.player
         const roots=floor.targets.filter(({target})=>target.kind==='entry'||target.kind==='landing')
@@ -149,9 +187,9 @@ try {
           preview.walk(p,0,1,Math.min(.04,d),false,1/60)
         }
         throw new Error('未返回街面')
-      },first.entry)
+      },first.entries[0])
       check()
-      console.log(building,'入口、家具正面、逐层通行和返回通过')
+      console.log(building,first.entries.length+' 个可见入口及营业区、家具正面、逐层通行和返回通过')
     }
   } finally {await page.close()}
 } finally {await browser.close()}

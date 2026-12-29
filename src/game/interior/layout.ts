@@ -4,7 +4,7 @@ import {center,contains,pad,intersects} from './grid.ts';
 import {catalog,instantiate,type Turn,type ModelId} from './furniture.ts';
 
 export type Use='home'|'shop'|'office';
-export type Room={id:string;name:string;bounds:Rect;door:Rect;unit?:'front'|'rear'};
+export type Room={id:string;name:string;bounds:Rect;door:Rect;unit?:'front'|'rear';obstacles?:Rect[];open?:boolean};
 export type Item={id:string;model:ModelId;bounds:Rect;access:Rect;turn:Turn};
 export type Reservation={type:'entry'|'window'|'stairs'|'lift'|'landing'|'door';bounds:Rect;source?:string};
 
@@ -109,15 +109,32 @@ export function bays(hole:Rect,span:number,fits:(r:Rect)=>boolean,variant=0) {
   return out.sort((a,b)=>b.area-a.area);
 }
 
-export function partition(bay:ReturnType<typeof bays>[number],id:string,base:number,ceiling:number,offset:number) {
+export function partition(bay:ReturnType<typeof bays>[number],id:string,base:number,ceiling:number,offset:number,open=false) {
   const {width:w,depth:d,local:r}=bay;
+  if (open) {
+    // 营业区是连续卖场的功能分区，不能再用朝走廊开门的四面房间遮住临街视线。
+    return {walls:[] as Rect[],parts:[] as Part[],obstacles:[] as Rect[],
+      door:r(.22,w-.22,-.58,1.12),target:center(r(.22,w-.22,.5,.6))};
+  }
   const a=offset-.55,b=offset+.55;
   const walls=[r(0,.1,0,d),r(w-.1,w,0,d),r(.1,w-.1,d-.1,d),r(.1,a,0,.1),r(b,w-.1,0,.1)];
-  const parts=walls.map((wall,i)=>part(id+'/wall/'+i,'wall',wall,base,ceiling,0xdad7ca));
+  // 门框从门侧墙体中拆出，既有墙/3、墙/4与门框共用承托组，不叠加材料。
+  const masonry=[...walls];
+  masonry[3]=r(.1,a-.055,0,.1);
+  masonry[4]=r(b+.055,w-.1,0,.1);
+  const parts=masonry.map((wall,i)=>part(id+'/wall/'+i,'wall',wall,base,ceiling,0xdad7ca));
   parts.push(part(id+'/lintel','wall',r(a,b,0,.1),base+2.1,ceiling,0xa38468));
+  parts.push(part(id+'/wall/3/jamb','wall',r(a-.055,a,0,.1),base,ceiling,0xa38468),
+    part(id+'/wall/4/jamb','wall',r(b,b+.055,0,.1),base,ceiling,0xa38468));
+  // 固定敞开的门扇沿门洞左侧向室内展开，保留原有 1.1 米通行净宽。
+  const leaf=r(a-.06,a,.1,1.05),handle=r(a-.085,a-.06,.88,.98);
+  const obstacles=[leaf,handle];
+  parts.push({...part(id+'/door/leaf','wall',leaf,base+.02,base+2.06,0xa38468),kind:'fixture'},
+    {...part(id+'/door/handle','wall',handle,base+.98,base+1.08,0xbca56b),kind:'fixture',material:'metal'});
+  walls.push(...obstacles);
   // 主题墙中央的壁画也占用净宽。
   walls.push(r(w/2-.56,w/2+.56,d-.11,d-.1));
-  return {walls,parts,door:r(a,b,-.58,.88),target:center(r(a,b,.5,.6))};
+  return {walls,parts,obstacles,door:r(a,b,-.58,1.12),target:center(r(a,b,.5,.6))};
 }
 
 type Program=[name:string,...models:ModelId[]];
@@ -181,6 +198,8 @@ export function* placements(model:ModelId,id:string,base:number,room:Room,items:
       const {bounds,access}=instance;
       if (!contains(r,bounds) || !contains(r,access) || !contains(r,approach(access,turn)) ||
           intersects(bounds,room.door)) continue;
+      if (room.obstacles?.some(obstacle=>intersects(bounds,obstacle) || intersects(access,obstacle) ||
+          intersects(approach(access,turn),obstacle))) continue;
       if (items.some(i=>intersects(bounds,pad(i.bounds,.025)) || intersects(bounds,i.access) ||
         intersects(access,i.bounds) || intersects(approach(access,turn),i.bounds) ||
         intersects(bounds,approach(i.access,i.turn)))) continue;

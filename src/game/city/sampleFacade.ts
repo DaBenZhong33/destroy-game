@@ -32,7 +32,7 @@ function ground(f:StreetFront, r:SampleFront) {
     const width=span*(k+1)-x-.29, n=Math.max(1,Math.round(width/1.63));
     for (let i=0;i<n;i++) {
       const u=x+width*(i+.5)/n, w=width/n-.08;
-      f.panel(u,1.53,.024,w,2.13,lobby?13:shutter?48:[8,10,11][(kind+i)%3]);
+      f.storefront(u,1.53,.024,w,2.13);
       if (!shutter) f.box(u,2.24,.057,w,.072,.115,iron);
       for (const d of [-1,1]) f.box(u+d*(w+.045)/2,1.53,.05,.05,2.19,.12,iron);
     }

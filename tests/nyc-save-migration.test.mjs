@@ -15,7 +15,7 @@ import {createRubble} from '../src/game/physics/rubble.ts'
 import {readSnapshot} from '../src/game/persistence/snapshot.ts'
 
 // 8c8af22 按 nyc-collapse 的 127667 两击路线各跑 60 步，按当时的采集格式保存。
-test('实楼：V2.11 旧档只释放尚未移除的失托盒，稳定后恢复新档不再释放',async t=>{
+test('实楼：拒绝旧布局；沿用历史结构损伤样例验证失托恢复不重复释放',async t=>{
   const key='b127667-v1',id='front/'+key,{city,plans}=sampleDistrict(source),layer=frontage()
   sampleFacade(new Blocks(),layer,city.buildings.find(b=>b.id===key),plans.get(key))
   const {fronts}=layer.finish(new Scene(),new Texture(),new Texture())
@@ -33,7 +33,10 @@ test('实楼：V2.11 旧档只释放尚未移除的失托盒，稳定后恢复�
     game.restore(snapshot)
   }
   const original=structuredClone(legacy)
-  restore(legacy)
+  assert.equal(readSnapshot(legacy,id=>view.parts.has(id),undefined,sampleScene),undefined)
+  // 只将未改位的结构损伤作为新布局测试输入，不提供旧布局迁移。
+  const scenario={...structuredClone(legacy),scene:sampleScene}
+  restore(scenario)
   const loose=[...world.debris].flatMap(d=>d.boxes)
   assert.equal(loose.length,9)
   assert.equal(world.debris.size,3)
@@ -56,7 +59,7 @@ test('实楼：V2.11 旧档只释放尚未移除的失托盒，稳定后恢复�
   assert.ok(rubble.stable())
   assert.equal(world.buildingLoads.get(id).failed.size,0)
   for(const b of loose) physics.world.intersectionsWithPoint(b,()=>assert.fail('原位碰撞残留：'+b.id))
-  const current=JSON.parse(JSON.stringify({...legacy,rubble:rubble.save(),
+  const current=JSON.parse(JSON.stringify({...scenario,rubble:rubble.save(),
     cuts:[...world.cuts].flatMap(([id,list])=>list.map(c=>({id,...c}))),
     retained:[...world.supports.retained].map(([id,boxes])=>({id,
       boxes:boxes.map(({x,y,z,width,height,depth})=>({x,y,z,width,height,depth}))}))}))

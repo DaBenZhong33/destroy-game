@@ -15,6 +15,7 @@ export {template};
 const eps=1e-6;
 export type NavigationTarget={kind:'entry'|'landing'|'room'|'item';id:string;point:Point};
 export type EntryRoute={source:string;outside:Point;inside:Point};
+export type ShopAccess={entrance:string;room:string;path:Point[]};
 function footprint([x,,z,w,,d]:number[]) {
   return {x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2};
 }
@@ -38,12 +39,12 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use,s
     evidence.some(e=>e.value!==null && e.value>0)?'立面有商铺候选，推断首层营业':'首层商铺模板，缺少商铺实证';
   const id=template+'/'+record.id+'/'+level;
   const rooms:Room[]=[], items:Item[]=[], reserved:Reservation[]=[], parts:Part[]=[], diagnostics:string[]=[];
-  const entryRoutes:EntryRoute[]=[], routeTargets:NavigationTarget[]=[];
+  const entryRoutes:EntryRoute[]=[], routeTargets:NavigationTarget[]=[], shopAccess:ShopAccess[]=[];
   const skipped:{bounds:Rect;reason:string}[]=[];
   const plan={id,level,base,top,use,template,style:{...style},building:record.id,layout:record.layout,
     inference:{method:'template',confidence:'low',basis,shopEvidence:evidence.map(e=>({...e})),
       fields:['use','rooms','partitions','stairs','items','style']},
-    rooms,items,reserved,parts,routes:[] as Point[][],routeTargets,entryRoutes,diagnostics,skipped};
+    rooms,items,reserved,parts,routes:[] as Point[][],routeTargets,entryRoutes,shopAccess,diagnostics,skipped};
   function fail(reason:string) {
     diagnostics.push(id+'：'+reason);
     return plan;
@@ -81,8 +82,9 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use,s
   const first=record.stories.find(s=>s.level===1);
   const firstId=first?.entrances.slice().sort()[0];
   const entry=record.members.find(m=>m.id===firstId);
-  const reverse=!!entry && (hole.x1-hole.x0>hole.z1-hole.z0 ?
-    entry.box[0]>center(hole).x : entry.box[2]>center(hole).z);
+  const entryBox=entry?.doorway??entry?.box;
+  const reverse=!!entryBox && (hole.x1-hole.x0>hole.z1-hole.z0 ?
+    entryBox[0]>center(hole).x : entryBox[2]>center(hole).z);
   const {opening,plates}=gallery(hole,reverse,walls,id,base);
   for (const h of down?story.holes:upper!.holes) {
     if (h.type!=='stairs' && h.type!=='lift') return fail('未知洞口类型 '+h.type);
@@ -101,14 +103,18 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use,s
   for (const key of [...story.entrances].sort()) {
     const m=record.members.find(p=>p.id===key && p.role==='door');
     if (!m) return fail('入口缺少门件 '+key);
-    const [x,y,z,w,h,d]=m.box;
+    const door=m.doorway??m.box;
+    const [x,y,z,w,h,d]=door;
     if (Math.max(w,d)<.64 || y-h/2>base+eps || y+h/2<base+1.8) return fail('入口尺寸不足 '+key);
     // 从门的两侧实际查找内侧板面，不能按整栋朝向猜测转角门的法向。
     const sides=[1,-1].map(s=>({s,p:{x:x+(w<d ? .86*s:0),z:z+(w<d ? 0:.86*s)}}));
     const chosen=sides.find(({p})=>grid.routes([], [p]));
     if (!chosen) return fail('门内缺少落脚点 '+key);
     const {s,p}=chosen;
-    reserved.push({type:'entry',source:key,bounds:pad(footprint(m.box),1.32)});
+    const space=pad(footprint(door),1.32);
+    // 侧开叶扇约一米深，末端之后还要留出角色转身的宽度。
+    space[w<d?(s>0?'x1':'x0'):(s>0?'z1':'z0')]+=.4*s;
+    reserved.push({type:'entry',source:key,bounds:space});
     targets.push(p);
     entryRoutes.push({source:key,inside:p,
       outside:{x:x+(w<d ? -.86*s:0),z:z+(w<d ? 0:-.86*s)}});
@@ -144,15 +150,21 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use,s
     !reserved.some(s=>intersects(r,s.bounds)),plates.length?0:variant);
   nextBay: for (const bay of slots) {
     const key=id+'/room/'+rooms.length;
-    const [name,...models]=program(use,rooms.length,variant,bay.area/10);
+    const streetRoom=use==='shop' && level===1 && reserved.some(r=>
+      (r.type==='window'||r.type==='entry') && intersects(pad(bay.bounds,1),r.bounds));
+    const business=['收银区','卖场','生鲜区','展示间'];
+    let spec=program(use,rooms.length,variant,bay.area/10);
+    if (streetRoom && !business.includes(spec[0])) spec=program('shop',1,variant,bay.area/10);
+    const [name,...models]=spec;
     let reason='分隔后门或既有目标不可达';
     const offsets=[bay.width/2,.85,bay.width-.85];
     for (let n=0;n<offsets.length;n++) {
       const offset=offsets[(n+variant+rooms.length)%offsets.length];
-      const wall=partition(bay,key,base,ceiling,offset);
+      const open=use==='shop' && business.includes(name);
+      const wall=partition(bay,key,base,ceiling,offset,open);
       if (!grid.routes([...blocks,...wall.walls],[...targets,wall.target])) continue;
       reason=name+'主件无法兼顾占地与通路';
-      const room={id:key,name,bounds:bay.bounds,door:wall.door};
+      const room={id:key,name,bounds:bay.bounds,door:wall.door,obstacles:wall.obstacles,open};
       const placed:Item[]=[], pieces:Part[]=[];
       const obstacles=[...blocks,...wall.walls], goals=[...targets,wall.target];
       for (const [i,model] of models.entries()) {
@@ -170,7 +182,7 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use,s
       if (!placed.length) continue;
       reserved.push({type:'door',bounds:room.door,source:key});
       rooms.push(room);
-      parts.push(...finish(style,[...wall.parts,...pieces],base,ceiling,room.bounds));
+      parts.push(...finish(style,[...wall.parts,...pieces],base,ceiling,room.bounds,{id:key,open}));
       items.push(...placed);
       blocks.push(...wall.walls,...placed.map(p=>p.bounds));
       targets.push(wall.target,...placed.map(p=>center(p.access)));
@@ -182,5 +194,17 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use,s
   }
   if (!rooms.length) return fail('无可连通且可容纳主要陈设的开间');
   plan.routes=grid.routes(blocks,targets,true)!;
+  if (use==='shop') for (const entry of entryRoutes) {
+    // 每扇街门都关联可达的营业区；后勤房间不能冒充进店目标。
+    const sales=rooms.filter(r=>['收银区','卖场','生鲜区','展示间'].includes(r.name));
+    const choices=sales.flatMap(room=>{
+      const target=routeTargets.find(t=>t.kind==='room' && t.id===room.id)!;
+      const path=grid.routes(blocks,[entry.inside,target.point],true)?.[1];
+      return path?[{room:room.id,path,length:path.reduce((n,p,i)=>n+(i?
+        Math.hypot(p.x-path[i-1].x,p.z-path[i-1].z):0),0)}]:[];
+    }).sort((a,b)=>a.length-b.length || a.room.localeCompare(b.room,'en'));
+    if (!choices.length) return fail('街门没有可达营业区 '+entry.source);
+    shopAccess.push({entrance:entry.source,room:choices[0].room,path:choices[0].path});
+  }
   return plan;
 }

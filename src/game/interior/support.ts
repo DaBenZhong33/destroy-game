@@ -30,7 +30,7 @@ export function interiorSupport(parts:readonly Part[]) {
     }
     if (!interiorPart(p.id)) continue;
     const path=p.id.split('/');
-    const key=path.slice(0,path[3]!=='room'?4:path[5]==='light'?6:7).join('/');
+    const key=path.slice(0,path[3]!=='room'?4:path[5]==='light'||path[5]==='door'?6:7).join('/');
     let unit=units.get(key);
     if (!unit) {
       unit={parts:[],parents:[],order:0,joint:'below'};
@@ -67,6 +67,7 @@ export function interiorSupport(parts:readonly Part[]) {
     } else {
       unit.order=2;
       if (kind==='print') link(unit,group(room+'/wall/2'),'side');
+      else if (kind==='door') link(unit,group(room+'/wall/3'),'side');
       else if (kind==='light') link(unit,group(room+'/ceiling'),'above');
       else if (kind==='lintel') link(unit,[...group(room+'/wall/3'),...group(room+'/wall/4')],'side');
       else link(unit,group(room+'/flooring'),'below');

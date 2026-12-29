@@ -20,6 +20,7 @@ function distance(point: Point, p: Part) {
 
 export function projection(scene: T.Scene, world: WorldState, facade?: ReturnType<typeof buildFacades>) {
   const parts = new Map(world.blueprint.parts.map(p => [p.id, p]));
+  const frontageParts = new Set(facade?.fronts.map(p=>p.id));
   const motion = motionBindings();
   // 实楼板与地坪由 frontage 同步，不能再送入样板房的楼板批次。
   const structure = world.blueprint.parts.filter(p=>!p.role && structural(p));
@@ -125,7 +126,8 @@ export function projection(scene: T.Scene, world: WorldState, facade?: ReturnTyp
         if (boxes.length) fixed.set(id,boxes);
       } else {
         replaced.add(id);
-        for (const box of boxes) pieces.add(box);
+        // 固定立面余料由 syncFronts 保留原表面；不能再叠一层通用残件，尤其是透明橱窗。
+        if (!frontageParts.has(id)) for (const box of boxes) pieces.add(box);
       }
     }
     moving.clear();

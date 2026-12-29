@@ -15,3 +15,5 @@
 回归查[公寓](../../tests/apartment.test.mjs)、[立面](../../tests/frontage.test.mjs)、[窗户](../../tests/windows.test.mjs)及[逐面测试](../../tests/nyc-sample.test.mjs)。
 
 [实楼室内](../nyc/interior-integration.md)由 [assembly.ts](../../src/game/interior/assembly.ts) 逐栋接入正式蓝图。每间房的踢脚线、挂画、灯具、地板饰面、天花板及按用途放置的模型分件共享模板、楼号、层号和房号前缀。净开间内的 2 厘米饰面不替换承重板。完整像素画按彩格烘图、单盒碰撞，破损后只显示余料。独立查看器和漫游仍用于[原型验算](../nyc/interior-lab.md)。
+
+[真实入口与店面](../nyc/storefront-entry.md)：结构档案的 `doorway` 保存入口净空，`box` 保存侧开门扇的实际实体，不能再跳过门的碰撞。首层玻璃无假内景图，临街营业区无高隔墙、门楣或挂画；地板、天花、灯具与陈设仍有实际承托。固定立面余料只由 `syncFronts` 绘制，脱落后交给通用残骸显示，避免透明玻璃重复叠加。
