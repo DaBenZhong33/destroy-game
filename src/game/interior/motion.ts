@@ -46,7 +46,7 @@ export function createWalker(record:InteriorRecord,plans:Plan[],startLevel:numbe
   }
   for (const plan of plans) {
     for (const p of plan.parts) {
-      add(volume(p.x,p.y,p.z,p.width,p.height,p.depth),p.kind==='step' || p.kind==='floor');
+      add(volume(p.x,p.y,p.z,p.width,p.height,p.depth),p.kind==='step' || p.kind==='floor' || !!p.flooring);
     }
     for (const item of plan.items) add(rectBox(item.bounds,plan.base,plan.base+height));
     for (const r of plan.reserved) if (r.type==='lift') add(rectBox(r.bounds,plan.base,plan.top));

@@ -17,6 +17,7 @@ import {sourceSlice} from '../world/awning.ts';
 import {cell, foundation, structural} from './structure.ts';
 import {assemblies, assemblyId, road, roadside, unanchored, clusters} from './assemblies.ts';
 import {instances, unsupportedComponents} from '../engine/instance.ts';
+import {interiorPart} from '../interior/identity.ts';
 
 const volume = (parts: Part[]) => parts.reduce((v,p) => v+p.width*p.height*p.depth,0);
 export function collapse(world: WorldState, view: ReturnType<typeof projection>, grip: Awaited<ReturnType<typeof setupGrip>>) {
@@ -28,7 +29,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
   const models = instances(parts);
   const house = parts.filter(p=>!p.grid && !roadside(p.id) && !road(p.id));
   const checkSupport = house.some(foundation);
-  const detached = mounts(house);
+  const detached = mounts(house.filter(p=>!interiorPart(p.id)));
   const street = assemblies(parts);
   const terrain = parts.filter(p=>road(p.id));
   const bases = [...street].filter(([id])=>id.startsWith('prop/')).map(([id,group])=>({
@@ -43,7 +44,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     const boxes = openWindows(p);
     if (boxes[0] !== p) frames.set(p,boxes);
   }
-  for (const p of parts) if (p.profile) frames.set(p,p.profile);
+  for (const p of parts) if (p.profile && !p.pixelPitch) frames.set(p,p.profile);
   const lastImpact = new Map<string,number>();
   let secondary = 0;
   let dirty = false;
@@ -131,7 +132,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       z0=Math.min(z0,z-cell.depth/2); z1=Math.max(z1,z+cell.depth/2);
       effects.blocks.emit(p,cut,dir,x,y,z,{...cell,eye});
     },partial?before:undefined).flatMap(openWindows);
-    const {fixed:boxes,loose} = p.grid || foundation(p) || roadside(p.id) || road(p.id)
+    const {fixed:boxes,loose} = p.grid || p.pixelPitch || foundation(p) || roadside(p.id) || road(p.id)
       ? {fixed:carved,loose:[]} : separate(p,carved);
     const loss = volume(before) - volume(boxes);
     if (loss < 1e-9) return;

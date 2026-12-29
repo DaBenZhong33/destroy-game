@@ -68,7 +68,7 @@ export function carve(part: ApartmentPart, cuts: readonly Cut[], resolution = .1
                       removed?: Emit, initial?: readonly ApartmentPart[]): ApartmentPart[] {
   initial ??= part.profile;
   if (!cuts.length || part.protected) return initial ? [...initial] : [part];
-  if (part.grid) resolution = part.grid.pitch;
+  resolution = part.grid?.pitch ?? part.pixelPitch ?? resolution;
   if (!Number.isFinite(resolution) || resolution <= 0) throw new RangeError('切割精度必须为正数');
   // 旧档先按原网格还原，续凿只在剩余实体上按竖向薄层切削，窄路缘也不例外。
   const firstThin = cuts.findIndex(c=>c.thin);

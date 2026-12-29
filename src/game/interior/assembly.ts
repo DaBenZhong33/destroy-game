@@ -36,8 +36,5 @@ export function buildSampleInteriors(buildings:readonly Building[],plans:Readonl
     return [{...record,shopEvidence:evidence(plan)}];
   });
   if (records.length!==plans.size) throw new Error('室内档案未覆盖全部实楼');
-  const bundle=buildInteriorPlans(records);
-  // 家具和装修分件属于 NYC-038。当前正式样本只装配墙体、楼板和踏步，
-  // 保留完整楼层计划供 NYC-036 和 NYC-037 验收，避免提前扩大运行时碰撞与渲染负载。
-  return {...bundle,parts:bundle.parts.filter(part=>part.kind==='wall'||part.kind==='floor'||part.kind==='step')};
+  return buildInteriorPlans(records);
 }

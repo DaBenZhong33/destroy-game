@@ -1,14 +1,15 @@
 import type {Rect,structureRecord} from '../city/structureRecord.ts';
 import type {Part} from '../engine/types.ts';
 import {center,floorGrid,intersects,pad,type Point} from './grid.ts';
-import {finish,styles,type StyleId} from './styles.ts';
+import {finish,lining,styles,type StyleId} from './styles.ts';
+import {template} from './identity.ts';
 import {bays,frame,gallery,partition,placements,program,stairFlight,
   type Use,type Reservation,type Item,type Room} from './layout.ts';
 
 export type InteriorRecord=ReturnType<typeof structureRecord> & {
   shopEvidence?:{face:string;value:number|null;method:string}[];
 };
-export const template='orchard-interior-lab-4';
+export {template};
 const eps=1e-6;
 export type NavigationTarget={kind:'entry'|'landing'|'room'|'item';id:string;point:Point};
 export type EntryRoute={source:string;outside:Point;inside:Point};
@@ -142,7 +143,7 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use,s
       const placed:Item[]=[], pieces:Part[]=[];
       const obstacles=[...blocks,...wall.walls], goals=[...targets,wall.target];
       for (const [i,model] of models.entries()) {
-        for (const {item,parts:boxes} of placements(model,key+'/'+model+'/'+i,base,room,placed)) {
+        for (const {item,parts:boxes} of placements(model,key+'/'+model+'/'+i,base+lining,room,placed)) {
           const point=center(item.access);
           if (!grid.routes([...obstacles,item.bounds],[...goals,point])) continue;
           obstacles.push(item.bounds);
@@ -156,7 +157,7 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use,s
       if (!placed.length) continue;
       reserved.push({type:'door',bounds:room.door,source:key});
       rooms.push(room);
-      parts.push(...finish(style,[...wall.parts,...pieces],base,ceiling));
+      parts.push(...finish(style,[...wall.parts,...pieces],base,ceiling,room.bounds));
       items.push(...placed);
       blocks.push(...wall.walls,...placed.map(p=>p.bounds));
       targets.push(wall.target,...placed.map(p=>center(p.access)));

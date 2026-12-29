@@ -10,7 +10,7 @@
 | SYS-04 | [地理数据](modules/city-data.md) | 单路口离线快照 |
 | SYS-05 | [外观识别](modules/city-data.md) | 样本分面匹配、主墙分割与取色，人工复核已批准 |
 | SYS-06 | [建筑生成](modules/building.md) | 原街角样板与独立的 20 栋实楼场景 |
-| SYS-07 | [室内生成](modules/building.md) | 样板房间，不是通用模板 |
+| SYS-07 | [室内生成](modules/building.md) | 原街角样板与固定 20 栋的房间、楼梯、装修及陈设 |
 | SYS-08 | [世界管理](modules/world.md) | 单场景，无动态分块 |
 | SYS-09 | [道路与交通](modules/world.md) | 路口、[街具模板](nyc/streetscape.md)和停车，无车流 |
 | SYS-10 | [地形与水体](modules/world.md) | 局部地面支撑，无城市地形与水体 |

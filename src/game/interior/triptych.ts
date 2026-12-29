@@ -63,7 +63,7 @@ const panels=[0,1,2].map(i=>{
 
 export function triptych(id:string,x:number,y:number,z:number,horizontal:boolean,trim:number):Part[] {
   return panels.map(({rows,boxes},i)=>{
-    const panel:Part={id:id+'/print/'+i,kind:'fixture',material:'wood',color:trim,
+    const panel:Part={id:id+'/print/'+i,kind:'fixture',material:'wood',color:trim,pixelPitch,
       x:x+(horizontal?(i-1)*.39:0),y,z:z+(horizontal?0:(i-1)*.39),
       width:horizontal?cols*pitch:.01,height:rows*pitch,depth:horizontal?.01:cols*pitch};
     // 同一挂画沿用一个命中编号。外盒只给布局定位，彩色实体才是切削和显示的来源。

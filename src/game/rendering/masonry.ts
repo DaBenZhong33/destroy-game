@@ -3,6 +3,7 @@ import { attribute, materialColor, mix, texture } from 'three/tsl';
 import { brickTexture } from '../assets/facadeTextures';
 import { thicknessAxis } from '../destruction/fracture';
 import { structural } from '../destruction/structure';
+import { interiorPart } from '../interior/identity';
 import type { ApartmentPart as Part } from '../world/apartment';
 import { roomSurfaces } from './rooms';
 import type {Track} from './motion';
@@ -46,6 +47,7 @@ function gridScale(length: number, depth: boolean) {
 }
 
 function finish(box: Part): Finish {
+  if (interiorPart(box.id)) return 'plain';
   if (box.id.startsWith('shell/')) return box.material === 'brick' ? 'brick' : 'plain';
   if (box.kind === 'wall') return box.height > 3 ? 'wall' : 'plain';
   if (box.id.startsWith('120/slab/roof')) return 'plain';
@@ -110,7 +112,7 @@ function page(scene: T.Scene, material: T.Material, style: Finish) {
             : axis === 'y' ? original.height/2-Math.abs(y-original.y) : original.depth/2-Math.abs(z-original.z);
           tint.setHex(box.material === 'concrete' ? 0xa8a196 : 0xcd825c)
             .multiplyScalar(1.14 - Math.min(.64,Math.max(0,inset)*6));
-        } else if (!face) {
+        } else if (!face && !interiorPart(original.id)) {
           tint.setHex(box.material === 'concrete' ? 0x948d82 : style === 'brick' ? 0xc07c65 : 0xb46d4c);
           if (style === 'wall') {
             const along = nx ? z-original.z : x-original.x;

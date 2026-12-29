@@ -8,11 +8,22 @@ test('正式室内装配：20 栋逐层用途、模板、入口和路径目标�
   const bundle=buildInteriorPlans(samples())
   assert.equal(bundle.records.length,20)
   assert.equal(bundle.floors.length,120)
-  assert.equal(bundle.parts.length,54663)
+  assert.equal(bundle.parts.length,56333)
   assert.equal(new Set(bundle.parts.map(part=>part.id)).size,bundle.parts.length)
 
   const entries=[]
+  const parts=new Map(bundle.parts.map(p=>[p.id,p]))
   for(const floor of bundle.floors) {
+    for(const room of floor.rooms) {
+      const get=key=>parts.get(room.id+'/'+key)
+      const board=get('flooring'),ceiling=get('ceiling'),light=get('light/0')
+      assert.equal(board.flooring,floor.style.pattern)
+      assert.equal(board.color,floor.style.floor)
+      assert.equal(ceiling.color,floor.style.ceiling)
+      assert(Math.abs(ceiling.y-ceiling.height/2-light.y-light.height/2)<1e-6)
+      assert.equal(get('wall/2').color,floor.style.accent)
+      for(let i=0;i<3;i++) assert.equal(get('print/'+i).pixelPitch,.02)
+    }
     assert.equal(floor.template,template)
     assert.deepEqual(floor.diagnostics,[])
     assert.equal(floor.routes.length,floor.routeTargets.length)

@@ -11,7 +11,7 @@ const site=key=>records.find(b=>b.id==='b'+key+'-v1')
 test('室内预研：20 栋混合用途逐层可复现、无穿插且门梯和陈设前连通',()=>{
   const {floors,...summary}=check(records)
   assert.deepEqual(summary,{template,buildings:20,levels:120,entries:33,links:100,
-    rooms:835,items:2685,parts:54663,routes:3753,skipped:0,minArea:5.32,maxCoverage:.409})
+    rooms:835,items:2685,parts:56333,routes:3753,skipped:0,minArea:5.32,maxCoverage:.409})
   for(const p of floors) {
     assert.equal(p.use,p.level===1?'shop':'home')
     assert(p.rooms>=2)

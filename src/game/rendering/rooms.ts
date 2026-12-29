@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu';
 import type { ApartmentPart } from '../world/apartment';
 import { structural } from '../destruction/structure';
+import { interiorPart } from '../interior/identity';
 
 type Paint = (ctx: CanvasRenderingContext2D) => void;
 type Batch = { geometry: T.BufferGeometry; material: T.Material; ids: string[]; matrices: T.Matrix4[]; colors: number[] };
@@ -47,6 +48,57 @@ function tile(ctx: CanvasRenderingContext2D) {
     ctx.fillStyle = '#665d5328';
     for (let k = 0; k < 160; k++) ctx.fillRect(i * 128 + k * 53 % 128, j * 128 + k * k * 97 % 127, 1.9, 1.9);
   }
+}
+
+function parquet(ctx: CanvasRenderingContext2D) {
+  ctx.fillStyle='#715940';
+  ctx.fillRect(0,0,512,512);
+  for(let i=0;i<6;i++) for(let j=0;j<6;j++) {
+    ctx.save();
+    ctx.translate((i+.5)*512/6,(j+.5)*512/6);
+    if ((i+j)%2) ctx.rotate(Math.PI/2);
+    for(let k=0;k<4;k++) {
+      ctx.fillStyle=['#eee0cc','#fff3dd','#edcfaf','#fbe5c8'][(i+j*3+k)%4];
+      ctx.fillRect(-42,-42+k*512/24,84,20.5);
+    }
+    ctx.restore();
+  }
+}
+
+function terrazzo(ctx: CanvasRenderingContext2D) {
+  ctx.fillStyle='#f5f2eb';
+  ctx.fillRect(0,0,512,512);
+  let seed=83;
+  const rand=()=> (seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
+  for(let i=0;i<4800;i++) {
+    const x=rand()*512,y=rand()*512,r=rand()*4+1;
+    ctx.fillStyle=['#fff','#b5bbb1','#c69978','#96998a'][i%4];
+    ctx.beginPath();
+    ctx.moveTo(x-r,y);
+    ctx.lineTo(x+r,y-r);
+    ctx.lineTo(x,y+r);
+    ctx.fill();
+  }
+}
+
+// 完好画幅把同一组彩盒烘成一张逐格贴图，命中后由碎片批次接管。
+function printMap(p: ApartmentPart) {
+  const canvas=document.createElement('canvas'), pitch=p.pixelPitch!;
+  const horizontal=p.width>p.depth;
+  canvas.width=Math.round(Math.max(p.width,p.depth)/pitch);
+  canvas.height=Math.round(p.height/pitch);
+  const ctx=canvas.getContext('2d')!;
+  for (const b of p.profile!) {
+    const width=Math.round((horizontal?b.width:b.depth)/pitch), height=Math.round(b.height/pitch);
+    const x=(horizontal?b.x-p.x:b.z-p.z)/pitch+(canvas.width-width)/2;
+    const y=(p.y-b.y)/pitch+(canvas.height-height)/2;
+    ctx.fillStyle='#'+b.color.toString(16).padStart(6,'0');
+    ctx.fillRect(Math.round(x),Math.round(y),width,height);
+  }
+  const map=new T.CanvasTexture(canvas);
+  map.colorSpace=T.SRGBColorSpace;
+  map.magFilter=T.NearestFilter;
+  return map;
 }
 
 function paintWall(ctx: CanvasRenderingContext2D) {
@@ -154,6 +206,9 @@ export function roomSurfaces() {
 
 export function buildRooms(scene: T.Scene, parts: readonly ApartmentPart[]): void {
   const box = new T.BoxGeometry(), plane = new T.PlaneGeometry();
+  const panel = new T.BoxGeometry();
+  const {position,uv}=panel.attributes;
+  for (let i=0;i<position.count;i++) uv.setXY(i,position.getX(i)+.5,position.getY(i)+.5);
   const batches = new Map<string, Batch>();
   const maps: Record<string, T.Texture> = {
     washer: painted(washer), wood: grain ??= painted(boards), cooler: painted(cooler),
@@ -176,6 +231,19 @@ export function buildRooms(scene: T.Scene, parts: readonly ApartmentPart[]): voi
   }
   for (const p of parts) {
     const { id, x, y, z, width: w, height: h, depth: d } = p;
+    if (interiorPart(id)) {
+      if (structural(p)) continue;
+      if (p.pixelPitch) {
+        const key='print/'+p.color+'/'+id.split('/').at(-1);
+        maps[key] ??= printMap(p);
+        add(p,key,panel,0xffffff,x,y,z,Math.max(w,d),h,Math.min(w,d),w>d?0:-Math.PI/2);
+      } else {
+        if (p.flooring) maps[p.flooring] ??= painted({plank:boards,tile,parquet,terrazzo}[p.flooring]);
+        const key=p.flooring ?? (id.endsWith('/light/1')?'lamp':'plain');
+        add(p,key,box,p.color,x,y,z,w,h,d);
+      }
+      continue;
+    }
     if (!structural(p)) {
       const style = id.endsWith('/ceiling') ? 'lamp' : p.material === 'wood' ? 'wood' : 'plain';
       add(p, style, box, p.color, x, y, z, w, h, d);
@@ -229,7 +297,7 @@ export function buildRooms(scene: T.Scene, parts: readonly ApartmentPart[]): voi
   }
   for (const [key, batch] of batches) {
     const mesh = new T.InstancedMesh(batch.geometry, batch.material, batch.ids.length);
-    mesh.name = '120 室内：' + key;
+    mesh.name = (interiorPart(batch.ids[0])?'实楼':'120')+' 室内：'+key;
     mesh.userData.partIds = batch.ids;
     mesh.castShadow = mesh.receiveShadow = batch.geometry !== plane;
     batch.matrices.forEach((matrix, i) => {

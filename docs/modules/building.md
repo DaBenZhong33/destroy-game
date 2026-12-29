@@ -12,4 +12,4 @@
 
 回归查[公寓](../../tests/apartment.test.mjs)、[立面](../../tests/frontage.test.mjs)、[窗户](../../tests/windows.test.mjs)及[逐面测试](../../tests/nyc-sample.test.mjs)。
 
-对话 B 的[室内预研](../nyc/interior-lab.md)在独立模块中消费 V2.11 投影，仅供离线生成和几何验证，不在场景装配链上。
+[实楼室内](../nyc/interior-integration.md)由 [assembly.ts](../../src/game/interior/assembly.ts) 逐栋接入正式蓝图。每间房的踢脚线、挂画、灯具、地板饰面、天花板及按用途放置的模型分件共享模板、楼号、层号和房号前缀。净开间内的 2 厘米饰面不替换承重板。完整像素画按彩格烘图、单盒碰撞，破损后只显示余料。独立查看器和漫游仍用于[原型验算](../nyc/interior-lab.md)。

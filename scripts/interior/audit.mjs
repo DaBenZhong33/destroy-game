@@ -147,10 +147,15 @@ export function audit(record,plan) {
     if(!opening || !inside(opening,h) || (h.type==='lift' && !inside(h,opening))) errors.push('未预留洞口 '+h.type)
   }
   const parts=[], steps=[]
+  const finishes=new Set()
   for(const p of plan.parts) {
     if(!p.id || ids.has(p.id)) errors.push('空或重复部件编号 '+p.id)
     ids.add(p.id)
     const q=box(p.id,p.x,p.y,p.z,p.width,p.height,p.depth)
+    if(p.flooring) {
+      if(!near(q.y0,base) || !near(q.y1,base+.02)) errors.push('地板饰面标高不符 '+p.id)
+      finishes.add(q)
+    }
     const plate=p.kind==='floor'
     if(!valid(q) || !(q.y1>q.y0 && q.y0>=base-(plate?.18:0)-eps && q.y1<=top+eps)) {
       errors.push('尺寸或标高异常 '+p.id)
@@ -163,7 +168,7 @@ export function audit(record,plan) {
     } else {
       if(!covered(q,floor)) errors.push('部件越出板面 '+p.id)
       for(const r of plan.reserved) {
-        if(r.type==='door' && q.y0>=base+height-eps) continue
+        if(r.type==='door' && (q.y0>=base+height+.02-eps || p.flooring)) continue
         if(overlap(q,r.bounds)) errors.push('侵入预留区 '+r.type+' '+p.id)
       }
     }
@@ -178,11 +183,12 @@ export function audit(record,plan) {
     if(!covered(h,[...floor,...holes].sort((a,b)=>a.z0-b.z0))) errors.push('梯前板未补齐洞口')
   }
   checkSteps(steps,above,base,top,errors)
-  const blocks=[...structure,...parts].filter(p=>p.y0<base+height-eps && p.y1>base+eps)
+  const blocks=[...structure,...parts].filter(p=>p.y0<base+height+.02-eps && p.y1>base+eps && !finishes.has(p))
   const furniture=plan.items.map(({bounds,id})=>({...bounds,id}))
   for(const {id,bounds,access} of plan.items) {
     const pieces=parts.filter(p=>p.id.startsWith(id+'/'))
-    if(!pieces.length || !near(Math.min(...pieces.map(p=>p.y0)),base) || pieces.some(p=>!inside(p,bounds))) {
+    const finish=[...finishes].find(p=>inside(bounds,p))
+    if(!pieces.length || !finish || !near(Math.min(...pieces.map(p=>p.y0)),finish.y1) || pieces.some(p=>!inside(p,bounds))) {
       errors.push('家具部件缺失、离地或超出占地 '+id)
     }
     if(!valid(bounds) || !covered(bounds,floor) || plan.reserved.some(r=>overlap(bounds,r.bounds))) {

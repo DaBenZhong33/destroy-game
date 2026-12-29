@@ -45,5 +45,8 @@ export interface Part extends MeshRule {
   kind: 'floor' | 'wall' | 'step' | 'rail' | 'fixture' | 'furniture' | 'voxel';
   grid?: {group:string; pitch:number};
   profile?: Part[];
+  // 密铺彩格在完好时共用一个实心碰撞盒，切开后按原色格保留实体。
+  pixelPitch?: number;
+  flooring?: 'plank' | 'tile' | 'terrazzo' | 'parquet';
   slope?: {axis:'x'|'z'; rotation:number};
 }

@@ -21,7 +21,11 @@ export function walkBuilding(record,plans=record.stories.map(s=>generateFloor(re
       label+' 未到达 '+JSON.stringify({...target,y:base})+' 实际 '+JSON.stringify(p))
   }
   function follow(plan,path) {
-    for(const target of path) go(target,plan.base,plan.id)
+    for(const target of path) {
+      const board=plan.parts.find(b=>b.flooring && Math.abs(b.x-target.x)<b.width/2+.32-1e-7 &&
+        Math.abs(b.z-target.z)<b.depth/2+.32-1e-7)
+      go(target,board?board.y+board.height/2:plan.base,plan.id)
+    }
   }
   function visit(plan) {
     for(const route of plan.routes) {

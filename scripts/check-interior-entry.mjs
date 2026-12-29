@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {samples} from './interior/samples.mjs'
 import {buildInteriorPlans} from '../src/game/interior/assembly.ts'
+import {template} from '../src/game/interior/identity.ts'
 import {launch,streetPage} from './nyc/browser.mjs'
 
 function slim(floor) {
@@ -10,8 +11,7 @@ function slim(floor) {
     base:floor.base,
     entry:floor.entryRoutes[0],
     steps:floor.parts.filter(part=>part.kind==='step').map(({x,y,z,width,height,depth})=>({x,y,z,width,height,depth})),
-    targets:floor.routeTargets.map((target,index)=>({target,path:floor.routes[index]}))
-      .filter(({target})=>target.kind!=='item'),
+    targets:floor.routeTargets.map((target,index)=>({target,path:floor.routes[index]})),
   }
 }
 
@@ -24,14 +24,15 @@ for(const floor of bundle.floors) {
 
 const browser=await launch()
 try {
-  const {page}=await streetPage(browser,{sample:true,width:1280,height:720,steps:true})
+  const {page,check}=await streetPage(browser,{sample:true,width:1280,height:720,steps:true,
+    webgl:process.argv.includes('--webgl')})
   try {
-    const count=await page.evaluate(()=>preview.blueprint.parts.filter(p=>p.id.startsWith('orchard-interior-lab-4/')).length)
-    assert(count>10000,'正式样本没有装配室内墙体、楼板和踏步')
+    const ids=await page.evaluate(prefix=>preview.blueprint.parts.filter(p=>p.id.startsWith(prefix)).map(p=>p.id),template+'/')
+    assert.deepEqual(ids,bundle.parts.map(p=>p.id),'正式样本室内部件与计划不一致')
     for(const [building,floors] of buildings) {
       const first=floors[0]
       assert(first.entry,building+' 缺少首层入口')
-      const move=await page.evaluate(({entry})=>{
+      const move=await page.evaluate(({entry,id})=>{
         const p=preview.player
         Object.assign(p,{x:entry.outside.x,y:preview.ground(entry.outside.x,entry.outside.z),z:entry.outside.z,
           yaw:Math.atan2(-(entry.inside.x-entry.outside.x),-(entry.inside.z-entry.outside.z)),pitch:0,vy:0,grounded:true})
@@ -42,11 +43,11 @@ try {
             p.yaw=Math.atan2(-dx,-dz)
             preview.walk(p,0,1,Math.min(.04,d),false,1/60)
           }
-          throw new Error('路径未到达 '+floor.id+' '+JSON.stringify({target,player:{x:p.x,y:p.y,z:p.z}}))
+          throw new Error('路径未到达 '+id+' '+JSON.stringify({target,player:{x:p.x,y:p.y,z:p.z}}))
         }
         moveTo(entry.inside)
         return {x:p.x,y:p.y,z:p.z}
-      },{entry:first.entry})
+      },{entry:first.entry,id:first.id})
       assert(Math.hypot(move.x-first.entry.inside.x,move.z-first.entry.inside.z)<.08,building+' 未从街面进入')
       const walk=async (floor,mode='root')=>page.evaluate(({floor,mode})=>{
         const p=preview.player
@@ -68,7 +69,8 @@ try {
         }
         if(mode==='fromDown' && up)follow(up.path,true)
         if(mode==='fromUp' && root.target.kind==='entry' && up)follow(up.path,true)
-        for(const item of floor.targets.filter(({target})=>target.kind==='room')) {
+        const visit=mode==='toUp'||mode==='fromDown'
+        if(visit) for(const item of floor.targets.filter(({target})=>target.kind==='room'||target.kind==='item')) {
           follow(item.path)
           follow(item.path,true)
         }
@@ -137,7 +139,8 @@ try {
         }
         throw new Error('未返回街面')
       },first.entry)
-      console.log(building,'入口、逐层通行和返回通过')
+      check()
+      console.log(building,'入口、家具正面、逐层通行和返回通过')
     }
   } finally {await page.close()}
 } finally {await browser.close()}

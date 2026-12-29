@@ -17,11 +17,21 @@ function fixture() {
     rooms:[{name:'卧室',door}],
     reserved:[{type:'entry',bounds:{x0:.5,x1:1.5,z0:1.5,z1:2.5}},{type:'door',bounds:door}],
     items:[{id:'cabinet',bounds:{x0:4.6,x1:5.4,z0:2.6,z1:3.4},access:{x0:4.6,x1:5.4,z0:1.8,z1:2.6}}],
-    parts:[{id:'cabinet/body',kind:'furniture',x:5,y:.5,z:3,width:.8,height:1,depth:.8}],
+    parts:[{id:'cabinet/body',kind:'furniture',x:5,y:.52,z:3,width:.8,height:1,depth:.8},
+      {id:'flooring',kind:'fixture',flooring:'tile',x:5,y:.01,z:3,width:2,height:.02,depth:2}],
   }
   assert.deepEqual(audit(record,plan),[])
   return {record,plan,check:pattern=>assert.match(audit(record,plan).join('\n'),pattern)}
 }
+
+test('室内独立验算：家具必须贴合地板饰面',()=>{
+  const {plan,check}=fixture()
+  plan.parts[0].y+=.001
+  check(/离地/)
+  plan.parts[0].y-=.001
+  plan.parts.pop()
+  check(/离地/)
+})
 
 test('室内独立验算：通路中段不能越过毫米级断板或擦入净高内的横梁',()=>{
   const {record,check}=fixture()
@@ -62,10 +72,11 @@ test('室内独立验算：踏步不得错位、超高、穿出洞口或提前�
     id:'steps/'+i,kind:'step',x:1.15+i*.3,y:(i+1)*3/16-.025,z:.6,width:.3,height:.05,depth:1,
   })
   assert.deepEqual(audit(record,plan),[])
-  plan.parts[1].x-=.001
+  const first=plan.parts.find(p=>p.kind==='step')
+  first.x-=.001
   check(/踏步断开/)
   check(/楼梯越出洞口/)
-  plan.parts[1].y+=.01
+  first.y+=.01
   check(/踏步高差异常/)
   plan.parts.pop()
   check(/楼梯未到达上层板顶/)
