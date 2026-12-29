@@ -37,8 +37,11 @@ async function start() {
   const {aspect,fov} = viewport(innerWidth,innerHeight,devicePixelRatio);
   const trial=options.has('walkup') && !options.has('custom');
   const sample = !model && options.has('sample') ? sampleStreet(scene,options.has('custom'),trial) : undefined;
-  const floor=trial && sample ? sample.interior.floors.find(p=>p.building===walkupSite &&
-    p.level===Math.max(1,Math.min(5,Math.trunc(Number(options.get('walkup')))||2))) : undefined;
+  const trialFloors=trial && sample ? sample.interior.floors : [];
+  const site=trialFloors.find(p=>p.building===options.get('building'))?.building??walkupSite;
+  const levels=trialFloors.filter(p=>p.building===site);
+  const requested=Math.trunc(Number(options.get('walkup')))||2;
+  const floor=levels.find(p=>p.level===Math.max(1,Math.min(levels.length,requested)));
   const {initial,facade} = model ? workshop(scene,model.asset,aspect,fov) : sample ?? orchard(scene);
   const layout = initial.city.layout ?? 'orchard-1';
   canvas.dataset.layout = model ? 'workshop' : layout;
@@ -48,9 +51,10 @@ async function start() {
     document.querySelector('#area')!.textContent = '下东区 · 20 栋实楼';
     document.querySelector('dialog p')!.textContent = 'Orchard St × Rivington St · 历史影像样本';
     if (floor) {
-      document.title='纽约街角 · 127667 试装';
+      const number=site.slice(1,-3);
+      document.title='纽约街角 · '+number+' 试装';
       canvas.setAttribute('aria-label',document.title);
-      document.querySelector('#area')!.textContent='127667 · 一梯两户';
+      document.querySelector('#area')!.textContent=number+' · '+(floor.level===1?'首层商铺':'一梯两户');
       document.querySelector('dialog p')!.textContent='住宅试装 · 独立存档';
     }
     Object.assign(sun.shadow.camera,{left:-58,right:58,top:58,bottom:-58,far:158});
@@ -138,6 +142,7 @@ async function start() {
     options.delete('sample');
     options.delete('custom');
     options.delete('walkup');
+    options.delete('building');
     if (next!=='street') options.set(next,'');
     location.hash = options.toString();
     location.reload();

@@ -5,19 +5,36 @@ import {center} from './grid.ts';
 import {instantiate,type ModelId,type Turn} from './furniture.ts';
 import {lining} from './styles.ts';
 import {triptych} from './triptych.ts';
+import {frame} from './layout.ts';
 
 type Plan=ReturnType<typeof generateFloor>;
 export const walkupSite='b127667-v1';
 const origin=(p:Plan)=>center(p.reserved.find(r=>r.type==='stairs')!.bounds);
 const oak=0x996341,iron=0x394b53,plaster=0xefe9dc;
 
-export function landingView(plan:Plan) {
-  const {x,z}=origin(plan);
-  return {x:x-3.26,y:plan.base,z:z-.26,yaw:-1.59,pitch:-.32,vy:0,grounded:true};
+export function stairAxes(plan:Plan) {
+  const opening=plan.reserved.find(r=>r.type==='stairs')!.bounds;
+  const landing=plan.reserved.find(r=>r.type==='landing')!.bounds;
+  const u=opening.x1-opening.x0>opening.z1-opening.z0?'x':'z',v=u==='x'?'z':'x';
+  const at=center(opening);
+  const reverse=center(landing)[u]>at[u];
+  return {...frame(opening,reverse),at,u,v,reverse,sign:reverse?-1:1} as const;
 }
 
-// 专属试装：以既有 4.10 x 2.00 米梯井中心为原点，负 X 为临街端。
-function builder(plan:Plan,blocks:Rect[]) {
+export function landingView(plan:Plan) {
+  const {rect,length,u,sign}=stairAxes(plan);
+  const edge=-length/2;
+  const from=center(rect(edge-.8,edge-.8,-.27,-.27));
+  const to=center(rect(0,0,-.42,-.42));
+  const up=plan.parts.some(p=>p.kind==='step');
+  if(!up) {
+    const last=center(plan.reserved.find(r=>r.type==='landing')!.bounds);
+    return {...last,y:plan.base,yaw:Math.atan2(u==='x'?-sign:0,u==='z'?-sign:0),pitch:-.72,vy:0,grounded:true};
+  }
+  return {...from,y:plan.base,yaw:Math.atan2(from.x-to.x,from.z-to.z),pitch:-.39,vy:0,grounded:true};
+}
+
+export function builder(plan:Plan,blocks:Rect[]) {
   const {x,z}=origin(plan);
   const rect=(a:number,b:number,c:number,d:number)=>({x0:x+a,x1:x+b,z0:z+c,z1:z+d});
   function box(key:string,r:Rect,low:number,high:number,color:number,kind:Part['kind'],material:Part['material']) {
@@ -40,34 +57,37 @@ function builder(plan:Plan,blocks:Rect[]) {
 }
 
 export function encloseStairs(plan:Plan,ceiling:number,blocks:Rect[]) {
-  const {rect,wall,box}=builder(plan,blocks);
-  const {x,z}=origin(plan);
+  const {wall,box}=builder(plan,blocks);
+  const {rect,length,width,u:axis,v:across,at,sign}=stairAxes(plan);
   const steps=plan.parts.filter(p=>p.kind==='step');
-  // 梯侧实墙止于梁底，两端与原柱内面齐平。楼梯平台不新增第二层板。
-  wall('north',rect(-2.14,2.14,-1.12,-1.02),ceiling-.28,plaster,true);
-  wall('south',rect(-2.14,2.14,1.02,1.12),ceiling-.28,plaster,true);
-  wall('turn',rect(2.05,2.14,-1.02,1.02),ceiling,0x9ab9b1,true);
+  const end=length/2,side=width/2;
+  // 狭颈楼贴收窄后的梯井砌墙，让出绕柱步道。
+  wall('north',rect(-end-.09,end+.09,-side-.12,-side-.02),ceiling-.28,plaster,true);
+  wall('south',rect(-end-.09,end+.09,side+.02,side+.12),ceiling-.28,plaster,true);
+  wall('turn',rect(end,end+.09,-side-.02,side+.02),ceiling,0x9ab9b1,true);
   for (const [i,p] of steps.entries()) {
     p.color=i%2?0x839198:0x9ca8a9;
-    if (p.depth>1.5) continue;
-    const u=p.x-x, v=p.z<z?-.05:.05, y=p.y+p.height/2;
+    const run=axis==='x'?p.width:p.depth;
+    if (i===steps.length/2-1) continue;
+    const offset=width<1.9 ? .035 : .05, grip=offset*.8;
+    const u=(p[axis]-at[axis])*sign, v=p[across]<at[across]?-offset:offset, y=p.y+p.height/2;
     const key='rail/'+i;
     box(key+'/post',rect(u-.024,u+.024,v-.022,v+.022),y,y+.86,iron,'rail','metal');
     // 像素扶手沿各级升高，窄竖块连接相邻握杆，不侵占外侧落脚区。
-    const a=u-p.width/2,b=u+p.width/2;
-    box(key+'/cap',rect(a,b,v-.04,v+.04),y+.86,y+.94,oak,'rail','wood');
+    const a=u-run/2,b=u+run/2;
+    box(key+'/cap',rect(a,b,v-grip,v+grip),y+.86,y+.94,oak,'rail','wood');
     if (i && i!==steps.length/2) {
       const low=y-(plan.top-plan.base)/steps.length+.94;
       const k=v<0?a:b-.042;
-      box(key+'/rise',rect(k,k+.042,v-.04,v+.04),low,y+.86,oak,'rail','wood');
+      box(key+'/rise',rect(k,k+.042,v-grip,v+grip),low,y+.86,oak,'rail','wood');
     }
   }
   if (!steps.length) {
-    const edge=rect(-2.16,-2.06,-1,0);
+    const edge=rect(-end-.11,-end-.01,-side,0);
     blocks.push(edge);
     for (let i=0;i<6;i++) {
-      const v=-.95+i*.18;
-      box('rail/end/'+i,rect(-2.14,-2.08,v-.025,v+.025),plan.base,plan.base+.9,iron,'rail','metal');
+      const v=side*(-.95+i*.18);
+      box('rail/end/'+i,rect(-end-.09,-end-.03,v-.025,v+.025),plan.base,plan.base+.9,iron,'rail','metal');
     }
     box('rail/end/cap',edge,plan.base+.9,plan.base+.99,oak,'rail','wood');
   }

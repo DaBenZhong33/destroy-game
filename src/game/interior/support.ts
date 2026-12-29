@@ -58,6 +58,7 @@ export function interiorSupport(parts:readonly Part[]) {
     } else if (kind==='rail') {
       unit.order=2;
       link(unit,slab,'below');
+      link(unit,group(floor+'/gallery'),'below');
       link(unit,group(floor+'/step'),'below');
     } else if (kind==='step'||kind==='wall'||kind==='flooring'||kind==='ceiling') {
       unit.order=1;

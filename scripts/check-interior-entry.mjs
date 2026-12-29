@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {samples} from './interior/samples.mjs'
 import {buildInteriorPlans} from '../src/game/interior/assembly.ts'
 import {template} from '../src/game/interior/identity.ts'
-import {walkupSite} from '../src/game/interior/walkup.ts'
+import {landingView} from '../src/game/interior/walkup.ts'
 import {walkupScene} from '../src/game/city/types.ts'
 import {launch,streetPage} from './nyc/browser.mjs'
 
@@ -22,7 +22,6 @@ const walkup=process.argv.includes('--walkup')
 const bundle=buildInteriorPlans(samples().map(record=>walkup?{...record,layout:walkupScene}:record))
 const buildings=new Map()
 for(const floor of bundle.floors) {
-  if(walkup && floor.building!==walkupSite)continue
   if(!buildings.has(floor.building))buildings.set(floor.building,[])
   buildings.get(floor.building).push(slim(floor))
 }
@@ -40,6 +39,9 @@ try {
         return preview.walk.safe(preview.player) && Math.abs(preview.player.y-3.78)<.01 &&
           preview.target(0)?.id.includes('/step/')
       }),'试装初始机位未对准楼梯')
+      const views=bundle.floors.map(f=>({id:f.id,pose:landingView(f)}))
+      const invalid=await page.evaluate(views=>views.filter(v=>!preview.walk.safe(v.pose)),views)
+      assert.deepEqual(invalid,[],'楼层起点不可站立')
     }
     for(const [building,floors] of buildings) {
       const first=floors[0]

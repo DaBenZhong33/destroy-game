@@ -5,6 +5,7 @@ import {finish,lining,styles,type StyleId} from './styles.ts';
 import {template} from './identity.ts';
 import {walkupScene} from '../city/types.ts';
 import {walkupSite,encloseStairs,fitFlats} from './walkup.ts';
+import {fitWings} from './wings.ts';
 import {bays,frame,gallery,partition,placements,program,stairFlight,
   type Use,type Reservation,type Item,type Room} from './layout.ts';
 
@@ -29,7 +30,7 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use,s
   if (!story) throw new RangeError(record.id+' 无此楼层 '+level);
   const {base,top}=story;
   const use=override??(level===1?'shop':'home');
-  const walkup=record.id===walkupSite && record.layout===walkupScene && !override;
+  const walkup=record.layout===walkupScene;
   const seed=[...record.id].reduce((s,c)=>s+c.charCodeAt(0),level);
   if (styleId!==undefined && !Object.hasOwn(styles,styleId)) throw new RangeError('未知装修 '+styleId);
   const style=styleId?styles[styleId]:Object.values(styles)[seed%4];
@@ -137,8 +138,9 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use,s
   reserved.push(...windows.sort((a,b)=>a.source! < b.source! ? -1:1));
   if (walkup) {
     encloseStairs(plan,ceiling,blocks);
-    if (level>1) {
-      fitFlats(plan,ceiling,blocks);
+    if (level>1 && use==='home') {
+      if (record.id===walkupSite) fitFlats(plan,ceiling,blocks);
+      else fitWings(plan,hole,reverse,ceiling,grid,blocks,overhead);
       const paths=grid.routes(blocks,routeTargets.map(t=>t.point),true);
       if (!paths) return fail('试装户型通路受阻');
       plan.routes=paths;
@@ -147,6 +149,7 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use,s
   }
   const variant=seed%3;
   const slots=bays(hole,grid.span,r=>grid.fits(r) && !overhead.some(s=>intersects(r,s)) &&
+    !blocks.some(s=>intersects(r,s)) &&
     !reserved.some(s=>intersects(r,s.bounds)),plates.length?0:variant);
   nextBay: for (const bay of slots) {
     const key=id+'/room/'+rooms.length;

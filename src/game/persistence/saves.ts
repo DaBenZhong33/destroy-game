@@ -62,7 +62,7 @@ function menu() {
 
 function exportFile(snapshot: SaveSnapshot) {
   const link = document.createElement('a');
-  const prefix = snapshot.scene === walkupScene ? '纽约街角-127667试装-' :
+  const prefix = snapshot.scene === walkupScene ? '纽约街角-住宅试装-' :
     snapshot.scene === customScene ? '纽约街角-定制-' : snapshot.scene === sampleScene ? '纽约街角-20栋-' : '纽约街角-';
   link.download = prefix + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
   link.href = URL.createObjectURL(new Blob([JSON.stringify(snapshot)], { type: 'application/json' }));

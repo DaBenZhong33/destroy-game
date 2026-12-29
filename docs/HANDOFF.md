@@ -1,6 +1,6 @@
 # 开发交接
 
-**待确认：[127667 一梯两户试装](nyc/interior-integration.md#127667-一梯两户试装)。** `#sample&walkup=2` 单独使用 `orchard20-6-walkup1`，首层共用当前商铺模板，其他 19 栋未推广专属住宅。先确认楼梯间和两户布局，不把新分间套用到原存档。
+**追加：[20 栋一梯两户试装](nyc/interior-integration.md#20-栋一梯两户试装)。** `#sample&walkup=2` 默认 127667，追加 `&building=b509883-v1` 可查看狭颈楼。`orchard20-6-walkup2` 独立存档，未覆盖旧试装或默认样本。20 栋 120 层、200 户、69,385 个室内部件，306 项单测及 `node scripts/check-interior-entry.mjs --walkup` 和追加 `--webgl` 均通过。
 
 **当前：V2.14 的 NYC-036 至 NYC-039 追加[真实入口与店面修复](nyc/storefront-entry.md)。** `orchard20-6` / `orchard-interior-lab-5` 装配 20 栋、120 层、833 个房间或开放区域、57,259 个室内部件。33 个入口分别连通营业区，125 片橱窗后不再用近处高隔墙封住店面；门扇固定侧开且有实际碰撞。305 项单测及四组几何、步行通过，完整日常试玩回归通过。旧布局备份保留但不可导入。保留 [V2.13](milestones/V2.13.md) 的 `b0d8144` 作为室内装配前对照。
 
