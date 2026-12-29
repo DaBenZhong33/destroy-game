@@ -36,6 +36,7 @@ export function projection(scene: T.Scene, world: WorldState, facade?: ReturnTyp
   const attachments: (()=>void)[] = [];
   const exterior = world.blueprint.parts.filter(p => p.id.startsWith('shell/') && !p.id.includes('threshold'));
   const fixed = new Map<string, Part[]>();
+  const fallingWalls = new Map<Part, T.Matrix4>();
   const moving = new Map<string, {box: Part; matrix: T.Matrix4}[]>();
   const owners = new WeakMap<Point, Part>();
   function find(point: Point, candidates: readonly Part[]) {
@@ -131,6 +132,7 @@ export function projection(scene: T.Scene, world: WorldState, facade?: ReturnTyp
       }
     }
     moving.clear();
+    fallingWalls.clear();
     const supports = new Set<T.Matrix4>();
     for (const d of world.debris) for (const box of d.boxes) {
       if (box.grid) continue;
@@ -141,7 +143,8 @@ export function projection(scene: T.Scene, world: WorldState, facade?: ReturnTyp
       }
       if (!structural(box)) {
         replaced.add(box.id);
-        pieces.add(box,d.matrix);
+        if (box.role === 'wall' && frontageParts.has(box.id)) fallingWalls.set(box,d.matrix);
+        else pieces.add(box,d.matrix);
         continue;
       }
       if (d.level === 4) continue;
@@ -156,7 +159,7 @@ export function projection(scene: T.Scene, world: WorldState, facade?: ReturnTyp
     pieces.flush();
     for (const update of attachments) update();
     facade?.sync(owner);
-    facade?.syncFronts(world);
+    facade?.syncFronts(world,{walls:fallingWalls,track:motion.track});
     signs?.(motion.track);
     pavement();
     world.meshMs = performance.now() - start;

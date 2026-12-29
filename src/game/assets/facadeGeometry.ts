@@ -56,18 +56,21 @@ export class Attachments {
   }
   group(x: number, y: number, z: number, build: () => void, fixture?: string) {
     const previous = this.active;
-    this.active = this.at(x, y, z);
+    const mount = this.active = this.at(x, y, z);
     if (fixture) this.active.point.fixture = fixture;
     build();
     this.active = previous;
+    return mount;
+  }
+  static move(mount: Mount, offset: T.Matrix4) {
+    if (mount.previous.equals(offset)) return;
+    mount.previous.copy(offset);
+    for (const write of mount.write) write(offset);
   }
   sync(owner: (point: Point) => T.Matrix4 | null | undefined) {
     for (const mount of this.mounts) {
       const pose = owner(mount.point);
-      const offset = pose === null ? hidden : pose ?? identity;
-      if (mount.previous.equals(offset)) continue;
-      mount.previous.copy(offset);
-      for (const write of mount.write) write(offset);
+      Attachments.move(mount,pose === null ? hidden : pose ?? identity);
     }
   }
 }

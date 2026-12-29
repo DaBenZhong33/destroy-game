@@ -113,6 +113,29 @@ test('空中翻滚的整墙不会因经过固定帧数自行断裂', async t => 
   assert.equal(rubble.stats.splits,0);
 });
 
+test('实楼：超过旧全局上限时立面仍按碰撞断裂，装饰条不能把断口连回去',async t=>{
+  const face={...wall,id:'front/b7-v1/e/0',kind:'fixture',role:'wall',x:0,y:1.6,z:0}
+  const trim={...face,id:'front/b7-v1/e/1',role:'trim',y:2.35,height:.1}
+  const {physics,rubble,debris}=await setup(t,face)
+  rubble.reset()
+  const events=new R.EventQueue(true)
+  t.after(()=>events.free())
+  const chair={...wall,kind:'furniture',width:.25,height:.35,depth:.25}
+  for(let i=0;i<490;i++)rubble.spawn([{...chair,x:i+10}],0,still,still).body.sleep()
+  physics.createCollider(R.ColliderDesc.cuboid(.1,.5,1).setTranslation(.8,-.5,0))
+  const parent=rubble.spawn([face,trim],0,{x:0,y:-6,z:0},still)
+  for(let i=0;i<30 && debris.has(parent);i++){
+    rubble.before()
+    physics.step(events)
+    events.drainCollisionEvents((a,b,start)=>{if(start)rubble.contact(a,b,'support')})
+    rubble.after()
+  }
+  const children=[...debris].filter(d=>d.boxes.some(b=>b.role==='wall'))
+  assert.equal(children.length,2)
+  assert(children.every(d=>d.level===1&&d.boxes.some(p=>p.role==='trim')))
+  assert(Math.abs(children[0].mass+children[1].mass-parent.mass)<.001)
+})
+
 test('偏心撞击按接触处断裂，两片继承解算后的姿态与速度场', async t => {
   const {physics,rubble,debris} = await setup(t);
   rubble.reset();

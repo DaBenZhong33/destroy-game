@@ -8,9 +8,9 @@ import {damage, type Mark} from './damage.ts';
 import {bladeLocal,resolveTarget} from '../gameplay/target.ts';
 import {bladePart} from '../world/blade.ts';
 import {areaCut, carve, chiselCut, retune, type Cut} from './fracture.ts';
-import {separate} from './connectivity.ts';
+import {cutGroups,separate} from './connectivity.ts';
 import {unsupported} from './bearing.ts';
-import {failure,fractureFrame,recoil} from './buckling.ts';
+import {failure,fractureFrame,recoil,wallBays} from './buckling.ts';
 import {mounts} from './mounts.ts';
 import {openWindows} from '../world/windows.ts';
 import {sourceSlice} from '../world/awning.ts';
@@ -32,6 +32,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
   const checkSupport = house.some(foundation);
   const detached = mounts(house);
   const interior = parts.some(p=>interiorPart(p.id)) ? interiorSupport(parts) : undefined;
+  const buckled=new Map<string,Vector3>();
   const street = assemblies(parts);
   const terrain = parts.filter(p=>road(p.id));
   const bases = [...street].filter(([id])=>id.startsWith('prop/')).map(([id,group])=>({
@@ -276,7 +277,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     const instability = load && failure(members,load);
     const current = load ? [...load.failed] :
       members.flatMap(p=>missing.has(p.id) ? [] : remnants.get(p.id) ?? [p]);
-    const groups = instability ? fractureFrame(instability.loose) : building ? clusters(current) :
+    const groups = instability ? fractureFrame(instability.loose) : building ? clusters(current).flatMap(wallBays) :
       members[0].grid ? unsupportedComponents(current) : unanchored(id,current,terrain.length ? b=>{
       const bottom = b.y-b.height/2;
       for (const dx of [-.47,0,.47]) for (const dz of [-.47,0,.47])
@@ -284,7 +285,8 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       return false;
     } : undefined);
     if (!groups.length) return;
-    const loose = new Set(instability?.loose ?? groups.flat());
+    if (instability && instability.sway.lengthSq()) buckled.set(id,instability.sway);
+    const loose = new Set(instability?.loose ?? (building ? current : groups.flat()));
     if (building) removed.push(...loose);
     for (const p of members) {
       if (missing.has(p.id)) continue;
@@ -309,9 +311,8 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     if (building) world.updateLoad(id,members);
   }
   function releaseInterior(changed:Iterable<string>) {
-    if (!interior) return;
+    if (!interior) {buckled.clear();return;}
     const groups=interior(changed,missing,remnants);
-    if (!groups.length) return;
     const loose=new Set(groups.flat());
     // 先撤掉同一步失托的全部静态盒。同编号有支撑的余料仍可继续受击。
     for (const id of new Set([...loose].map(b=>b.id))) {
@@ -323,8 +324,23 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     }
     for (const group of groups) {
       removed.push(...group);
-      rubble.spawn(group,0,rest,rest);
+      // 整楼受压失稳时，失托的轻质隔墙不能像一排新柱子一样顶住上下楼板。
+      const sway=buckled.get('front/'+group[0].id.split('/')[1]);
+      if (!sway || !group.some(p=>p.kind==='wall' && p.height>2)) {
+        rubble.spawn(group,0,rest,rest);
+        continue;
+      }
+      const low=Math.min(...group.map(p=>p.y-p.height/2)),high=Math.max(...group.map(p=>p.y+p.height/2));
+      const mid=(low+high)/2;
+      for (const pieces of cutGroups(group,'y',mid)) {
+        const wall=pieces[0];
+        const normal=wall.width>wall.depth ? new Vector3(0,0,1) : new Vector3(1,0,0);
+        const bend=(wall.y<mid?1:-1)*Math.sign(normal.dot(sway)||1)*sway.length();
+        const spin=new Vector3(normal.z,0,-normal.x).multiplyScalar(3*bend);
+        rubble.spawn(pieces,0,rest,spin,undefined,undefined,true);
+      }
     }
+    buckled.clear();
   }
   function step() {
     if (!dirty) return false;

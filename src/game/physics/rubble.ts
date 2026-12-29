@@ -3,8 +3,9 @@ import {grounding,supportNormal,supportQuery} from './grounding.ts';
 import {Box3, Matrix4, Quaternion, Vector3} from 'three/webgpu';
 import {cast, type Point} from '../destruction/damage.ts';
 import {areaCut, carve, chiselCut, retune, type Cut} from '../destruction/fracture.ts';
-import {connected} from '../destruction/connectivity.ts';
+import {connected,cutGroups} from '../destruction/connectivity.ts';
 import {structural} from '../destruction/structure.ts';
+import {bearingMember} from '../city/structureRecord.ts';
 import {assemblyId, clusters, roadside} from '../destruction/assemblies.ts';
 import {materials} from '../engine/materials.ts';
 import {sourceSlice} from '../world/awning.ts';
@@ -99,18 +100,9 @@ function bounds(boxes: Part[]) {
 export function cleave(boxes: Part[], point: Point) {
   const {center, extent} = bounds(boxes);
   const u = [...axes].sort((a,b) => extent[b] - extent[a])[0];
-  const half = extent[u] / 2 - .16;
+  const half = extent[u] / 2 - (boxes[0].role ? Math.max(.16,extent[u]*.28) : .16);
   const plane = Math.max(center[u]-half,Math.min(center[u]+half,point[u]));
-  const pieces: Part[][] = [[],[]];
-  for (const b of boxes) {
-    const a = b[u] - b[size[u]] / 2, end = a + b[size[u]];
-    if (plane <= a+.002 || plane >= end-.002) pieces[b[u]<plane ? 0 : 1].push(b);
-    else {
-      pieces[0].push({...b, [u]: (a+plane)/2, [size[u]]:plane-a});
-      pieces[1].push({...b, [u]: (plane+end)/2, [size[u]]:end-plane});
-    }
-  }
-  return pieces.flatMap(connected);
+  return cutGroups(boxes,u,plane);
 }
 
 type Impact = (part: Part, point: [number,number,number], speed: number) => void;
@@ -139,6 +131,14 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
   let held: Debris | undefined;
   let serial = 0;
   const stats = {impacts: 0, splits: 0};
+  // 按楼只计二次断裂出的结构件，不让家具或邻楼抢占整栋的断裂预算。
+  const fragments=new Map<string,number>();
+  const fragmentLimit=240;
+  function countFragment(d:Debris,delta:number) {
+    if (!d.level || !d.boxes.some(bearingMember)) return;
+    const key=assemblyId(d.boxes[0].id);
+    fragments.set(key,(fragments.get(key)??0)+delta);
+  }
   const origin = new Vector3(), direction = new Vector3(), rotation = new Quaternion();
   const linear = new Vector3(), angular = new Vector3();
   const ray = new Vector3(), delta = new Vector3();
@@ -197,6 +197,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       freeze(d);
     }
     debris.add(d);
+    countFragment(d,1);
     sync(d);
     return d;
   }
@@ -359,6 +360,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     for (let i = 0; i < d.body.numColliders(); i++) owners.delete(d.body.collider(i).handle);
     physics.removeRigidBody(d.body);
     debris.delete(d);
+    countFragment(d,-1);
   }
   function replace(d: Debris, children: Part[][], level: number) {
     const v = vector(d.body.linvel()), w = vector(d.body.angvel()), center = vector(d.body.worldCom());
@@ -374,7 +376,8 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
   }
   function split(d: Debris, box: Part, point: Vector3, speed: number, energy: number) {
     if (box.protected) return false;
-    if (!structural(box) || box.grid) {
+    const frame=d.boxes.find(bearingMember);
+    if (!frame && (!structural(box) || box.grid)) {
       const threshold = {glass:6, wood:95, fabric:160, metal:350, concrete:220, brick:150}[box.material];
       if (d.level > 0 || energy < threshold) return false;
       // 求解后接触点可能已在表面之外，将它投回实际接触的子件，避免削掉整组的第一件。
@@ -388,11 +391,12 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       const cut = chiselCut(box,local,dir.clone().transformDirection(d.inverse),false,box);
       return chip(d,box,point,cut,false,(p,c,x,y,z,cell)=>scatter?.(p,c,dir,x,y,z,cell),d.level+1);
     }
-    if (d.level >= 2 || d.span <= 1.45 || debris.size >= 490 || d.boxes.some(b=>b.protected || b.grid)) return false;
-    const concrete = box.material === 'concrete';
+    const available=frame ? fragmentLimit-(fragments.get(assemblyId(frame.id))??0)+Number(d.level>0) : 491-debris.size;
+    if (d.level >= 2 || d.span <= 1.45 || available<2 || d.boxes.some(b=>b.protected || b.grid)) return false;
+    const concrete = (frame??box).material === 'concrete';
     if (speed < (concrete ? 4.6 : 3.8) + d.level * 1.6 || energy < (concrete ? 1700 : 950)) return false;
     const children = cleave(d.boxes,point.clone().applyMatrix4(d.inverse));
-    if (children.length < 2 || debris.size - 1 + children.length > 490) return false;
+    if (children.length < 2 || children.length > available) return false;
     if (d.body.isFixed()) wakeAround(d);
     replace(d,children,d.level+1);
     return true;
@@ -623,6 +627,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     contacts.clear();
     strikes.clear();
     stats.impacts = stats.splits = 0;
+    fragments.clear();
     serial = 0;
     const zero = new Vector3();
     for (const r of saved) {

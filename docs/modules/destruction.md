@@ -1,5 +1,7 @@
 # SYS-01 破坏与体素
 
+[实楼分块](../nyc/frame-settle.md)：失托立面优先沿砖缝和窗边分开，限制通长窗台和跨层附件链，目标跨度 4.2 米。撤静态体仍按分盒前身份处理。整楼受压失稳时失托的高隔墙沿中部断开，两段沿失稳方向反向转动；局部撤板与无侧推下落不施加这项屈曲。
+
 [目标选择](../../src/game/gameplay/target.ts)解析遮挡和首个落点，[破坏调度](../../src/game/destruction/collapse.ts)协调[切削](../../src/game/destruction/fracture.ts)、承重与残骸。显示碎屑不等于可继续命中的物理实体。
 
 - [街区承重](../../src/game/destruction/structure.ts)分区与 120 号基础、楼层绑定。街具、临街面和路面另有[编号与装配约定](../../src/game/destruction/assemblies.ts)，改前缀会影响分类。

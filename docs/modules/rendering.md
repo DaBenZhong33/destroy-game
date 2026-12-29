@@ -1,5 +1,7 @@
 # SYS-03 渲染与 SYS-12 性能
 
+实楼脱落外墙由立面绘制器按实体盒单独绑定动态批次，沿用原砖色和纹理坐标。仅当盒集合变化时重建，姿态变化只更新顶点和法线，避免同号分片互相覆盖或叠画纯色残件。见[窗间墙测试](../../tests/upper-windows.test.mjs)。
+
 眼高在移动后按 60 Hz 固定步更新，夹取和落锤取当步视点，最终渲染复用末步眼高。检查模式 `preview.strikeOffset()` 在落锤当步绘制后返回命中位置距画面中心的 CSS 像素距离。比较之前必须确认当前步确实落锤，不能用击穿后的新目标代替。
 
 [初始化](../../src/game/rendering/renderer.ts)优先 WebGPU，兼容 WebGL 2。[投影同步](../../src/game/rendering/changes.ts)连接世界变化和场景，[碎屑](../../src/game/effects/voxels.ts)是临时效果。启动参数 `#webgl` 强制兼容后端，`#low` 使用低画质。

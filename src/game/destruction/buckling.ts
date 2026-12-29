@@ -2,6 +2,7 @@ import {Vector3} from 'three/webgpu';
 import type {Part} from '../engine/types.ts';
 import {materials} from '../engine/materials.ts';
 import {clusters, type traceBuilding} from './assemblies.ts';
+import {cutGroups} from './connectivity.ts';
 
 type Load = ReturnType<typeof traceBuilding>;
 const loadPlane=2.4;
@@ -132,7 +133,34 @@ export function recoil(boxes:Part[],{sway,center}:NonNullable<ReturnType<typeof 
   return {velocity,spin};
 }
 
-// 失稳后墙面与各层板脱开，开间内仍相连的部件共同运动。不要将所有楼层焊成一个盒。
+// 不能只按盒中心分开间：通长窗台、檐口和招牌仍会把两侧墙片串在一起。
+// 优先沿现有砖缝或窗边折断，保留连续的窗框；跨缝的实体按实际尺寸分到两侧。
+export function wallBays(group:Part[]):Part[][] {
+  if (!group.some(p=>p.role==='wall') || group.some(p=>p.protected)) return [group];
+  for (const axis of ['x','z','y'] as const) {
+    const size=axis==='x'?'width':axis==='z'?'depth':'height';
+    // 分开跨楼层的附件链，不把单根高墙当作多层拼接。
+    if (axis==='y' && group.length===1) continue;
+    const edges=group.flatMap(p=>[p[axis]-p[size]/2,p[axis]+p[size]/2]);
+    const low=Math.min(...edges), high=Math.max(...edges), span=high-low;
+    if (span<=4.2) continue;
+    const mid=(low+high)/2;
+    let plane=mid, best=Infinity;
+    for (const edge of [mid,...edges]) {
+      const offset=Math.abs(edge-mid);
+      if (offset>Math.min(.85,span*.16)) continue;
+      let cost=offset;
+      for (const b of group) {
+        if (Math.abs(b[axis]-edge)<b[size]/2-.002) cost+=b.role==='window'?4:1;
+      }
+      if (cost<best) { best=cost; plane=edge; }
+    }
+    return cutGroups(group,axis,plane).flatMap(wallBays);
+  }
+  return [group];
+}
+
+// 失稳后墙面与各层板脱开，开间内仍相连的部件共同运动。
 export function fractureFrame(boxes:Part[]) {
   const spans=new Map<string,Part[]>(),joints:Part[][]=[];
   for (const p of boxes) {
@@ -149,5 +177,5 @@ export function fractureFrame(boxes:Part[]) {
     if (!spans.has(key)) spans.set(key,[]);
     spans.get(key)!.push(p);
   }
-  return [...joints,...[...spans.values()].flatMap(clusters)];
+  return [...joints,...[...spans.values()].flatMap(clusters)].flatMap(wallBays);
 }

@@ -175,6 +175,60 @@ test('楼上窗：默认、定制和一梯两户正式场景均装配全部透�
   } finally {restore()}
 })
 
+test('330336 窗间墙：脱落保留砖色和纹理，再断裂时各自跟随刚体，重建清理残影',async()=>{
+  const {projection}=await moduleFor('src/game/rendering/changes.ts')
+  const restore=canvasStub()
+  try {
+    const layer=frontage(),scene=new Scene(),brick=new Texture(),atlas=new Texture()
+    const building=city.buildings.find(b=>b.id==='b330336-v1')
+    sampleFacade(new Blocks(),layer,building,plans.get(building.id))
+    const facade={...layer.finish(scene,atlas,brick),atlas,signs:new Map(),sync(){}}
+    const wall=facade.fronts.find(p=>p.role==='wall' && p.material==='brick' && p.y>5 && p.width>2)
+    const world={blueprint:{parts:facade.fronts},remnants:new Map(),missing:new Set(),
+      debris:new Set(),ground:()=>0,surfaces:facade.fronts,surfaceRevision:1,generation:0}
+    const view=projection(scene,world,facade),original=scene.getObjectByName('建筑轮廓与屋面')
+    const group=scene.getObjectByName('脱落外墙')
+    const face=()=>group.getObjectByName('建筑轮廓与屋面')
+    const at=(attr,i)=>new Vector3().fromBufferAttribute(attr,i)
+    const attributes=original.geometry.attributes
+    const center=new Vector3(wall.x,wall.y,wall.z)
+    let first=0
+    while(first<attributes.position.count &&
+      at(attributes.position,first).lerp(at(attributes.position,first+2),.5).distanceTo(center)>.15)first+=4
+    assert(first<attributes.position.count)
+    const corner=at(attributes.position,first),outward=at(attributes.normal,first)
+    const left={boxes:[wall],matrix:new Matrix4(),level:0}
+    world.debris.add(left);world.missing.add(wall.id);view.sync()
+    assert.equal(at(attributes.position,first).length(),0,'原位贴片未撤下')
+    assert.equal(scene.getObjectByName('体素残件'),undefined,'不能叠画纯色残件')
+    const skin=face(),{position,normal,uv,color}=skin.geometry.attributes
+    assert.equal(skin.material.map,brick)
+    assert.deepEqual(uv.array,attributes.uv.array.slice(first*2,first*2+8))
+    assert.deepEqual(color.array,attributes.color.array.slice(first*3,first*3+12))
+    left.matrix.makeRotationY(.6).setPosition(2,-2,1)
+    view.sync()
+    assert.equal(face(),skin,'只移动时不重建动态批次')
+    assert(at(position,0).distanceTo(corner.clone().applyMatrix4(left.matrix))<1e-5)
+    assert(at(normal,0).distanceTo(outward.transformDirection(left.matrix))<1e-5)
+
+    const half=side=>({...wall,width:wall.width/2,x:wall.x+side*wall.width/4})
+    left.boxes=[half(-1)]
+    const right={boxes:[half(1)],matrix:new Matrix4(),level:1}
+    world.debris.add(right);view.sync()
+    const split=face().geometry.attributes
+    assert.equal(split.position.count,8)
+    assert(Math.abs(split.uv.getX(1)-split.uv.getX(4))<1e-6,'分界处砖纹应连续')
+    const a=at(split.position,0),b=at(split.position,4)
+    right.matrix.makeTranslation(0,-3,0)
+    view.sync()
+    assert.deepEqual(at(split.position,0),a)
+    assert(at(split.position,4).distanceTo(b.applyMatrix4(right.matrix))<1e-5)
+    world.debris.clear();world.missing.clear();world.generation++;view.sync()
+    assert.equal(group.children.length,0)
+    assert.deepEqual(at(attributes.position,first),corner)
+  } finally {restore()}
+})
+
 test('楼上窗：正式投影固定余料只绘一次，动态碎片透明且重建恢复原窗',async()=>{
   const {projection}=await moduleFor('src/game/rendering/changes.ts')
   const restore=canvasStub(),noop=()=>{}

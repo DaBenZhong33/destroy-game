@@ -9,7 +9,7 @@ import {frontage} from '../src/game/world/frontage.ts'
 import {Blocks} from '../src/game/assets/facadeGeometry.ts'
 import {sampleScene} from '../src/game/city/types.ts'
 import {collapse} from '../src/game/destruction/collapse.ts'
-import {failure} from '../src/game/destruction/buckling.ts'
+import {failure,fractureFrame} from '../src/game/destruction/buckling.ts'
 import {carve,chiselCut} from '../src/game/destruction/fracture.ts'
 import {traceBuilding} from '../src/game/destruction/assemblies.ts'
 import {blueprint,WorldState} from '../src/game/world/state.ts'
@@ -81,6 +81,34 @@ for(const mode of ['等体积分盒','逐墙精凿一格']) test('127667：断�
   const volume=boxes=>boxes.reduce((s,b)=>s+b.width*b.height*b.depth,0)
   assert(Math.abs(volume(base)-volume(changed)-(split?0:.004675156))<1e-8)
   assert(!check(changed))
+})
+
+test('实楼：通长窗台与窗间墙沿开间断开，换方向和位置不改变余料与开洞',()=>{
+  for(const alongZ of [false,true]) {
+    const owner=alongZ?'front/b219-v1':'front/b9132-v1'
+    const panel=(role,i,x,y,width,height)=>{
+      const b=part(role,i,x-13,y,width,height,31,.24,owner)
+      return {...b,id:owner+'/street/'+i,...(alongZ&&{x:b.z,z:b.x,width:b.depth,depth:b.width})}
+    }
+    const boxes=[panel('wall',0,6,4.5,12,.6),panel('trim',1,6,4.9,12,.2)]
+    for(let i=0;i<6;i++)boxes.push(panel('wall',i+2,i*2+.4,5.9,.8,1.8))
+    const before=structuredClone(boxes)
+    const groups=fractureFrame(boxes)
+    assert.deepEqual(boxes,before)
+    assert(groups.length>=3)
+    for(const group of groups) {
+      const axis=alongZ?'z':'x',size=alongZ?'depth':'width'
+      const range=group.flatMap(b=>[b[axis]-b[size]/2,b[axis]+b[size]/2])
+      assert(Math.max(...range)-Math.min(...range)<=4.21)
+    }
+    for(const b of boxes) {
+      const pieces=groups.flat().filter(p=>p.id===b.id)
+      for(const [a,s] of [['x','width'],['y','height'],['z','depth']]) {
+        assert(pieces.every(p=>2*Math.abs(p[a]-b[a])+p[s]<=b[s]+1e-7))
+      }
+      assert(Math.abs(pieces.reduce((sum,p)=>sum+p.width*p.height*p.depth,0)-b.width*b.height*b.depth)<1e-7)
+    }
+  }
 })
 
 test('127667：拆光屋顶后仍按剩余上层荷载判稳，断四柱后全部楼板失稳',()=>{

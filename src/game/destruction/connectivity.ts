@@ -4,6 +4,21 @@ import { thicknessAxis } from './fracture.ts';
 
 const epsilon = 1e-7;
 
+// 以原件坐标分盒，切面两边分别重查连通性。立面附件允许搭接，体素则要求共面。
+export function cutGroups(boxes: Part[], axis: 'x'|'y'|'z', plane: number) {
+  const size = axis==='x' ? 'width' : axis==='y' ? 'height' : 'depth';
+  const pieces: Part[][] = [[],[]];
+  for (const b of boxes) {
+    const start=b[axis]-b[size]/2, end=start+b[size];
+    if (plane<=start+.002 || plane>=end-.002) pieces[b[axis]<plane ? 0 : 1].push(b);
+    else {
+      pieces[0].push({...b,[axis]:(start+plane)/2,[size]:plane-start});
+      pieces[1].push({...b,[axis]:(plane+end)/2,[size]:end-plane});
+    }
+  }
+  return pieces.flatMap(boxes[0]?.role ? clusters : connected);
+}
+
 // 板面四周是连接到原结构的边界。前后两层表皮本身不算支撑。
 export function separate(panel: Part, boxes: Part[]) {
   const n = thicknessAxis(panel);

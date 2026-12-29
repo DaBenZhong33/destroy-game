@@ -4,6 +4,7 @@ import { tileBounds } from '../assets/facadeTextures.ts';
 import { streetHalfWidth, streetLimit } from '../gameplay/walk.ts';
 import type { ApartmentPart as Part } from './apartment.ts';
 import type { WorldState } from './state.ts';
+import type { Track } from '../rendering/motion.ts';
 import {awningProfile} from './awning.ts';
 
 const white = new T.Color(0xffffff);
@@ -14,7 +15,18 @@ export type WallJoints = { start?: number; end?: number };
 type Draw = (batch: Blocks, part: Part) => void;
 type Opening = { left: number; right: number; bottom: number; top: number };
 
-// 完整件始终共用原始批次。只有被切割的盒子进入第二批；刚体运动不重建静态网格。
+function clearBatch(group: T.Group) {
+  for (const mesh of group.children) {
+    if (mesh instanceof T.InstancedMesh) mesh.dispose();
+    if (mesh instanceof T.Mesh) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+  }
+  group.clear();
+}
+
+// 完整件、固定切口、脱落墙体分批绘制；刚体运动不重建静态网格。
 export function frontage() {
   const mounts = new Attachments();
   const whole = new Blocks(mounts, true);
@@ -36,23 +48,38 @@ export function frontage() {
     const changed = new T.Group();
     const profiles = new Set(fronts.map(p=>p.profile).filter(Boolean));
     changed.name = '周边楼房切口';
-    scene.add(changed);
+    const falling = new T.Group();
+    falling.name = '脱落外墙';
+    scene.add(changed,falling);
+    const bindings = new Map<Part,ReturnType<Attachments['group']>>();
+    function syncWalls(walls: ReadonlyMap<Part,T.Matrix4>, track: Track) {
+      // 同号墙体可切成多块，按实体盒而非编号绑定原始表皮与断面。
+      if (walls.size !== bindings.size || [...walls.keys()].some(box => !bindings.has(box))) {
+        clearBatch(falling);
+        bindings.clear();
+        const links = new Attachments(), batch = new Blocks(links,true);
+        for (const box of walls.keys()) {
+          const draw = writers.get(box.id)!;
+          bindings.set(box,links.group(box.x,box.y,box.z,()=>draw(batch,box)));
+        }
+        batch.finish(falling,atlas,brick);
+      }
+      for (const [box,pose] of walls) {
+        const mount = bindings.get(box)!;
+        Attachments.move(mount,pose);
+        track(pose,()=>Attachments.move(mount,pose));
+      }
+    }
     let last = new Map<string, Part[] | undefined>();
-    function syncFronts(world: WorldState) {
+    function syncFronts(world: WorldState, moving?: {walls: ReadonlyMap<Part,T.Matrix4>; track: Track}) {
+      if (moving) syncWalls(moving.walls,moving.track);
       const current = new Map<string, Part[] | undefined>();
       for (const [id, boxes] of world.remnants) if (writers.has(id) && !profiles.has(boxes)) current.set(id, boxes);
       for (const id of world.missing) if (writers.has(id)) current.set(id, undefined);
       if (current.size === last.size && [...current].every(([id,b]) => last.has(id) && last.get(id) === b)) return;
       last = current;
       mounts.sync(p => current.has(p.fixture!) ? null : undefined);
-      for (const mesh of changed.children) {
-        if (mesh instanceof T.InstancedMesh) mesh.dispose();
-        if (mesh instanceof T.Mesh) {
-          mesh.geometry.dispose();
-          mesh.material.dispose();
-        }
-      }
-      changed.clear();
+      clearBatch(changed);
       const batch = new Blocks();
       for (const [id, boxes] of current) {
         if (boxes) for (const b of boxes) writers.get(id)!(batch, b);
