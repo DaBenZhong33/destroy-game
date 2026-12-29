@@ -8,9 +8,9 @@ export interface Building extends Footprint {
   height: number;
 }
 
-export const sampleScene = 'orchard20-6';
-export const customScene = 'orchard20-6-demo';
-export const walkupScene = 'orchard20-6-walkup2';
+export const sampleScene = 'orchard20-7';
+export const customScene = 'orchard20-7-demo';
+export const walkupScene = 'orchard20-7-walkup2';
 export type StreetScene = 'orchard-1' | typeof sampleScene | typeof customScene | typeof walkupScene;
 export const isSample = (layout?:StreetScene) => layout === sampleScene || layout === customScene || layout === walkupScene;
 

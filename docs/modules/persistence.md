@@ -2,7 +2,7 @@
 
 [主循环](../../src/game/app/main.ts)在场景稳定时采集玩家姿态、切口、应力、失效区、残余实体、损伤、残骸和灯牌。[存档入口](../../src/game/persistence/saves.ts)处理手动备份和导入导出，[数据库](../../src/game/persistence/database.ts)使用 IndexedDB。切换场景前应手动备份。
 
-[快照校验](../../src/game/persistence/snapshot.ts)使用版本 2。原街角 orchard-1、实楼样本 orchard20-6、定制演示 orchard20-6-demo、住宅试装 orchard20-6-walkup2 和 workshop 分库存档。实楼库名为 nyc- 加布局标识。保留 nyc-orchard20-1、nyc-orchard20-2、nyc-orchard20-3、nyc-orchard20-3-demo、nyc-orchard20-4、nyc-orchard20-4-demo、orchard20-5 系列及单栋试装 orchard20-6-walkup1 原库；旧档和其他布局的档不可导入。修改有存档的摆位、组合或子件编号时必须同步升级对应布局键。按当前布局校验部件与坐标，仅实楼部件按本栋高度加两米校验高层切口和残件，样本不接受原街角迁移、独立灯牌落地或样板应力。工坊进度还绑定模型。扩城前须设计跨区归属和旧档迁移或拒绝策略。
+[快照校验](../../src/game/persistence/snapshot.ts)使用版本 2。原街角 orchard-1、实楼样本 orchard20-7、定制演示 orchard20-7-demo、住宅试装 orchard20-7-walkup2 和 workshop 分库存档。实楼库名为 nyc- 加布局标识。保留 orchard20-1 至 orchard20-6 及对应定制、试装的原库；旧档和其他布局的档不可导入。[上层采光洞](../nyc/upper-windows.md)改变了隔墙分件及挂画清单，因此布局 7 拒绝布局 6 系列。修改有存档的摆位、组合或子件编号时必须同步升级对应布局键。按当前布局校验部件与坐标，仅实楼部件按本栋高度加两米校验高层切口和残件，样本不接受原街角迁移、独立灯牌落地或样板应力。工坊进度还绑定模型。扩城前须设计跨区归属和旧档迁移或拒绝策略。
 
 三种实楼布局允许在街道、退界区及当前已装配的 20 栋实楼轮廓内存档。轮廓沿用[玩家移动](../../src/game/gameplay/locomotion.ts)的脚印余量，须有本栋地坪编号；玩家最高落脚点按样本最高楼加两米限高，原街角和工坊仍限 12 米。备份前和恢复时另用 `walk.safe` 检查实际支承和净空。实楼滑移解裂允许残骸至第 5 级，其他场景至第 4 级。仍限 1,024 个刚体、固定余料与残骸合计 12,000 个实体盒，导入文件不超过 4 MiB。[存档回归](../../tests/nyc-high-save.test.mjs)保留 7 个街道外落点和 1 个高处落点。
 

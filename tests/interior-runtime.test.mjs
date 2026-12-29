@@ -9,7 +9,7 @@ test('正式室内装配：20 栋逐层用途、模板、入口和路径目标�
   const bundle=buildInteriorPlans(samples())
   assert.equal(bundle.records.length,20)
   assert.equal(bundle.floors.length,120)
-  assert.equal(bundle.parts.length,57259)
+  assert.equal(bundle.parts.length,58265)
   assert.equal(new Set(bundle.parts.map(part=>part.id)).size,bundle.parts.length)
 
   const entries=[]
@@ -27,7 +27,12 @@ test('正式室内装配：20 栋逐层用途、模板、入口和路径目标�
         assert.equal(get('print/0'),undefined)
       } else {
         assert.equal(get('wall/2').color,floor.style.accent)
-        for(let i=0;i<3;i++) assert.equal(get('print/'+i).pixelPitch,.02)
+        const daylight=floor.parts.some(p=>p.id.startsWith(room.id+'/wall/2/daylight/'))
+        for(let i=0;i<3;i++) {
+          const painting=get('print/'+i)
+          if(painting)assert.equal(painting.pixelPitch,.02)
+          else assert(daylight,room.id+' 无采光洞却丢失挂画')
+        }
       }
     }
     assert.equal(floor.template,template)

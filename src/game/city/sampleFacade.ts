@@ -92,7 +92,7 @@ function windows(f:StreetFront,r:SampleFront) {
         w=n===1?r.width-.68:i===1?r.width*.34:r.width*.135;
         if (n===3) u=r.width*[.15,.50,.85][i];
       }
-      f.panel(u,y,.023,w,h,glass?13:(i*3+level*5)%8);
+      f.window(u,y,.023,w,h);
       if (glass) {
         f.box(u-span/2,y,.04,.073,r.rise,.15,iron);
       } else {

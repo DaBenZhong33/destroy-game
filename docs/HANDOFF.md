@@ -1,8 +1,10 @@
 # 开发交接
 
-**追加：[20 栋一梯两户试装](nyc/interior-integration.md#20-栋一梯两户试装)。** `#sample&walkup=2` 默认 127667，追加 `&building=b509883-v1` 可查看狭颈楼。`orchard20-6-walkup2` 独立存档，未覆盖旧试装或默认样本。20 栋 120 层、200 户、69,385 个室内部件，306 项单测及 `node scripts/check-interior-entry.mjs --walkup` 和追加 `--webgl` 均通过。
+**当前：[上层真实窗与住宅采光](nyc/upper-windows.md)。** 默认 `orchard20-7`、定制 `orchard20-7-demo`、试装 `orchard20-7-walkup2`，模板 `orchard-interior-lab-6`。721 片上层窗不再使用不透明底板或假窗图；普通模板近窗平行墙开实体采光洞，保留窗下墙、过梁、端柱与房门。旧库保留且拒绝导入。类型检查、317 项单测、四组几何与步行、双后端上层窗实击通过，完整日常回归通过。
 
-**当前：V2.14 的 NYC-036 至 NYC-039 追加[真实入口与店面修复](nyc/storefront-entry.md)。** `orchard20-6` / `orchard-interior-lab-5` 装配 20 栋、120 层、833 个房间或开放区域、57,259 个室内部件。33 个入口分别连通营业区，125 片橱窗后不再用近处高隔墙封住店面；门扇固定侧开且有实际碰撞。305 项单测及四组几何、步行通过，完整日常试玩回归通过。旧布局备份保留但不可导入。保留 [V2.13](milestones/V2.13.md) 的 `b0d8144` 作为室内装配前对照。
+默认装配 20 栋、120 层、833 个房间或开放区域、58,265 个室内部件。33 个实体侧开入口分别连通营业区，125 片橱窗展示真实卖场。上层近墙整窗遮挡为 0；19 栋 96 个上层可透窗看见家具，284703 四层临窗前翼仍为空置，见 [I-12](ISSUES.md)。保留 [V2.13](milestones/V2.13.md) 的 `b0d8144` 作为室内装配前对照。
+
+[20 栋一梯两户试装](nyc/interior-integration.md#20-栋一梯两户试装)：`#sample&walkup=2` 默认 127667，追加 `&building=b509883-v1` 可查看狭颈楼。独立布局有 20 栋 120 层、200 户、69,385 个室内部件。本轮未重排户型，100 个住宅层均可透窗看到真实家具。
 
 试装剖面图：运行 `node examples/interior/walkup-build.mjs`，打开 `examples/interior/walkup.html`，左上角切换楼号，选层后点「进入楼层」。修改户型后同时更新根目录的离线预览，运行 `node examples/interior/walkup-check.mjs`。已通过桌面和手机视口的 20 栋切换及指定楼层跳转、普通样本日常回归。
 
@@ -10,6 +12,8 @@
 
 - [室内专项](nyc/interior-lab.md#批量验证)：`node scripts/interior/check.mjs` 复核四组布局，`node scripts/interior/walk.mjs --all` 复跑四组步行。独立角色从门内起步，不替代正式角色从街面入楼。
 - [正式室内集成](nyc/interior-integration.md)：`node --test tests/interior-runtime.test.mjs` 核对档案和路径，`node scripts/check-interior-entry.mjs` 逐个街门进入营业区，再逐栋上下楼返回。`node scripts/check-storefront.mjs` 及 `--webgl` 核对透窗内景、玻璃实击和门扇碰撞。
+- [上层窗专项](nyc/upper-windows.md)：`node scripts/check-upper-windows.mjs` 及 `--webgl` 核对普通二层、玻璃立面二层与十四层的双向透视、窗内实击、窗后家具命中、余料及重建；已列入日常回归。窗外高位仅作检查机位，不证明角色可悬空通行。
+- 本轮附加 `node scripts/check-sample-damage.mjs` 与 `node examples/interior/walkup-check.mjs` 均通过。前者完整保留外墙读档续拆和场景隔离断言，透明宽窗机位横移以包含真实破口边缘，未放宽画面阈值；后者确认桌面、移动指定楼层进入布局 7。
 - [独立查看器](nyc/interior-lab.md#独立查看)与[漫游](nyc/interior-lab.md#第一人称漫游)：分别运行 `node examples/interior/build.mjs`、`node examples/interior/walk-build.mjs`，生成物不入库。
 - [室内实击](nyc/interior-integration.md#nyc-039-室内破坏与碰撞)：`node scripts/check-interior-strike.mjs` 及 `--webgl` 复测 127667；`tests/nyc-collapse.test.mjs` 另验断柱撤碰撞和整幅挂画落下后按 2 厘米彩格复击。
 

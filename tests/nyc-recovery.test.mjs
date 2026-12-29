@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {customScene,sampleScene} from '../src/game/city/types.ts'
+import {customScene,sampleScene,walkupScene} from '../src/game/city/types.ts'
 import {readSnapshot} from '../src/game/persistence/snapshot.ts'
 
 const id='front/b127667-v1/o/102'
@@ -44,4 +44,20 @@ test('实楼恢复：跨布局或模型拒绝，即使部件名都合法也不�
   assert.equal(read(workshop),undefined)
   assert.equal(read(sample,'orchard-1','A'),undefined)
   assert.equal(read({...sample,rubble:[piece,{...piece,boxes:[{...box,id:id+'-retired'}]}]}),undefined)
+})
+
+test('采光布局存档：默认、定制、试装分别恢复，拒绝布局6系列及更早室内档',()=>{
+  const layouts=[sampleScene,customScene,walkupScene]
+  const retired=['orchard20-5','orchard20-5-demo','orchard20-5-walkup1',
+    'orchard20-6','orchard20-6-demo','orchard20-6-walkup1','orchard20-6-walkup2']
+  for(const scene of layouts) {
+    const save={...base,scene,rubble:[piece],retained:[{id,boxes:[box]}]}
+    assert.deepEqual(read(JSON.parse(JSON.stringify(save)),scene),save)
+    for(const other of layouts) if(other!==scene)assert.equal(read(save,other),undefined)
+    for(const old of retired) {
+      // 即使全部部件编号仍然合法，旧布局也不能串入新版或作为受支持布局加载。
+      assert.equal(read({...save,scene:old},scene),undefined)
+      assert.equal(read({...save,scene:old},old),undefined)
+    }
+  }
 })

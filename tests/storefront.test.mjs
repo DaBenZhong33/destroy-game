@@ -75,7 +75,7 @@ test('真实橱窗仅绘透明玻璃，切口、余料、运动和重建保持�
   const render=local.render(origin(10),direction),glass=render.object;
   assert.equal(part.material,'glass');
   assert.equal(part.role,'window');
-  assert.equal(glass.name,'透明店面玻璃');
+  assert.equal(glass.name,'透明建筑玻璃');
   assert.equal(glass.material.transparent,true);
   assert(glass.material.opacity>0 && glass.material.opacity<.4);
   assert.equal(glass.material.depthWrite,false);
@@ -97,7 +97,7 @@ test('真实橱窗仅绘透明玻璃，切口、余料、运动和重建保持�
   motion.group(part.x,part.y,part.z,()=>batch.panes.add(part.x,part.y,part.z,
     part.width,part.height,part.depth,part.color),part.id);
   batch.finish(scene,new Texture(),new Texture());
-  const moving=scene.children.find(m=>m.name==='透明店面玻璃');
+  const moving=scene.children.find(m=>m.name==='透明建筑玻璃');
   motion.sync(()=>new Matrix4().makeTranslation(2,0,0));
   const after=new Matrix4();moving.getMatrixAt(0,after);
   assert(Math.abs(after.elements[12]-part.x-2)<1e-6);
@@ -158,7 +158,7 @@ test('正式投影：立面固定余料只绘一次，其他固定余料和脱�
       view.sync();local.scene.updateMatrixWorld();
       const output=[];
       local.scene.traverse(mesh=>{
-        if(!mesh.isInstancedMesh||!['透明店面玻璃','体素残件'].includes(mesh.name)||!mesh.visible)return;
+        if(!mesh.isInstancedMesh||!['透明建筑玻璃','体素残件'].includes(mesh.name)||!mesh.visible)return;
         for(let i=0;i<mesh.count;i++) {
           const matrix=new Matrix4();mesh.getMatrixAt(i,matrix);
           if(matrix.elements[0]===0)continue;

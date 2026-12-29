@@ -182,8 +182,13 @@ export class StreetFront extends Front {
   }
 
   storefront(u:number,y:number,v:number,w:number,h:number) {
+    this.window(u,y,v,w,h,0x94bfcb);
+  }
+
+  // 实楼各层共用真实玻璃，保留原窗体盒子、颜色和编号以兼容已有损坏。
+  window(u:number,y:number,v:number,w:number,h:number,color=0x648292) {
     this.openings.push({left:u-w/2,right:u+w/2,bottom:y-h/2,top:y+h/2});
-    this.solid(u,y,v-.023,w,h,.046,0x94bfcb,'glass',undefined,0,0,undefined,'window',true);
+    this.solid(u,y,v-.023,w,h,.046,color,'glass',undefined,0,0,undefined,'window',true);
   }
 
   override panel(u: number, y: number, v: number, w: number, h: number, tile: number) {

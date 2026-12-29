@@ -261,7 +261,7 @@ export class Blocks {
     if (this.walls.indices.length) this.walls.add(scene, brick ?? brickTexture(), '建筑轮廓与屋面', true);
     this.glass.add(scene, atlas, '门窗与店招', false);
     this.trim.finish(scene, new T.BoxGeometry(), '立面构件');
-    this.panes.finish(scene, new T.BoxGeometry(), '透明店面玻璃', true);
+    this.panes.finish(scene, new T.BoxGeometry(), '透明建筑玻璃', true);
     this.tanks.finish(scene, new T.BoxGeometry(), '水塔与束带');
     this.caps.finish(scene, new T.BoxGeometry(), '水塔顶盖');
     return atlas;

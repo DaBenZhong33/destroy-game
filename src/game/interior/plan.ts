@@ -6,6 +6,7 @@ import {template} from './identity.ts';
 import {walkupScene} from '../city/types.ts';
 import {walkupSite,encloseStairs,fitFlats} from './walkup.ts';
 import {fitWings} from './wings.ts';
+import {daylight} from './daylight.ts';
 import {bays,frame,gallery,partition,placements,program,stairFlight,
   type Use,type Reservation,type Item,type Room} from './layout.ts';
 
@@ -208,6 +209,12 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use,s
     }).sort((a,b)=>a.length-b.length || a.room.localeCompare(b.room,'en'));
     if (!choices.length) return fail('街门没有可达营业区 '+entry.source);
     shopAccess.push({entrance:entry.source,room:choices[0].room,path:choices[0].path});
+  }
+  if (level>1) {
+    const panes=record.members.filter(m=>m.level===level && m.role==='window' && m.material==='glass')
+      .map(({id,box:[x,y,z,width,height,depth]}):Part=>({id,x,y,z,width,height,depth,
+        kind:'fixture',material:'glass',color:0x648292}));
+    parts.splice(0,parts.length,...daylight(parts,panes,base));
   }
   return plan;
 }

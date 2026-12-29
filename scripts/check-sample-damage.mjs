@@ -166,7 +166,8 @@ async function run({page,ready,press,check,name},touch) {
 
   if(touch)await press('[data-tool="1"]')
   else await page.keyboard.press('Digit2')
-  await aim(19.055,-4.75,.97,0)
+  // 避开窗后深灰梁面正中央，让透明玻璃破口与明亮侧面同时落在准星比较区；仍贯通到上方楼板。
+  await aim(19.5,-4.75,.97,0)
   await damage(row+'30',row+'8','二层宽窗')
   assert.match(await page.evaluate(()=>preview.target()?.id),/^front\/b28458-v1\/slab\//,'二层宽窗未贯通至上方楼板')
   await aim(-4.6,11.46,.38)
