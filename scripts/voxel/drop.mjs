@@ -1,10 +1,16 @@
 import R from '@dimforge/rapier3d-compat'
 import {Quaternion,Vector3} from 'three'
-import {fracture} from './fracture.mjs'
+import {materialRule,damageParts,glassDepth} from './detached.mjs'
 import {regions} from './energy.mjs'
 
-function hull(group,p){
+function hull(group,p,axis){
   const coords=[]
+  if(axis){
+    for(const c of group)for(const dx of [-.49,.49])for(const dy of [-.49,.49])for(const dz of [-.49,.49]){
+      coords.push((c.x+.5+dx*(axis==='x'?glassDepth:1))*p,(c.y+.5+dy)*p,(c.z+.5+dz*(axis==='z'?glassDepth:1))*p)
+    }
+    return R.ColliderDesc.convexHull(new Float32Array(coords)).setMass(group.length*p**3)
+  }
   for(const c of group)coords.push((c.x+.5)*p,(c.y+.5)*p,(c.z+.5)*p)
   // Give flat panels thickness without filling every voxel with a collider.
   for(let i=0;i<3;i++)for(const d of [-1,1]){
@@ -31,14 +37,15 @@ export async function drop(cells,p,opts){
   const offset=opts.height-cells.reduce((v,c)=>Math.min(v,c.y),Infinity)*p
 
   const breaks=[]
-  function spawn(group,tick,parent,incoming){
+  function spawn(group,tick,parent,incoming,priorRule){
     const desc=R.RigidBodyDesc.dynamic().setTranslation(0,offset,0)
     if(parent){
       const a=parent.translation()
       desc.setTranslation(a.x,a.y,a.z).setRotation(parent.rotation())
     }
     const body=world.createRigidBody(desc)
-    const shape=parent&&group.length<3500?hull(group,p):R.ColliderDesc.voxels(
+    const rule=materialRule(group,opts,priorRule)
+    const shape=(parent&&group.length<3500)||rule.axis?hull(group,p,rule.axis):R.ColliderDesc.voxels(
       Int32Array.from(group.flatMap(c=>[c.x,c.y,c.z])),{x:p,y:p,z:p})
     const col=world.createCollider(shape.setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS),body)
     if(parent){
@@ -49,9 +56,9 @@ export async function drop(cells,p,opts){
       body.enableCcd(true)
       body.setAngvel(parent.angvel(),true)
     }
-    const track={cells:group,step:Math.ceil(tick/4),frames:[]}
+    const track={cells:group,axis:rule.axis,step:Math.ceil(tick/4),frames:[]}
     tracks.push(track)
-    live.set(col.handle,{body,col,track,eligible:parent?tick+opts.cooldown*hz:0})
+    live.set(col.handle,{body,col,track,rule,eligible:parent?tick+rule.cooldown*hz:0})
   }
 
   try{
@@ -76,12 +83,12 @@ export async function drop(cells,p,opts){
         const a=live.get(e.collider1()),b=live.get(e.collider2())
         if(!a||!b){
           const target=a??b
-          if(target)contacts.set(target,{other:null,speed:0})
+          if(target&&!contacts.has(target))contacts.set(target,{other:null,speed:0})
           return
         }
         if(!opts.damage||opts.mutual===false)return
         for(const [piece,other] of [[a,b],[b,a]]){
-          if(tick<piece.eligible||piece.track.cells.length<=100)continue
+          if(tick<piece.eligible||piece.track.cells.length<2)continue
           const points=[]
           world.contactPair(piece.col,other.col,(m,flip)=>{
             const normal=new Vector3().copy(m.normal()).multiplyScalar(flip?-1:1)
@@ -91,7 +98,7 @@ export async function drop(cells,p,opts){
               const velocityAt=obj=>new Vector3().copy(obj.spin).cross(point.clone().sub(obj.center)).add(obj.velocity)
               const speed=velocityAt(piece).sub(velocityAt(other)).dot(normal)
               point.speed=speed*Math.sqrt(other.body.mass()/(piece.body.mass()+other.body.mass()))
-              if(point.speed>opts.threshold)points.push(point)
+              if(point.speed>piece.rule.threshold)points.push(point)
             }
           })
           const speed=Math.max(0,...points.map(a=>a.speed))
@@ -101,7 +108,7 @@ export async function drop(cells,p,opts){
       for(const [piece,event] of contacts){
         if(!piece||tick<piece.eligible)continue
         const {col,body,velocity,spin,center,track}=piece
-        if(impact&&(!opts.damage||track.cells.length<=100))continue
+        if(impact&&(!opts.damage||track.cells.length<2))continue
         const points=event.points??[]
         if(!event.other)world.contactPair(ground,col,(m,flip)=>{
           for(let j=0;j<m.numContacts();j++){
@@ -118,10 +125,11 @@ export async function drop(cells,p,opts){
         if(!opts.damage)continue
         const inv=new Quaternion().copy(body.rotation()).invert()
         for(const point of selected)point.sub(body.translation()).applyQuaternion(inv)
-        const parts=fracture(track.cells,p,selected,opts)
+        const parts=damageParts(track.cells,p,selected,opts,piece.rule)
         if(parts.length===1)continue
-        breaks.push({step:Math.ceil((tick+stride)/4),mutual:!!event.other,parts:parts.length})
-        for(const group of parts)spawn(group,tick+stride,body,track.step===0?velocity:null)
+        breaks.push({step:Math.ceil((tick+stride)/4),mutual:!!event.other,parts:parts.length,
+          glass:piece.rule.glass,size:track.cells.length})
+        for(const group of parts)spawn(group,tick+stride,body,track.step===0?velocity:null,piece.rule)
         live.delete(col.handle)
         world.removeRigidBody(body)
       }

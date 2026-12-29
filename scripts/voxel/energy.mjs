@@ -1,5 +1,5 @@
 export const heights=[1,2.6,5,10,20,50,100]
-export const defaults={height:10,threshold:7,sensitivity:.4,budget:45,zones:8,cooldown:.2,resistance:1,damage:true,rebar:true}
+export const defaults={height:10,threshold:7,glassThreshold:2.4,sensitivity:.4,budget:45,zones:8,cooldown:.2,resistance:1,damage:true,rebar:true}
 const strength={glass:.1,wood:.4,brick:.8,concrete:1,metal:3}
 
 // The first point is nearest the projected COM. Spread the rest over the footprint.

@@ -15,6 +15,10 @@ export async function run(cells,p){
       if(height===1)assert.equal(count,1)
       console.log('breaks',breaks.length,breaks.filter(b=>b.mutual).length)
       if(height===10){
+        const panes=breaks.filter(b=>b.glass&&b.size>1&&b.size<=100)
+        assert.ok(panes.some(b=>b.mutual))
+        assert.ok(panes.some(b=>!b.mutual))
+        console.log('glass',panes.length,'mutual',panes.filter(b=>b.mutual).length)
         const plain=await drop(cells,p,{...defaults,height,rebar:false})
         console.log('plain',plain.count,plain.largest)
         assert.ok(largest>plain.largest&&count<plain.count&&largest>cells.length*.75)

@@ -3,8 +3,10 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {createElement,Play,Pause,RotateCcw,SlidersHorizontal} from 'lucide'
 import {defaults,heights} from './energy.mjs'
 import {drop} from './drop.mjs'
+import {samplePane,glassDepth} from './detached.mjs'
 
 const fields=[
+  ['glassThreshold','玻璃阈值',.5,45,.1,'m/s'],
   ['threshold','断裂阈值',1,45,.5,'m/s'],['sensitivity','破碎强度',.2,3,.1,'倍'],
   ['budget','单次分区上限',10,180,5,'区'],['zones','接触区域',1,16,1,'处'],
   ['resistance','材料抗性',.2,4,.1,'倍'],['cooldown','冷却时间',0,.5,.05,'秒']
@@ -34,7 +36,8 @@ footer{bottom:12px}header{flex-wrap:wrap;gap:4px}
 }
 </style>
 <header><div><b>六层楼 · 落地实验</b><small>15298 / 20 厘米网格</small></div><div id="stats"></div></header>
-<form><section><label>下落高度<select id="height">${heights.map(h=>'<option value="'+h+'">'+h+' 米</option>').join('')}</select></label>
+<form><label>实验对象<select id="scene"><option value="building">六层楼</option><option value="glass">单窗</option></select></label>
+<section><label>下落高度<select id="height">${heights.map(h=>'<option value="'+h+'">'+h+' 米</option>').join('')}</select></label>
 <button type="button" title="损伤参数" id="settings"></button><label>损伤<input id="damage" type="checkbox"></label></section>
 <div id="more"><section><label>钢筋连接<input type="checkbox" id="rebar"></label><label>互撞复裂<input type="checkbox" id="mutual" checked></label></section>${fields.map(([key,title,min,max,step])=>'<label for="'+key+'">'+title+'<output></output></label><input type="range" id="'+key+'" min="'+min+'" max="'+max+'" step="'+step+'">').join('')}</div>
 <section><button id="run">重新模拟</button><button type="button" id="reset" title="恢复默认参数"></button></section></form>
@@ -45,9 +48,9 @@ $('#settings').append(createElement(SlidersHorizontal))
 $('#settings').onclick=()=>form.classList.toggle('open')
 $('#reset').append(createElement(RotateCcw))
 function read(){
-  const opts={height:+$('#height').value,damage:$('#damage').checked}
+  const opts={height:+$('#height').value,damage:$('#damage').checked,pane:$('#scene').value==='glass'}
   $('#mutual').disabled=!opts.damage
-  $('#rebar').disabled=!opts.damage
+  $('#rebar').disabled=!opts.damage||opts.pane
   opts.rebar=$('#rebar').checked
   opts.mutual=opts.damage&&$('#mutual').checked
   for(const [key,,,,,unit] of fields){
@@ -55,6 +58,8 @@ function read(){
     opts[key]=+input.value
     input.previousElementSibling.querySelector('output').value=input.value+' '+unit
     input.disabled=!opts.damage
+    const hidden=opts.pane&&!['glassThreshold','resistance'].includes(key)
+    input.style.display=input.previousElementSibling.style.display=hidden?'none':''
   }
   return opts
 }
@@ -81,29 +86,63 @@ ground.rotation.x=-Math.PI/2
 ground.position.y=-.01
 scene.add(light,new T.HemisphereLight(0xffffff,0xc2cee0,1.6),ground,new T.GridHelper(360,180,0x719e99,0x9bb3b0))
 const geometry=new T.BoxGeometry(p,p,p),surface=new T.MeshLambertMaterial()
-function mesh(group){
+const glass=new T.MeshPhongMaterial({color:0x268eac,transparent:true,opacity:.48,
+  depthWrite:false,specular:0xffffff,shininess:75,side:T.DoubleSide})
+const rim=new T.LineBasicMaterial({color:0x11617b,transparent:true,opacity:.8})
+function glazing(cells,axis){
+  // Keep only exterior faces; adjoining glass cells share a continuous pane.
+  const solid=new Set(cells.map(c=>[c.x,c.y,c.z].join(',')))
+  const vertices=[],pos=geometry.attributes.position,normal=geometry.attributes.normal
+  for(const {x,y,z} of cells)for(const face of geometry.groups){
+    const i=geometry.index.getX(face.start)
+    if(solid.has([x+normal.getX(i),y+normal.getY(i),z+normal.getZ(i)].join(',')))continue
+    for(let j=face.start;j<face.start+face.count;j++){
+      const k=geometry.index.getX(j)
+      vertices.push((x+.5)*p+pos.getX(k)*(axis==='x'?glassDepth:1),
+        (y+.5)*p+pos.getY(k),(z+.5)*p+pos.getZ(k)*(axis==='z'?glassDepth:1))
+    }
+  }
+  const shell=new T.BufferGeometry()
+  shell.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+  shell.computeVertexNormals()
+  const pane=new T.Mesh(shell,glass)
+  pane.add(new T.LineSegments(new T.EdgesGeometry(shell),rim))
+  return pane
+}
+function opaque(group){
   const obj=new T.InstancedMesh(geometry,surface,group.length)
   const matrix=new T.Matrix4(),tint=new T.Color()
   group.forEach(({x,y,z,color},i)=>{
     obj.setMatrixAt(i,matrix.makeTranslation((x+.5)*p,(y+.5)*p,(z+.5)*p))
     obj.setColorAt(i,tint.setHex(color).multiplyScalar(.94+.09*Math.sin(x*12.3+y*4.7+z*7.2)))
   })
+  return obj
+}
+function mesh(group,axis){
+  const obj=new T.Group(),windows=[],other=[]
+  for(const c of group)(c.material==='glass'?windows:other).push(c)
+  if(other.length)obj.add(opaque(other))
+  if(windows.length)obj.add(glazing(windows,axis))
   scene.add(obj)
   return obj
 }
+let result,frame=0,last=0,playing=false
 function resize(){
   const narrow=innerWidth<=860||innerHeight<=650
   camera.aspect=innerWidth/innerHeight
-  camera.position.set(1,.59,1).normalize().multiplyScalar(Math.max(narrow?62:56,60*innerHeight/(innerWidth-(narrow?0:290))))
+  const ratio=innerHeight/(innerWidth-(narrow?0:290))
+  scene.fog.near=result?.opts.pane?10:105
+  scene.fog.far=result?.opts.pane?32:240
+  if(result?.opts.pane)camera.position.set(.35,.52,1).normalize().multiplyScalar(Math.max(3.3,3.5*ratio))
+  else camera.position.set(1,.59,1).normalize().multiplyScalar(Math.max(narrow?62:56,60*ratio))
   orbit.target.set(0,0,0)
-  camera.setViewOffset(innerWidth,innerHeight,narrow?0:-124,narrow?46:0,innerWidth,innerHeight)
+  camera.setViewOffset(innerWidth,innerHeight,narrow?0:-124,narrow?68:0,innerWidth,innerHeight)
   camera.updateProjectionMatrix()
   renderer.setSize(innerWidth,innerHeight)
   orbit.update()
 }
 window.onresize=resize
 resize()
-let result,frame=0,last=0,playing=false
 function pause(value){
   playing=!value
   play.title=playing?'暂停':'播放'
@@ -117,23 +156,31 @@ async function simulate(autoplay){
   const opts=read()
   form.classList.remove('open')
   run.disabled=true
+  $('#scene').disabled=true
   run.textContent='计算中…'
   await new Promise(resolve=>setTimeout(resolve,40))
   try{
-    const next=await drop(cells,p,opts)
+    const next=await drop(opts.pane?samplePane():cells,p,opts)
+    const switchMode=result?.opts.pane!==opts.pane
     for(const track of result?.tracks??[]){
       scene.remove(track.mesh)
-      track.mesh.dispose()
+      track.mesh.traverse(obj=>{
+        if(obj.isInstancedMesh)obj.dispose()
+        if(obj.geometry&&obj.geometry!==geometry)obj.geometry.dispose()
+      })
     }
     result=next
     result.opts=opts
-    for(const track of result.tracks)track.mesh=mesh(track.cells)
+    $('header b').textContent=(opts.pane?'单窗':'六层楼')+' · 落地实验'
+    if(switchMode)resize()
+    for(const track of result.tracks)track.mesh=mesh(track.cells,track.axis)
     frame=0
     seek.max=result.duration-1
     pause(!autoplay)
   }catch(e){console.error(e);$('#stats').textContent='模拟失败'}
-  finally{run.disabled=false;run.textContent='重新模拟'}
+  finally{run.disabled=false;$('#scene').disabled=false;run.textContent='重新模拟'}
 }
+$('#scene').onchange=()=>simulate(false)
 form.onsubmit=e=>{e.preventDefault();simulate(true)}
 $('#reset').onclick=()=>{reset();simulate(false)}
 const toPosition=new T.Vector3(),toRotation=new T.Quaternion()
@@ -164,14 +211,16 @@ function draw(now){
   const {opts,impact}=result
   const falling=result.tracks[0]
   const progress=Math.min(1,Math.max(0,(frame-impact.step)/130))
-  camera.zoom=1-.34*progress*progress*(3-2*progress)
+  camera.zoom=1-(opts.pane ? .6 : .34)*progress*progress*(3-2*progress)
   camera.updateProjectionMatrix()
-  const y=8+(step<impact.step?Math.max(0,falling.mesh.position.y-falling.frames[0][1]+opts.height):0)
+  const y=(opts.pane ? .6 : 8)+(step<impact.step?Math.max(0,falling.mesh.position.y-falling.frames[0][1]+opts.height):0)
   camera.position.y+=y-orbit.target.y
   orbit.target.y=y
   orbit.update()
   const mutual=result.breaks.filter(b=>b.mutual&&b.step<=step).length
-  $('header small').textContent=(opts.rebar?'有配筋':'无配筋')+' · 最大块 '+Math.round(largest*100/cells.length)+'%'
+  const glassBreaks=result.breaks.filter(b=>b.glass&&b.step<=step).length
+  const mode=opts.pane?'玻璃破碎 '+glassBreaks+' 次':opts.rebar?'有配筋':'无配筋'
+  $('header small').textContent=mode+' · 最大块 '+Math.round(largest*100/remaining)+'%'
   const stats=opts.height+' 米 · '+(opts.damage?(opts.mutual?'互撞复裂 '+mutual+' 次':'仅撞地断裂'):'损伤关闭')+'<small>首撞 '+impact.speed.toFixed(2)+' m/s · '+count+' 块 · '+remaining+' 格</small>'
   if($('#stats').innerHTML!==stats)$('#stats').innerHTML=stats
   $('time').textContent=(frame/60).toFixed(1)+' 秒'

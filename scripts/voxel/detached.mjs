@@ -1,0 +1,57 @@
+import {components} from './grid.mjs'
+import {fracture} from './fracture.mjs'
+
+export const glassDepth=.12
+
+export function samplePane(){
+  return Array.from({length:48},(_,i)=>({
+    x:i%8-4,y:Math.floor(i/8),z:0,role:'window',material:'glass',color:0x82becd
+  }))
+}
+
+// A newly detached pane must not inherit the cooldown of its former frame.
+export function materialRule(cells,opts,parent){
+  const material=cells[0].material
+  const pure=cells.every(c=>c.material===material)
+  if(pure&&material==='glass'){
+    const axis=parent?.glass?parent.axis:['z','x'].find(k=>cells.every(c=>c[k]===cells[0][k]))
+    return {glass:true,axis,threshold:(opts.glassThreshold??2.4)*Math.sqrt(opts.resistance),cooldown:0}
+  }
+  return {glass:false,threshold:opts.threshold,cooldown:opts.cooldown}
+}
+
+function distance(c,point,p){
+  return ((c.x+.5)*p-point.x)**2+((c.y+.5)*p-point.y)**2+((c.z+.5)*p-point.z)**2
+}
+
+// Start at the impact cell, then distribute fracture sites across the pane.
+// Splitting a region by face connectivity preserves every original material cell.
+function shatter(cells,p,hit,rule){
+  const target=Math.min(64,cells.length,Math.max(2,Math.ceil(cells.length/Math.max(3,10*rule.threshold/hit.speed))))
+  const nearest=cells.reduce((a,b)=>distance(a,hit,p)<distance(b,hit,p)?a:b)
+  const squares=cells.map(()=>Infinity),owners=cells.map(()=>0)
+  const groups=Array.from({length:target},()=>[])
+  let site=nearest
+  for(let i=0;i<target;i++){
+    let farthest=0
+    for(let j=0;j<cells.length;j++){
+      const c=cells[j]
+      const d=(site.x-c.x)**2+(site.y-c.y)**2+(site.z-c.z)**2
+      if(d<squares[j]){
+        squares[j]=d
+        owners[j]=i
+      }
+      if(squares[j]>squares[farthest])farthest=j
+    }
+    site=cells[farthest]
+  }
+  cells.forEach((c,i)=>groups[owners[i]].push(c))
+  return groups.flatMap(components)
+}
+
+export function damageParts(cells,p,contacts,opts,rule){
+  if(!opts.damage||cells.length<2||!contacts.length)return [cells]
+  if(!rule.glass)return fracture(cells,p,contacts,opts)
+  const hit=contacts.reduce((a,b)=>a.speed>b.speed?a:b)
+  return hit.speed>rule.threshold?shatter(cells,p,hit,rule):[cells]
+}
