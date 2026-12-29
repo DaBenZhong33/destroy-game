@@ -14,7 +14,7 @@
 
 四段街道采用 [B 级老式商业街模板](docs/nyc/streetscape.md)。在地址末尾加 `#sample&custom` 可单独试拆定制演示的朱红灯杆与蓝邮箱。它们只是配置样例，无实景还原结论。
 
-**[20 栋公寓试装](docs/nyc/interior-integration.md#20-栋一梯两户试装)**　预览地址末尾加 `#sample&walkup=2` 从 127667 二层楼梯口开始，或用 `#sample&walkup=16&building=b1158170-v1` 进入 1158170 顶层。首层商铺，楼上一梯两户，试装独立存档，不影响普通实楼入口。
+**[20 栋公寓试装](docs/nyc/interior-integration.md#20-栋一梯两户试装)**　运行 `node examples/interior/walkup-build.mjs` 后打开 `examples/interior/walkup.html`，选楼选层即可进入游戏。也可在预览地址末尾加 `#sample&walkup=2` 从 127667 二层楼梯口开始，或用 `#sample&walkup=16&building=b1158170-v1` 进入 1158170 顶层。首层商铺，楼上一梯两户，试装独立存档，不影响普通实楼入口。
 
 ### 模型工坊
 

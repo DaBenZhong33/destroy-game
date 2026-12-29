@@ -4,7 +4,7 @@
 
 **当前：V2.14 的 NYC-036 至 NYC-039 追加[真实入口与店面修复](nyc/storefront-entry.md)。** `orchard20-6` / `orchard-interior-lab-5` 装配 20 栋、120 层、833 个房间或开放区域、57,259 个室内部件。33 个入口分别连通营业区，125 片橱窗后不再用近处高隔墙封住店面；门扇固定侧开且有实际碰撞。305 项单测及四组几何、步行通过，完整日常试玩回归通过。旧布局备份保留但不可导入。保留 [V2.13](milestones/V2.13.md) 的 `b0d8144` 作为室内装配前对照。
 
-试装剖面图：运行 `node examples/interior/walkup-build.mjs`，打开 `examples/interior/walkup.html`，点「进入楼层」试玩。修改户型后同时更新根目录的离线预览，运行 `node examples/interior/walkup-check.mjs`。
+试装剖面图：运行 `node examples/interior/walkup-build.mjs`，打开 `examples/interior/walkup.html`，左上角切换楼号，选层后点「进入楼层」。修改户型后同时更新根目录的离线预览，运行 `node examples/interior/walkup-check.mjs`。已通过桌面和手机视口的 20 栋切换及指定楼层跳转、普通样本日常回归。
 
 **下一步：[NYC-040 按需加载与性能](milestones/V2.14.md)。** 目前一次性装配。卸载时保留支撑图、缺失编号和余料，按楼号处理外部击穿及整楼失托。室内存档重开、带室内整楼坍塌与多楼负载尚未验收。
 
