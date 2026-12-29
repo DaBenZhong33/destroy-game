@@ -137,14 +137,14 @@ function label(title: string) {
   });
 }
 
-function doorSign(p: ApartmentPart) {
+function doorSign(p: ApartmentPart): string | undefined {
   if (p.id.startsWith('120/deli/prep/')) return 'PREP';
   if (p.id.startsWith('120/deli/stock/')) return 'STOCK';
   if (p.id.startsWith('120/laundry/utility/')) return 'UTILITY';
   if (p.id.startsWith('120/2b/entry/')) return '2B';
   if (p.id.startsWith('120/2a/entry/') && p.z > 17) return '2A';
   if (p.id.startsWith('120/2a/bedroom/')) return 'BEDROOM';
-  return 'BATH';
+  if (p.id.startsWith('120/')) return 'BATH';
 }
 
 let grain: T.Texture | undefined;
@@ -189,6 +189,7 @@ export function buildRooms(scene: T.Scene, parts: readonly ApartmentPart[]): voi
     }
     if (id.includes('/lintel-')) {
       const sign = doorSign(p);
+      if (!sign) continue;
       maps[sign] ??= label(sign);
       const side = w < d;
       for (const face of [-1, 1]) {

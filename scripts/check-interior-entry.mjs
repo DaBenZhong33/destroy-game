@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict'
+import {samples} from './interior/samples.mjs'
+import {buildInteriorPlans} from '../src/game/interior/assembly.ts'
+import {launch,streetPage} from './nyc/browser.mjs'
+
+function slim(floor) {
+  return {
+    id:floor.id,
+    level:floor.level,
+    base:floor.base,
+    entry:floor.entryRoutes[0],
+    steps:floor.parts.filter(part=>part.kind==='step').map(({x,y,z,width,height,depth})=>({x,y,z,width,height,depth})),
+    targets:floor.routeTargets.map((target,index)=>({target,path:floor.routes[index]}))
+      .filter(({target})=>target.kind!=='item'),
+  }
+}
+
+const bundle=buildInteriorPlans(samples())
+const buildings=new Map()
+for(const floor of bundle.floors) {
+  if(!buildings.has(floor.building))buildings.set(floor.building,[])
+  buildings.get(floor.building).push(slim(floor))
+}
+
+const browser=await launch()
+try {
+  const {page}=await streetPage(browser,{sample:true,width:1280,height:720,steps:true})
+  try {
+    const count=await page.evaluate(()=>preview.blueprint.parts.filter(p=>p.id.startsWith('orchard-interior-lab-4/')).length)
+    assert(count>10000,'正式样本没有装配室内墙体、楼板和踏步')
+    for(const [building,floors] of buildings) {
+      const first=floors[0]
+      assert(first.entry,building+' 缺少首层入口')
+      const move=await page.evaluate(({entry})=>{
+        const p=preview.player
+        Object.assign(p,{x:entry.outside.x,y:preview.ground(entry.outside.x,entry.outside.z),z:entry.outside.z,
+          yaw:Math.atan2(-(entry.inside.x-entry.outside.x),-(entry.inside.z-entry.outside.z)),pitch:0,vy:0,grounded:true})
+        function moveTo(target) {
+          for(let i=0;i<1200;i++) {
+            const dx=target.x-p.x,dz=target.z-p.z,d=Math.hypot(dx,dz)
+            if(d<.04)return
+            p.yaw=Math.atan2(-dx,-dz)
+            preview.walk(p,0,1,Math.min(.04,d),false,1/60)
+          }
+          throw new Error('路径未到达 '+floor.id+' '+JSON.stringify({target,player:{x:p.x,y:p.y,z:p.z}}))
+        }
+        moveTo(entry.inside)
+        return {x:p.x,y:p.y,z:p.z}
+      },{entry:first.entry})
+      assert(Math.hypot(move.x-first.entry.inside.x,move.z-first.entry.inside.z)<.08,building+' 未从街面进入')
+      const walk=async (floor,mode='root')=>page.evaluate(({floor,mode})=>{
+        const p=preview.player
+        const roots=floor.targets.filter(({target})=>target.kind==='entry'||target.kind==='landing')
+        const root=roots[0]
+        function moveTo(target) {
+          for(let i=0;i<1200;i++) {
+            const dx=target.x-p.x,dz=target.z-p.z,d=Math.hypot(dx,dz)
+            if(d<.04)return
+            p.yaw=Math.atan2(-dx,-dz)
+            preview.walk(p,0,1,Math.min(.04,d),false,1/60)
+          }
+          throw new Error('路径未到达 '+JSON.stringify(target))
+        }
+        const up=floor.targets.find(({target})=>target.kind==='landing'&&target.id.endsWith('/up'))
+        const down=floor.targets.find(({target})=>target.kind==='landing'&&target.id.endsWith('/down'))
+        const follow=(path,reverse=false)=>{
+          for(const point of (reverse?path.toReversed():path))moveTo(point)
+        }
+        if(mode==='fromDown' && up)follow(up.path,true)
+        if(mode==='fromUp' && root.target.kind==='entry' && up)follow(up.path,true)
+        for(const item of floor.targets.filter(({target})=>target.kind==='room')) {
+          follow(item.path)
+          follow(item.path,true)
+        }
+        if(mode==='toUp' && up)follow(up.path)
+        if(mode==='toDown' && down)follow(down.path)
+        return {x:p.x,y:p.y,z:p.z}
+      },{floor,mode})
+      for(let i=0;i<floors.length-1;i++) {
+        const lower=floors[i],higher=floors[i+1]
+        await walk(lower,i===0?'toUp':'fromDown')
+        const steps=lower.steps.toSorted((a,b)=>a.y-b.y)
+        assert(steps.length,'缺少楼梯踏步 '+building+' '+lower.level)
+        const platform=steps[steps.length/2-1]
+        const axis=platform.depth>platform.width?'x':'z', across=axis==='x'?'z':'x'
+        const turn=step=>({[axis]:platform[axis],[across]:step[across]})
+        const low=lower.targets.find(({target})=>target.kind==='landing'&&target.id.endsWith('/up')).path
+        const high=higher.targets.find(({target})=>target.kind==='landing'&&target.id.endsWith('/down')).path
+        const stair=[low.at(-1),turn(steps[0]),turn(steps.at(-1)),high.at(-1)]
+        await page.evaluate(stair=>{
+          const p=preview.player
+          for(const target of stair) {
+            for(let i=0;i<1200;i++) {
+              const dx=target.x-p.x,dz=target.z-p.z,d=Math.hypot(dx,dz)
+              if(d<.04)break
+              p.yaw=Math.atan2(-dx,-dz)
+              preview.walk(p,0,1,Math.min(.04,d),false,1/60)
+              if(i===1199)throw new Error('楼梯路径未到达 '+JSON.stringify(target))
+            }
+          }
+        },stair)
+        const pose=await page.evaluate(()=>({...preview.player}))
+        assert(Math.abs(pose.y-higher.base)<.08,building+' 未到达 '+higher.level+' 层')
+      }
+      await walk(floors.at(-1),'fromDown')
+      for(let i=floors.length-1;i>0;i--) {
+        const lower=floors[i-1],higher=floors[i]
+        await walk(higher,'toDown')
+        const steps=lower.steps.toSorted((a,b)=>a.y-b.y),platform=steps[steps.length/2-1]
+        const axis=platform.depth>platform.width?'x':'z', across=axis==='x'?'z':'x'
+        const turn=step=>({[axis]:platform[axis],[across]:step[across]})
+        const low=lower.targets.find(({target})=>target.kind==='landing'&&target.id.endsWith('/up')).path
+        const high=higher.targets.find(({target})=>target.kind==='landing'&&target.id.endsWith('/down')).path
+        const stair=[high.at(-1),turn(steps.at(-1)),turn(steps[0]),low.at(-1)]
+        await page.evaluate(stair=>{
+          const p=preview.player
+          for(const target of stair) {
+            for(let i=0;i<1200;i++) {
+              const dx=target.x-p.x,dz=target.z-p.z,d=Math.hypot(dx,dz)
+              if(d<.04)break
+              p.yaw=Math.atan2(-dx,-dz)
+              preview.walk(p,0,1,Math.min(.04,d),false,1/60)
+              if(i===1199)throw new Error('下楼路径未到达 '+JSON.stringify(target))
+            }
+          }
+        },stair)
+        await walk(lower,'fromUp')
+      }
+      await page.evaluate(entry=>{
+        const p=preview.player
+        p.yaw=Math.atan2(-(entry.outside.x-entry.inside.x),-(entry.outside.z-entry.inside.z))
+        for(let i=0;i<1200;i++) {
+          const dx=entry.outside.x-p.x,dz=entry.outside.z-p.z,d=Math.hypot(dx,dz)
+          if(d<.04)return
+          p.yaw=Math.atan2(-dx,-dz)
+          preview.walk(p,0,1,Math.min(.04,d),false,1/60)
+        }
+        throw new Error('未返回街面')
+      },first.entry)
+      console.log(building,'入口、逐层通行和返回通过')
+    }
+  } finally {await page.close()}
+} finally {await browser.close()}

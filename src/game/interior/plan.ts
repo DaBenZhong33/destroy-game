@@ -10,6 +10,8 @@ export type InteriorRecord=ReturnType<typeof structureRecord> & {
 };
 export const template='orchard-interior-lab-4';
 const eps=1e-6;
+export type NavigationTarget={kind:'entry'|'landing'|'room'|'item';id:string;point:Point};
+export type EntryRoute={source:string;outside:Point;inside:Point};
 function footprint([x,,z,w,,d]:number[]) {
   return {x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2};
 }
@@ -32,11 +34,12 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use,s
     evidence.some(e=>e.value!==null && e.value>0)?'立面有商铺候选，推断首层营业':'首层商铺模板，缺少商铺实证';
   const id=template+'/'+record.id+'/'+level;
   const rooms:Room[]=[], items:Item[]=[], reserved:Reservation[]=[], parts:Part[]=[], diagnostics:string[]=[];
+  const entryRoutes:EntryRoute[]=[], routeTargets:NavigationTarget[]=[];
   const skipped:{bounds:Rect;reason:string}[]=[];
   const plan={id,level,base,top,use,template,style:{...style},building:record.id,layout:record.layout,
     inference:{method:'template',confidence:'low',basis,shopEvidence:evidence.map(e=>({...e})),
       fields:['use','rooms','partitions','stairs','items','style']},
-    rooms,items,reserved,parts,routes:[] as Point[][],diagnostics,skipped};
+    rooms,items,reserved,parts,routes:[] as Point[][],routeTargets,entryRoutes,diagnostics,skipped};
   function fail(reason:string) {
     diagnostics.push(id+'：'+reason);
     return plan;
@@ -97,17 +100,23 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use,s
     const [x,y,z,w,h,d]=m.box;
     if (Math.max(w,d)<.64 || y-h/2>base+eps || y+h/2<base+1.8) return fail('入口尺寸不足 '+key);
     // 从门的两侧实际查找内侧板面，不能按整栋朝向猜测转角门的法向。
-    const p=[1,-1].map(s=>({x:x+(w<d ? .86*s:0),z:z+(w<d ? 0:.86*s)}))
-      .find(q=>grid.routes([], [q]));
-    if (!p) return fail('门内缺少落脚点 '+key);
+    const sides=[1,-1].map(s=>({s,p:{x:x+(w<d ? .86*s:0),z:z+(w<d ? 0:.86*s)}}));
+    const chosen=sides.find(({p})=>grid.routes([], [p]));
+    if (!chosen) return fail('门内缺少落脚点 '+key);
+    const {s,p}=chosen;
     reserved.push({type:'entry',source:key,bounds:pad(footprint(m.box),1.32)});
     targets.push(p);
+    entryRoutes.push({source:key,inside:p,
+      outside:{x:x+(w<d ? -.86*s:0),z:z+(w<d ? 0:-.86*s)}});
+    routeTargets.push({kind:'entry',id:key,point:p});
   }
   for (const sign of [-1,1]) {
     if (sign<0 ? !up:!down) continue;
     const bounds=rect(-length/2-1.2,-length/2,0,sign*width/2);
     reserved.push({type:'landing',bounds});
-    targets.push(center(bounds));
+    const point=center(bounds);
+    targets.push(point);
+    routeTargets.push({kind:'landing',id:id+'/landing/'+(sign<0?'up':'down'),point});
   }
   if (!grid.routes(blocks,targets)) return fail('入口与梯前区不连通');
   if (up) {
@@ -151,6 +160,8 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use,s
       items.push(...placed);
       blocks.push(...wall.walls,...placed.map(p=>p.bounds));
       targets.push(wall.target,...placed.map(p=>center(p.access)));
+      routeTargets.push({kind:'room',id:key,point:wall.target});
+      for (const item of placed) routeTargets.push({kind:'item',id:item.id,point:center(item.access)});
       continue nextBay;
     }
     skipped.push({bounds:bay.bounds,reason});

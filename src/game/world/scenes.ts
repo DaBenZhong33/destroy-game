@@ -13,6 +13,7 @@ import {buildTrees} from '../assets/trees';
 import {partition} from '../destruction/structure';
 import {buildRooms} from '../rendering/rooms';
 import {buildEnvelope} from '../rendering/shell';
+import {buildSampleInteriors} from '../interior/assembly';
 import {buildApartment} from './apartment';
 import {buildShell} from './shell';
 import {bladePart} from './blade';
@@ -43,8 +44,10 @@ export function sampleStreet(scene:Scene,custom=false) {
   const props:Part[] = [];
   const layout=streetLayout(city,streetSegments(plans),facade.fronts,custom ? exampleOverrides : undefined);
   const objects = [...buildStreets(scene,city,props,layout),...buildParked(scene,props,layout),...buildTrees(scene,props,layout)];
-  const initial = blueprint(city,objects,[...props,...facade.fronts]);
-  return {initial,facade,plans};
+  const interior=buildSampleInteriors(city.buildings,plans,facade.fronts,city.layout);
+  buildRooms(scene,interior.parts);
+  const initial = blueprint(city,objects,[...props,...facade.fronts,...interior.parts]);
+  return {initial,facade,plans,interior};
 }
 
 export function workshop(scene:Scene, asset:VoxelAsset, aspect:number, fov:number) {
