@@ -49,13 +49,26 @@ try{
       assert.equal(+await threshold.inputValue(),thresholds[kind])
       const initial=await capture(kind+'-initial')
       await page.locator('#seek').press('End')
-      await page.waitForFunction(()=>/断裂 [1-9]/.test(document.querySelector('header small').textContent))
+      await page.waitForFunction(()=>/断裂 [1-9]|灰缝 [1-9]/.test(document.querySelector('header small').textContent))
       const final=await capture(kind+'-fallen')
       let diff=0
       for(let i=0;i<final.length;i+=4)if(Math.abs(initial[i]-final[i])>20)diff++
       assert.ok(diff>width*height*.01)
       console.log(width,kind,await stats.textContent())
       assert.match(await stats.textContent(),/· [2-9]\d* 块 · 192 格/)
+      if(kind==='brick'){
+        const counts=page.locator('header b + small')
+        assert.match(await counts.textContent(),/砖体 0$/)
+        if(width<860)await page.click('#settings')
+        const strength=page.locator('#brickStrength')
+        assert.equal(await strength.inputValue(),'2.5')
+        await strength.press('Home')
+        await page.click('#run')
+        await page.waitForSelector('#run:enabled')
+        await page.locator('#seek').press('End')
+        await page.waitForFunction(()=>/砖体 [1-9]/.test(document.querySelector('header small').textContent))
+        await capture('brick-fractured')
+      }
       if(width<860)await page.click('#settings')
       await threshold.press('End')
       await page.click('#run')

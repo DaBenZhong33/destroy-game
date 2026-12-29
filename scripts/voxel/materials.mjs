@@ -1,4 +1,5 @@
-import {components} from './grid.mjs'
+import {components,linkedComponents} from './grid.mjs'
+import {materials} from '../../src/game/engine/materials.ts'
 
 // Experimental normal speed in m/s, not measured material properties.
 export const thresholds={wood:5.5,brick:6.5,concrete:9}
@@ -20,7 +21,7 @@ export function sampleMaterial(kind){
     if(kind==='brick'){
       c.brickId=brickKey(c)
       const [row,col]=c.brickId.split(',').map(Number)
-      c.color=[0xb95738,0xad5038,0xc36346,0xb64d32][(row+col)%4]
+      c.color=materials.brick.color+[0,-0x080608,0x0b0504,-0x030d0c][(row+col)%4]
     }
     cells.push(c)
   }
@@ -63,21 +64,33 @@ function dist2(c,p,hit){
   return axes.reduce((d,k)=>d+((c[k]+.5)*p-hit[k])**2,0)
 }
 
-// Mortar releases whole bricks. Remote masonry stays bonded.
-function bricks(cells,p,point,ratio){
-  const radius=p*(1+3*(ratio-1))
-  const units=new Map()
-  for(const c of cells){
-    const id=brickKey(c)
-    if(!units.has(id))units.set(id,[])
-    units.get(id).push(c)
+// A face is identified by its doubled midpoint. Keep failed bonds even when
+// another path still joins their endpoints, and across subsequent body splits.
+export function splitBrick(cells,p,points,rule){
+  const active=points.filter(pt=>pt.speed>rule.threshold)
+  if(!active.length)return [cells]
+  const grid=new Map(cells.map(c=>[[c.x,c.y,c.z].join(','),c]))
+  const face=(a,b)=>[a.x+b.x,a.y+b.y,a.z+b.z].join(',')
+  for(const a of cells)for(let k=0;k<3;k++){
+    const pos=[a.x,a.y,a.z]
+    pos[k]++
+    const b=grid.get(pos.join(','))
+    if(!b)continue
+    const id=face(a,b)
+    if(rule.broken.has(id))continue
+    const mortar=brickKey(a)!==brickKey(b)
+    const limit=rule.threshold*(mortar?1:rule.brickStrength)
+    const mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2}
+    for(const hit of active){
+      if(hit.speed<=limit)continue
+      const radius=p*((mortar?2.6:1.2)+2.6*(hit.speed/limit-1))
+      if(dist2(mid,p,hit)<=radius**2){
+        rule.broken.set(id,mortar?'mortar':'brick')
+        break
+      }
+    }
   }
-  const intact=[],out=[]
-  for(const unit of units.values()){
-    if(unit.some(c=>dist2(c,p,point)<=radius**2))out.push(...components(unit))
-    else intact.push(...unit)
-  }
-  return [...components(intact),...out]
+  return linkedComponents(cells,(a,b)=>!rule.broken.has(face(a,b)))
 }
 
 // A shallow, rough spall plus a connected core. Bound the number of chip seeds.
@@ -111,6 +124,5 @@ export function splitMaterial(cells,p,point,rule){
   const ratio=point.speed/rule.threshold
   if(ratio<=1)return [cells]
   if(rule.kind==='wood')return splitWood(cells,p,point,ratio,rule.grain)
-  if(rule.kind==='brick')return bricks(cells,p,point,ratio)
   return spall(cells,p,point,ratio)
 }

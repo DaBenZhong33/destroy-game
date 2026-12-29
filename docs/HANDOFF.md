@@ -1,5 +1,7 @@
 # 开发交接
 
+运行 `node scripts/voxel/six.mjs --lab` 后在 checks/drop.html 选砖墙。对照 5、10、20 米，分辨[裂缝、整砖和砖内破碎](milestones/V2.14.md#砖墙弱连接)。断面记录只保留在本次模拟，尚未接入存档或实楼砖墙。
+
 **破坏开发约束：[D-12](modules/teardown-destruction.md#统一基础体素尺寸)。** 所有材料共用一个基础格距。后续接入前检查薄玻璃、砖缝和钢筋的表现与碰撞近似，不能把材料特例当成网格尺寸配置。
 
 [M3 材料近景](milestones/V2.14.md#材料近景)已验证，运行 `node scripts/voxel/six.mjs --lab` 生成 checks/drop.html。切换木板、砖墙、混凝土查看独立阈值。六层样楼未标砖材，砖墙只在试件验收。下一项建议 M4 独立钢筋与混凝土剥落，尚未实施。

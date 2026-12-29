@@ -8,6 +8,7 @@ import {sampleMaterial,thresholds} from './materials.mjs'
 
 const fields=[
   ['materialThreshold','材料阈值',.5,45,.1,'m/s'],
+  ['brickStrength','砖体强度倍率',1.1,5,.1,'倍'],
   ['glassThreshold','玻璃阈值',.5,45,.1,'m/s'],
   ['threshold','断裂阈值',1,45,.5,'m/s'],['sensitivity','破碎强度',.2,3,.1,'倍'],
   ['budget','单次分区上限',10,180,5,'区'],['zones','接触区域',1,16,1,'处'],
@@ -59,11 +60,16 @@ function read(){
   opts.mutual=opts.damage&&$('#mutual').checked
   for(const [key,,,,,unit] of fields){
     const input=$('#'+key)
+    if(key==='materialThreshold')input.previousElementSibling.firstChild.nodeValue=kind==='brick'?'灰缝阈值':'材料阈值'
+    if(key==='brickStrength'&&kind!=='brick'){
+      input.style.display=input.previousElementSibling.style.display='none'
+      continue
+    }
     if(key!=='materialThreshold'||kind in thresholds)opts[key]=+input.value
     input.previousElementSibling.querySelector('output').value=input.value+' '+unit
     input.disabled=!opts.damage
     const hidden=opts.pane?!['glassThreshold','resistance'].includes(key):
-      kind in thresholds?!['materialThreshold','resistance','cooldown','zones'].includes(key):key==='materialThreshold'
+      kind in thresholds?!['materialThreshold','brickStrength','resistance','cooldown','zones'].includes(key):key==='materialThreshold'
     input.style.display=input.previousElementSibling.style.display=hidden?'none':''
   }
   return opts
@@ -75,6 +81,7 @@ function reset(){
   read()
 }
 function setThreshold(){
+  $('#brickStrength').value=2.5
   const value=thresholds[$('#scene').value]
   if(value!=null)$('#materialThreshold').value=value
 }
@@ -150,6 +157,7 @@ function finish(kind){
   finishes.set(kind,mat)
   return mat
 }
+const mortar=new T.Color(0xd7cfc0)
 function specimen(group){
   const kind=group[0].material,verts=[],uv=[],colors=[],tint=new T.Color()
   const pos=geometry.attributes.position,n=geometry.attributes.normal
@@ -157,19 +165,41 @@ function specimen(group){
   for(const c of group){
     const {x,y,z}=c
     tint.setHex(c.color)
-    const adjacent=(dx,dy,dz)=>lookup.get([x+dx,y+dy,z+dz].join(','))?.brickId===c.brickId
     for(const face of geometry.groups){
       const i=geometry.index.getX(face.start)
       const dx=n.getX(i),dy=n.getY(i),dz=n.getZ(i)
-      if(lookup.has([x+dx,y+dy,z+dz].join(','))&&adjacent(dx,dy,dz))continue
+      if(lookup.has([x+dx,y+dy,z+dz].join(',')))continue
+      // Tile the exposed face in place. A missing neighbour means a bare fracture edge.
+      if(kind==='brick'){
+        const span=(ax,ay,az)=>{
+          const edge=d=>{
+            const other=lookup.get([x+ax*d,y+ay*d,z+az*d].join(','))
+            return other&&other.brickId!==c.brickId
+          }
+          const lo=edge(-1) ? .045 : 0,hi=edge(1) ? .045 : 0
+          const bands=[[lo,1-hi,tint]]
+          if(lo)bands.push([0,lo,mortar])
+          if(hi)bands.push([1-hi,1,mortar])
+          return bands
+        }
+        const horizontal=dx?span(0,0,1):span(1,0,0)
+        const vertical=dy?span(0,0,1):span(0,1,0)
+        for(const [u0,u1,a] of horizontal)for(const [v0,v1,b] of vertical){
+          const color=a===mortar?mortar:b
+          for(let j=face.start;j<face.start+face.count;j++){
+            const k=geometry.index.getX(j)
+            const u=(dx?pos.getZ(k):pos.getX(k))<0?u0:u1
+            const v=(dy?pos.getZ(k):pos.getY(k))<0?v0:v1
+            verts.push((x+(dx?(dx+1)/2:u))*p,(y+(dy?(dy+1)/2:v))*p,(z+(dz?(dz+1)/2:dx?u:v))*p)
+            uv.push((u+(dx?z:x))/12,(v+(dy?z:y))/8)
+            colors.push(color.r,color.g,color.b)
+          }
+        }
+        continue
+      }
       for(let j=face.start;j<face.start+face.count;j++){
         const k=geometry.index.getX(j)
-        let a=pos.getX(k),b=pos.getY(k)
-        if(kind==='brick'){
-          if(!adjacent(Math.sign(a),0,0))a*=.91
-          if(!adjacent(0,Math.sign(b),0))b*=.91
-        }
-        const u=x+.5+a/p,v=y+.5+b/p,w=z+.5+pos.getZ(k)/p
+        const u=x+.5+pos.getX(k)/p,v=y+.5+pos.getY(k)/p,w=z+.5+pos.getZ(k)/p
         verts.push(u*p,v*p,w*p)
         uv.push((dx?w:u)/12,(dy?w:v)/8)
         colors.push(tint.r,tint.g,tint.b)
@@ -292,6 +322,14 @@ function draw(now){
   const mode=close?'断裂 '+result.breaks.filter(b=>b.step<=step).length+' 次':
     opts.pane?'玻璃破碎 '+glassBreaks+' 次':opts.rebar?'有配筋':'无配筋'
   $('header small').textContent=mode+' · 最大块 '+Math.round(largest*100/remaining)+'%'
+  if(opts.kind==='brick'){
+    let mortar=0,brick=0
+    for(const hit of result.bondDamage)if(hit.step<=step){
+      mortar+=hit.mortar
+      brick+=hit.brick
+    }
+    $('header small').textContent='断面数：灰缝 '+mortar+' · 砖体 '+brick
+  }
   const stats=opts.height+' 米 · '+(opts.damage?(opts.mutual?'互撞复裂 '+mutual+' 次':'仅撞地断裂'):'损伤关闭')+'<small>首撞 '+impact.speed.toFixed(2)+' m/s · '+count+' 块 · '+remaining+' 格</small>'
   if($('#stats').innerHTML!==stats)$('#stats').innerHTML=stats
   $('time').textContent=(frame/60).toFixed(1)+' 秒'

@@ -2,6 +2,7 @@ import R from '@dimforge/rapier3d-compat'
 import {Quaternion,Vector3} from 'three'
 import {materialRule,damageParts,glassDepth} from './detached.mjs'
 import {regions} from './energy.mjs'
+import {materials} from '../../src/game/engine/materials.ts'
 
 function hull(group,p,axis){
   const coords=[]
@@ -36,7 +37,7 @@ export async function drop(cells,p,opts){
   const duration=Math.ceil((Math.sqrt(2*opts.height/9.81)+4)*60)
   const offset=opts.height-cells.reduce((v,c)=>Math.min(v,c.y),Infinity)*p
 
-  const breaks=[]
+  const breaks=[],bondDamage=[]
   function spawn(group,tick,parent,incoming,priorRule){
     const desc=R.RigidBodyDesc.dynamic().setTranslation(0,offset,0)
     if(parent){
@@ -45,8 +46,10 @@ export async function drop(cells,p,opts){
     }
     const body=world.createRigidBody(desc)
     const rule=materialRule(group,opts,priorRule)
-    const shape=(parent&&group.length<3500)||rule.axis?hull(group,p,rule.axis):R.ColliderDesc.voxels(
+    const approximate=parent&&group.length<3500&&rule.kind!=='brick'
+    const shape=approximate||rule.axis?hull(group,p,rule.axis):R.ColliderDesc.voxels(
       Int32Array.from(group.flatMap(c=>[c.x,c.y,c.z])),{x:p,y:p,z:p})
+    if(rule.kind==='brick')shape.setDensity(materials.brick.density)
     const col=world.createCollider(shape.setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS),body)
     if(parent){
       // Re-solve the first ground impact on the pieces instead of stopping the entire tower.
@@ -125,7 +128,13 @@ export async function drop(cells,p,opts){
         if(!opts.damage)continue
         const inv=new Quaternion().copy(body.rotation()).invert()
         for(const point of selected)point.sub(body.translation()).applyQuaternion(inv)
+        const bonds=piece.rule.broken,prior=bonds?.size
         const parts=damageParts(track.cells,p,selected,opts,piece.rule)
+        if(bonds&&bonds.size>prior){
+          const lost=[...bonds.values()].slice(prior)
+          const brick=lost.filter(kind=>kind==='brick').length
+          bondDamage.push({step:Math.ceil((tick+stride)/4),brick,mortar:lost.length-brick})
+        }
         if(parts.length===1)continue
         breaks.push({step:Math.ceil((tick+stride)/4),mutual:!!event.other,parts:parts.length,
           glass:piece.rule.glass,size:track.cells.length})
@@ -150,7 +159,7 @@ export async function drop(cells,p,opts){
       }
     }
     if(unassigned.size||!Number.isFinite(bottom)||bottom < -p)throw Error('体素丢失或穿地：'+bottom)
-    return {tracks,duration,impact,remaining,top,largest,count:live.size,breaks}
+    return {tracks,duration,impact,remaining,top,largest,count:live.size,breaks,bondDamage}
   }finally{
     events.free()
     world.free()

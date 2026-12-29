@@ -1,6 +1,6 @@
 import {components} from './grid.mjs'
 import {fracture} from './fracture.mjs'
-import {grainAxis,splitMaterial,thresholds} from './materials.mjs'
+import {grainAxis,splitBrick,splitMaterial,thresholds} from './materials.mjs'
 
 export const glassDepth=.12
 
@@ -23,6 +23,8 @@ export function materialRule(cells,opts,parent){
   if(pure&&!reinforced&&Object.hasOwn(thresholds,material)){
     const grain=material==='wood'?(parent?.grain??grainAxis(cells)):undefined
     const threshold=(opts.materialThreshold??thresholds[material])*Math.sqrt(opts.resistance)
+    if(material==='brick')return {kind:material,glass:false,threshold,cooldown:opts.cooldown,
+      broken:parent?.broken??new Map(),brickStrength:opts.brickStrength??2.5}
     return {kind:material,glass:false,grain,threshold,cooldown:opts.cooldown}
   }
   return {glass:false,threshold:opts.threshold,cooldown:opts.cooldown}
@@ -60,6 +62,7 @@ function shatter(cells,p,hit,rule){
 export function damageParts(cells,p,contacts,opts,rule){
   if(!opts.damage||cells.length<2||!contacts.length)return [cells]
   if(!rule.glass&&!rule.kind)return fracture(cells,p,contacts,opts)
+  if(rule.kind==='brick')return splitBrick(cells,p,contacts,rule)
   const hit=contacts.reduce((a,b)=>a.speed>b.speed?a:b)
   if(rule.kind)return splitMaterial(cells,p,hit,rule)
   return hit.speed>rule.threshold?shatter(cells,p,hit,rule):[cells]
