@@ -1,7 +1,20 @@
 import R from '@dimforge/rapier3d-compat'
 import {Quaternion,Vector3} from 'three'
-import {components} from './grid.mjs'
-import {erode,regions} from './energy.mjs'
+import {fracture} from './fracture.mjs'
+import {regions} from './energy.mjs'
+
+function hull(group,p){
+  const coords=[]
+  for(const c of group)coords.push((c.x+.5)*p,(c.y+.5)*p,(c.z+.5)*p)
+  // Give flat panels thickness without filling every voxel with a collider.
+  for(let i=0;i<3;i++)for(const d of [-1,1]){
+    const pt=coords.slice(0,3)
+    pt[i]+=d*p*.48
+    coords.push(...pt)
+  }
+  return R.ColliderDesc.convexHull(new Float32Array(coords))
+    .setMass(group.length*p**3).setFriction(.55)
+}
 
 const ready=R.init()
 export async function drop(cells,p,opts){
@@ -13,21 +26,31 @@ export async function drop(cells,p,opts){
   const ground=world.createCollider(R.ColliderDesc.cuboid(120,.5,120).setTranslation(0,-.5,0)
     .setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS))
   const live=new Map(),tracks=[]
-  let loss=0,impact=null
-  const duration=Math.ceil((Math.sqrt(2*opts.height/9.81)+2)*60)
+  let impact=null
+  const duration=Math.ceil((Math.sqrt(2*opts.height/9.81)+4)*60)
   const offset=opts.height-cells.reduce((v,c)=>Math.min(v,c.y),Infinity)*p
 
-  function spawn(group,tick,parent){
+  function spawn(group,tick,parent,speed){
     const desc=R.RigidBodyDesc.dynamic().setTranslation(0,offset,0)
     if(parent){
       const a=parent.translation()
       desc.setTranslation(a.x,a.y,a.z).setRotation(parent.rotation())
     }
     const body=world.createRigidBody(desc)
-    const coords=Int32Array.from(group.flatMap(c=>[c.x,c.y,c.z]))
-    const col=world.createCollider(R.ColliderDesc.voxels(coords,{x:p,y:p,z:p}),body)
+    const shape=parent?hull(group,p):R.ColliderDesc.voxels(
+      Int32Array.from(group.flatMap(c=>[c.x,c.y,c.z])),{x:p,y:p,z:p})
+    const col=world.createCollider(shape,body)
     if(parent){
-      body.setLinvel(parent.velocityAtPoint(body.worldCom()),true)
+      const center=body.worldCom()
+      const v=parent.velocityAtPoint(center)
+      const spread=Math.min(9,speed*.42)
+      v.x+=spread*Math.tanh((center.x-parent.worldCom().x)/7)
+      v.z+=spread*Math.tanh((center.z-parent.worldCom().z)/2.5)
+      v.y-=Math.min(speed*.55,12)
+      body.setLinvel(v,true)
+      body.setLinearDamping(.26)
+      body.setAngularDamping(.48)
+      body.enableCcd(true)
       body.setAngvel(parent.angvel(),true)
     }
     const track={cells:group,step:Math.ceil(tick/4),frames:[]}
@@ -37,8 +60,9 @@ export async function drop(cells,p,opts){
 
   try{
     spawn(cells,0)
-    const reference=live.values().next().value.body.mass()
-    for(let tick=0;tick<duration*4;tick++){
+    let stride=1
+    for(let tick=0;tick<duration*4;tick+=stride){
+      if(impact&&tick%4===0){stride=4;world.timestep=1/60}
       for(const piece of live.values()){
         const {body,track}=piece
         if(tick%4===0){
@@ -77,17 +101,30 @@ export async function drop(cells,p,opts){
         if(!opts.damage)continue
         const inv=new Quaternion().copy(body.rotation()).invert()
         for(const point of selected)point.sub(body.translation()).applyQuaternion(inv)
-        const next=erode(track.cells,p,selected,body.mass()/reference,opts)
-        if(next.length===track.cells.length)continue
-        loss+=track.cells.length-next.length
-        for(const group of components(next))spawn(group,tick+1,body)
+        const parts=fracture(track.cells,p,selected,opts)
+        if(parts.length===1)continue
+        for(const group of parts)spawn(group,tick+stride,body,selected[0].speed)
         live.delete(handle)
         world.removeRigidBody(body)
       }
     }
     const remaining=[...live.values()].reduce((s,b)=>s+b.track.cells.length,0)
-    if(!impact||remaining+loss!==cells.length)throw Error('接触或体素守恒检查失败')
-    return {tracks,duration,impact,loss,count:live.size}
+    if(!impact||remaining!==cells.length)throw Error('接触或体素守恒检查失败')
+    let top=0,largest=0,bottom=Infinity
+    const unassigned=new Set(cells)
+    const v=new Vector3()
+    for(const {body,track} of live.values()){
+      const q=new Quaternion().copy(body.rotation()),t=body.translation()
+      largest=Math.max(largest,track.cells.length)
+      for(const c of track.cells){
+        if(!unassigned.delete(c))throw Error('体素重复分配')
+        v.set(c.x+.5,c.y+.5,c.z+.5).multiplyScalar(p).applyQuaternion(q)
+        bottom=Math.min(bottom,v.y+t.y)
+        top=Math.max(top,v.y+t.y+p/2)
+      }
+    }
+    if(unassigned.size||!Number.isFinite(bottom)||bottom < -p)throw Error('体素丢失或穿地：'+bottom)
+    return {tracks,duration,impact,remaining,top,largest,count:live.size}
   }finally{
     events.free()
     world.free()

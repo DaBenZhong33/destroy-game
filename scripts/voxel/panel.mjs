@@ -5,8 +5,8 @@ import {defaults,heights} from './energy.mjs'
 import {drop} from './drop.mjs'
 
 const fields=[
-  ['threshold','速度阈值',1,45,.5,'m/s'],['radius','基准半径',.2,4,.1,'米'],
-  ['limit','半径上限',1,8,.1,'米'],['zones','接触区域',1,16,1,'处'],
+  ['threshold','断裂阈值',1,45,.5,'m/s'],['sensitivity','破碎强度',.2,3,.1,'倍'],
+  ['budget','单次分区上限',10,180,5,'区'],['zones','接触区域',1,16,1,'处'],
   ['resistance','材料抗性',.2,4,.1,'倍'],['cooldown','冷却时间',0,.5,.05,'秒']
 ]
 document.body.innerHTML=`<style>
@@ -89,7 +89,7 @@ function mesh(group){
 function resize(){
   const narrow=innerWidth<=860||innerHeight<=650
   camera.aspect=innerWidth/innerHeight
-  camera.position.set(1,.44,1).normalize().multiplyScalar(Math.max(narrow?55:51,47*innerHeight/(innerWidth-(narrow?0:290))))
+  camera.position.set(1,.59,1).normalize().multiplyScalar(Math.max(narrow?62:56,60*innerHeight/(innerWidth-(narrow?0:290))))
   orbit.target.set(0,0,0)
   camera.setViewOffset(innerWidth,innerHeight,narrow?0:-124,narrow?46:0,innerWidth,innerHeight)
   camera.updateProjectionMatrix()
@@ -131,6 +131,7 @@ async function simulate(autoplay){
 }
 form.onsubmit=e=>{e.preventDefault();simulate(true)}
 $('#reset').onclick=()=>{reset();simulate(false)}
+const toPosition=new T.Vector3(),toRotation=new T.Quaternion()
 function draw(now){
   requestAnimationFrame(draw)
   if(!result)return
@@ -146,15 +147,25 @@ function draw(now){
     if(!pose)continue
     track.mesh.position.fromArray(pose)
     track.mesh.quaternion.fromArray(pose,3)
+    const next=track.frames[step-track.step+1]
+    if(next){
+      track.mesh.position.lerp(toPosition.fromArray(next),frame-step)
+      track.mesh.quaternion.slerp(toRotation.fromArray(next,3),frame-step)
+    }
     remaining+=track.cells.length
     count++
   }
   const {opts,impact}=result
-  const y=8+Math.max(0,opts.height-4.905*(frame/60)**2)
+  const falling=result.tracks[0]
+  const progress=Math.min(1,Math.max(0,(frame-impact.step)/130))
+  camera.zoom=1-.34*progress*progress*(3-2*progress)
+  camera.updateProjectionMatrix()
+  const y=8+(step<impact.step?Math.max(0,falling.mesh.position.y-falling.frames[0][1]+opts.height):0)
   camera.position.y+=y-orbit.target.y
   orbit.target.y=y
   orbit.update()
-  $('#stats').innerHTML=opts.height+' 米 · '+(opts.damage?'损伤开启':'损伤关闭')+'<small>首撞 '+impact.speed.toFixed(2)+' m/s · '+count+' 块 · 损失 '+(cells.length-remaining)+' 格</small>'
+  const stats=opts.height+' 米 · '+(opts.damage?'损伤开启':'损伤关闭')+'<small>首撞 '+impact.speed.toFixed(2)+' m/s · '+count+' 块 · '+remaining+' 格</small>'
+  if($('#stats').innerHTML!==stats)$('#stats').innerHTML=stats
   $('time').textContent=(frame/60).toFixed(1)+' 秒'
   renderer.render(scene,camera)
 }

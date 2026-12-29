@@ -8,12 +8,20 @@ export async function run(cells,p){
   console.log(new Set(cells.map(c=>c.material)))
   if(!process.argv.includes('--build-only')){
     for(const height of heights){
-      const {impact,loss,count}=await drop(cells,p,{...defaults,height})
-      console.log(height,impact.speed.toFixed(2),impact.zones,loss,count)
+      const {impact,remaining,count,top,largest,tracks}=await drop(cells,p,{...defaults,height})
+      console.log(height,impact.speed.toFixed(2),remaining,count,top.toFixed(1),largest)
       assert.ok(Math.abs(impact.speed-Math.sqrt(19.62*height))<.3)
-      assert.ok(loss>0)
+      assert.equal(remaining,cells.length)
+      if(height===1)assert.equal(count,1)
+      if(height>=10)assert.ok(top<13 && largest<cells.length*.1)
+      const flight=tracks[0].frames.slice(0,impact.step)
+      for(let i=1;i<flight.length;i++){
+        assert.ok(flight[i][1]<=flight[i-1][1])
+        assert.equal(flight[i][0],flight[0][0])
+        assert.equal(flight[i][2],flight[0][2])
+      }
     }
-    assert.equal((await drop(cells,p,{...defaults,height:100,damage:false})).loss,0)
+    assert.equal((await drop(cells,p,{...defaults,height:100,damage:false})).count,1)
   }
   if(process.argv.includes('--measure'))return
   const bundle=await build({entryPoints:['scripts/voxel/panel.mjs'],bundle:true,minify:true,write:false})

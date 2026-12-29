@@ -1,6 +1,6 @@
 # 开发交接
 
-[七档落地实验](milestones/V2.14.md#七档落地实验)：运行 `node scripts/voxel/six.mjs --lab` 生成 checks/drop.html。当前为平地、等密度、按地面接触点分摊的近似损伤，尚未验证偏心障碍物或动态互撞删格。
+[保格断裂](milestones/V2.14.md#保格断裂)：运行 `node scripts/voxel/six.mjs --lab` 生成 checks/drop.html。碎块用凸包，外散速度为经验值，仅撞地触发断裂。待核对动态互撞复裂及凹形接触。
 
 隔离分支[无预切缝落地对照](milestones/V2.14.md#无预切缝落地对照)已修正孤立窗并验证单体平落。下一轮可测偏心障碍物接触，分开测分量遍历和碰撞重建。独立实验不能抵扣正式验收。
 

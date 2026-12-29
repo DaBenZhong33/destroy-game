@@ -1,11 +1,21 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {defaults,erode,regions} from '../scripts/voxel/energy.mjs'
+import {fracture} from '../scripts/voxel/fracture.mjs'
 
 const point={x:.5,y:.5,z:.5,speed:7.14}
 const cells=['glass','concrete','metal'].map((material,z)=>({x:2,y:0,z:z-1,material}))
 const left=(opts={},mass=1,points=[point])=>
-  erode(cells,1,points,mass,{...defaults,...opts}).map(c=>c.material)
+  erode(cells,1,points,mass,{...defaults,radius:2.2,limit:5,...opts}).map(c=>c.material)
+
+test('断裂保留每个原格，低速保持整体，高速分离',()=>{
+  const wall=Array.from({length:1600},(_,i)=>({x:i%40,y:Math.floor(i/40),z:0,material:'concrete'}))
+  assert.equal(fracture(wall,.2,[point],defaults).length,1)
+  const pieces=fracture(wall,.2,[{...point,speed:40}],defaults)
+  assert.ok(pieces.length>1)
+  assert.equal(pieces.flat().length,wall.length)
+  assert.deepEqual(new Set(pieces.flat()),new Set(wall))
+})
 
 test('材料抗性、阈值、质量及半径上限分别限制删格',()=>{
   assert.deepEqual(left(),['metal'])
