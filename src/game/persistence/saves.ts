@@ -2,7 +2,7 @@ import { createElement, Download, History, RotateCcw, Save, Undo2, Upload, X, ty
 import { openDatabase, readSlots, writeSlots, type Changes } from './database.ts';
 import { readSnapshot, validateSnapshot, type SaveSnapshot } from './snapshot.ts';
 import { workshopDb } from './workshop.ts';
-import { isSample, sampleScene, customScene, type StreetScene } from '../city/types.ts';
+import { isSample, sampleScene, customScene, walkupScene, type StreetScene } from '../city/types.ts';
 
 export { validateSnapshot, type SaveSnapshot };
 
@@ -62,7 +62,8 @@ function menu() {
 
 function exportFile(snapshot: SaveSnapshot) {
   const link = document.createElement('a');
-  const prefix = snapshot.scene === customScene ? '纽约街角-定制-' : snapshot.scene === sampleScene ? '纽约街角-20栋-' : '纽约街角-';
+  const prefix = snapshot.scene === walkupScene ? '纽约街角-127667试装-' :
+    snapshot.scene === customScene ? '纽约街角-定制-' : snapshot.scene === sampleScene ? '纽约街角-20栋-' : '纽约街角-';
   link.download = prefix + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
   link.href = URL.createObjectURL(new Blob([JSON.stringify(snapshot)], { type: 'application/json' }));
   link.click();

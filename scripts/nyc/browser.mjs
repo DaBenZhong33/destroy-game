@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import {pathToFileURL} from 'node:url'
 import {chromium} from 'playwright'
-import {sampleScene} from '../../src/game/city/types.ts'
+import {sampleScene,walkupScene} from '../../src/game/city/types.ts'
 
 export const launch=()=>chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome'})
 
-export async function streetPage(browser,{webgl=false,width=1280,height=720,sample=true,low=false,steps=false}={}) {
+export async function streetPage(browser,{webgl=false,width=1280,height=720,sample=true,low=false,steps=false,walkup=false}={}) {
   const touch=width<height
   const page=await browser.newPage({viewport:{width,height},hasTouch:touch,offline:true})
   const errors=[]
@@ -14,6 +14,7 @@ export async function streetPage(browser,{webgl=false,width=1280,height=720,samp
   page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push(r.url())})
   const url=pathToFileURL('纽约街角-预览.html')
   url.hash='check'+(sample?'&sample':'')+(webgl?'&webgl':'')+(low?'&low':'')+(steps?'&steps':'')
+  if(walkup)url.hash+='&walkup=2'
   const backend=webgl?'webgl2':'webgpu'
   const check=()=>assert.deepEqual(errors,[])
   async function ready(layout=sampleScene) {
@@ -32,6 +33,6 @@ export async function streetPage(browser,{webgl=false,width=1280,height=720,samp
     else await item.click()
   }
   await page.goto(url.href)
-  const state=await ready(sample?sampleScene:'orchard-1')
+  const state=await ready(walkup?walkupScene:sample?sampleScene:'orchard-1')
   return {page,ready,press,check,state,name:backend+'-'+width}
 }

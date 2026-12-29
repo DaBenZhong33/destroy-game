@@ -2,7 +2,7 @@ import type {Scene} from 'three/webgpu';
 import source from '../city/orchard.json';
 import {district} from '../city/district';
 import {sampleDistrict} from '../city/sample';
-import {customScene} from '../city/types';
+import {customScene,walkupScene} from '../city/types';
 import {streetSegments} from '../city/streetSegments';
 import {streetLayout,exampleOverrides} from '../city/streetLayout';
 import {streetArea} from '../gameplay/walk';
@@ -37,9 +37,10 @@ export function orchard(scene:Scene) {
   return {initial,facade};
 }
 
-export function sampleStreet(scene:Scene,custom=false) {
+export function sampleStreet(scene:Scene,custom=false,walkup=false) {
   const {city,plans} = sampleDistrict(source);
   if (custom) city.layout=customScene;
+  else if (walkup) city.layout=walkupScene;
   const facade = buildFacades(scene,city.buildings,plans,streetArea(city.layout).limit);
   const props:Part[] = [];
   const layout=streetLayout(city,streetSegments(plans),facade.fronts,custom ? exampleOverrides : undefined);

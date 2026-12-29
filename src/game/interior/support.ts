@@ -55,6 +55,10 @@ export function interiorSupport(parts:readonly Part[]) {
     const group=(name:string)=>units.get(name)?.parts??[];
     if (kind==='gallery') {
       link(unit,slab,'side');
+    } else if (kind==='rail') {
+      unit.order=2;
+      link(unit,slab,'below');
+      link(unit,group(floor+'/step'),'below');
     } else if (kind==='step'||kind==='wall'||kind==='flooring'||kind==='ceiling') {
       unit.order=1;
       link(unit,slab,kind==='step'?'stair':kind==='ceiling'?'above':'below');

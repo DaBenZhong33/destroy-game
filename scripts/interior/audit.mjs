@@ -157,10 +157,14 @@ export function audit(record,plan) {
       finishes.add(q)
     }
     const plate=p.kind==='floor'
-    if(!valid(q) || !(q.y1>q.y0 && q.y0>=base-(plate?.18:0)-eps && q.y1<=top+eps)) {
+    const rail=p.kind==='rail' && above && inside(q,above)
+    if(!valid(q) || !(q.y1>q.y0 && q.y0>=base-(plate?.18:0)-eps && q.y1<=top+(rail?1:0)+eps)) {
       errors.push('尺寸或标高异常 '+p.id)
     }
     if(p.kind==='step') steps.push(q)
+    else if(rail) {
+      if(!steps.some(s=>inside(q,s)&&q.y0>=s.y1-eps&&q.y1<=s.y1+1+eps)) errors.push('扶手越出踏步 '+p.id)
+    }
     else if(plate) {
       if(!near(q.y1,base) || !story.holes.some(h=>h.type==='stairs' && inside(q,h)) ||
          holes.some(h=>overlap(h,q)) || floor.some(t=>overlap(t,q))) errors.push('梯前板越界 '+q.id)

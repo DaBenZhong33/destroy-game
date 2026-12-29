@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import {samples} from './interior/samples.mjs'
 import {buildInteriorPlans} from '../src/game/interior/assembly.ts'
 import {template} from '../src/game/interior/identity.ts'
+import {walkupSite} from '../src/game/interior/walkup.ts'
+import {walkupScene} from '../src/game/city/types.ts'
 import {launch,streetPage} from './nyc/browser.mjs'
 
 function slim(floor) {
@@ -15,20 +17,29 @@ function slim(floor) {
   }
 }
 
-const bundle=buildInteriorPlans(samples())
+const walkup=process.argv.includes('--walkup')
+const bundle=buildInteriorPlans(samples().map(record=>walkup?{...record,layout:walkupScene}:record))
 const buildings=new Map()
 for(const floor of bundle.floors) {
+  if(walkup && floor.building!==walkupSite)continue
   if(!buildings.has(floor.building))buildings.set(floor.building,[])
   buildings.get(floor.building).push(slim(floor))
 }
 
 const browser=await launch()
 try {
-  const {page,check}=await streetPage(browser,{sample:true,width:1280,height:720,steps:true,
+  const {page,check}=await streetPage(browser,{sample:true,width:1280,height:720,steps:true,walkup,
     webgl:process.argv.includes('--webgl')})
   try {
     const ids=await page.evaluate(prefix=>preview.blueprint.parts.filter(p=>p.id.startsWith(prefix)).map(p=>p.id),template+'/')
     assert.deepEqual(ids,bundle.parts.map(p=>p.id),'正式样本室内部件与计划不一致')
+    if(walkup) {
+      assert(await page.evaluate(()=>{
+        preview.advance(6)
+        return preview.walk.safe(preview.player) && Math.abs(preview.player.y-3.78)<.01 &&
+          preview.target(0)?.id.includes('/step/')
+      }),'试装初始机位未对准楼梯')
+    }
     for(const [building,floors] of buildings) {
       const first=floors[0]
       assert(first.entry,building+' 缺少首层入口')

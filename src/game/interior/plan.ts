@@ -3,6 +3,8 @@ import type {Part} from '../engine/types.ts';
 import {center,floorGrid,intersects,pad,type Point} from './grid.ts';
 import {finish,lining,styles,type StyleId} from './styles.ts';
 import {template} from './identity.ts';
+import {walkupScene} from '../city/types.ts';
+import {walkupSite,encloseStairs,fitFlats} from './walkup.ts';
 import {bays,frame,gallery,partition,placements,program,stairFlight,
   type Use,type Reservation,type Item,type Room} from './layout.ts';
 
@@ -26,6 +28,7 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use,s
   if (!story) throw new RangeError(record.id+' 无此楼层 '+level);
   const {base,top}=story;
   const use=override??(level===1?'shop':'home');
+  const walkup=record.id===walkupSite && record.layout===walkupScene && !override;
   const seed=[...record.id].reduce((s,c)=>s+c.charCodeAt(0),level);
   if (styleId!==undefined && !Object.hasOwn(styles,styleId)) throw new RangeError('未知装修 '+styleId);
   const style=styleId?styles[styleId]:Object.values(styles)[seed%4];
@@ -68,7 +71,7 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use,s
     if (m.role==='wall') walls.push(r);
     if (lo>=base+1.8) overhead.push(r);
     else fixed.push(r);
-    if (m.role==='window') windows.push({type:'window',source:m.id,bounds:pad(r,.65)});
+    if (m.role==='window') windows.push({type:'window',source:m.id,bounds:pad(r,walkup && level>1 ? .24 : .65)});
   }
   if (!deck.length) return fail('没有可用楼板');
   if (story.holes.some(r=>deck.some(t=>intersects(r,t)))) return fail('本层楼板封堵洞口');
@@ -126,6 +129,16 @@ export function generateFloor(record:InteriorRecord,level:number,override?:Use,s
     parts.push(...steps);
   }
   reserved.push(...windows.sort((a,b)=>a.source! < b.source! ? -1:1));
+  if (walkup) {
+    encloseStairs(plan,ceiling,blocks);
+    if (level>1) {
+      fitFlats(plan,ceiling,blocks);
+      const paths=grid.routes(blocks,routeTargets.map(t=>t.point),true);
+      if (!paths) return fail('试装户型通路受阻');
+      plan.routes=paths;
+      return plan;
+    }
+  }
   const variant=seed%3;
   const slots=bays(hole,grid.span,r=>grid.fits(r) && !overhead.some(s=>intersects(r,s)) &&
     !reserved.some(s=>intersects(r,s.bounds)),plates.length?0:variant);

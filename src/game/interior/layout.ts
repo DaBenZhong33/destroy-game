@@ -4,7 +4,7 @@ import {center,contains,pad,intersects} from './grid.ts';
 import {catalog,instantiate,type Turn,type ModelId} from './furniture.ts';
 
 export type Use='home'|'shop'|'office';
-export type Room={id:string;name:string;bounds:Rect;door:Rect};
+export type Room={id:string;name:string;bounds:Rect;door:Rect;unit?:'front'|'rear'};
 export type Item={id:string;model:ModelId;bounds:Rect;access:Rect;turn:Turn};
 export type Reservation={type:'entry'|'window'|'stairs'|'lift'|'landing'|'door';bounds:Rect;source?:string};
 
