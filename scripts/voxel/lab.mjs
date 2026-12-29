@@ -15,12 +15,16 @@ export async function run(cells,p){
       if(height===1)assert.equal(count,1)
       console.log('breaks',breaks.length,breaks.filter(b=>b.mutual).length)
       if(height===10){
+        const plain=await drop(cells,p,{...defaults,height,rebar:false})
+        console.log('plain',plain.count,plain.largest)
+        assert.ok(largest>plain.largest&&count<plain.count&&largest>cells.length*.75)
         assert.ok(breaks.some(b=>b.mutual&&b.step>impact.step))
         const control=await drop(cells,p,{...defaults,height,mutual:false})
         assert.ok(!control.breaks.some(b=>b.mutual))
         console.log('ground only',control.count,control.top)
       }
-      if(height>=10)assert.ok(top<13 && largest<cells.length*.1)
+      if(height<=2.6)assert.equal(count,1)
+      if(height>=50)assert.ok(top<13 && largest<cells.length*.1)
       const flight=tracks[0].frames.slice(0,impact.step)
       for(let i=1;i<flight.length;i++){
         assert.ok(flight[i][1]<=flight[i-1][1])
@@ -32,7 +36,7 @@ export async function run(cells,p){
   }
   if(process.argv.includes('--measure'))return
   const bundle=await build({entryPoints:['scripts/voxel/panel.mjs'],bundle:true,minify:true,write:false})
-  const packed=cells.map(c=>[c.x,c.y,c.z,c.color,c.material])
+  const packed=cells.map(c=>[c.x,c.y,c.z,c.color,c.material,c.role])
   await mkdir('checks',{recursive:true})
   await writeFile('checks/drop.html','<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>六层楼 · 落地实验</title><body><script>const sample='+JSON.stringify({p,packed})+';'+bundle.outputFiles[0].text+'</script>')
 }

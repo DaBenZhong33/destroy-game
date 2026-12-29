@@ -36,7 +36,7 @@ footer{bottom:12px}header{flex-wrap:wrap;gap:4px}
 <header><div><b>六层楼 · 落地实验</b><small>15298 / 20 厘米网格</small></div><div id="stats"></div></header>
 <form><section><label>下落高度<select id="height">${heights.map(h=>'<option value="'+h+'">'+h+' 米</option>').join('')}</select></label>
 <button type="button" title="损伤参数" id="settings"></button><label>损伤<input id="damage" type="checkbox"></label></section>
-<div id="more"><label>互撞复裂<input type="checkbox" id="mutual" checked></label>${fields.map(([key,title,min,max,step])=>'<label for="'+key+'">'+title+'<output></output></label><input type="range" id="'+key+'" min="'+min+'" max="'+max+'" step="'+step+'">').join('')}</div>
+<div id="more"><section><label>钢筋连接<input type="checkbox" id="rebar"></label><label>互撞复裂<input type="checkbox" id="mutual" checked></label></section>${fields.map(([key,title,min,max,step])=>'<label for="'+key+'">'+title+'<output></output></label><input type="range" id="'+key+'" min="'+min+'" max="'+max+'" step="'+step+'">').join('')}</div>
 <section><button id="run">重新模拟</button><button type="button" id="reset" title="恢复默认参数"></button></section></form>
 <footer><button id="play"></button><input id="seek" type="range" aria-label="回放进度" min="0" value="0"><time></time></footer>`
 const $=s=>document.querySelector(s)
@@ -47,6 +47,8 @@ $('#reset').append(createElement(RotateCcw))
 function read(){
   const opts={height:+$('#height').value,damage:$('#damage').checked}
   $('#mutual').disabled=!opts.damage
+  $('#rebar').disabled=!opts.damage
+  opts.rebar=$('#rebar').checked
   opts.mutual=opts.damage&&$('#mutual').checked
   for(const [key,,,,,unit] of fields){
     const input=$('#'+key)
@@ -58,13 +60,13 @@ function read(){
 }
 function reset(){
   $('#mutual').checked=true
-  for(const [key,value] of Object.entries(defaults))$('#'+key)[key==='damage'?'checked':'value']=value
+  for(const [key,value] of Object.entries(defaults))$('#'+key)[typeof value==='boolean'?'checked':'value']=value
   read()
 }
 form.oninput=read
 reset()
 const {p,packed}=sample
-const cells=packed.map(([x,y,z,color,material])=>({x,y,z,color,material}))
+const cells=packed.map(([x,y,z,color,material,role])=>({x,y,z,color,material,role}))
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(39,1,.1,600)
 const renderer=new T.WebGLRenderer({antialias:true})
 document.body.prepend(renderer.domElement)
@@ -143,7 +145,7 @@ function draw(now){
   if(frame>=+seek.max&&playing)pause(true)
   const step=Math.floor(frame)
   seek.value=step
-  let remaining=0,count=0
+  let remaining=0,count=0,largest=0
   for(const track of result.tracks){
     const pose=track.frames[step-track.step]
     track.mesh.visible=!!pose
@@ -156,6 +158,7 @@ function draw(now){
       track.mesh.quaternion.slerp(toRotation.fromArray(next,3),frame-step)
     }
     remaining+=track.cells.length
+    largest=Math.max(largest,track.cells.length)
     count++
   }
   const {opts,impact}=result
@@ -168,6 +171,7 @@ function draw(now){
   orbit.target.y=y
   orbit.update()
   const mutual=result.breaks.filter(b=>b.mutual&&b.step<=step).length
+  $('header small').textContent=(opts.rebar?'有配筋':'无配筋')+' · 最大块 '+Math.round(largest*100/cells.length)+'%'
   const stats=opts.height+' 米 · '+(opts.damage?(opts.mutual?'互撞复裂 '+mutual+' 次':'仅撞地断裂'):'损伤关闭')+'<small>首撞 '+impact.speed.toFixed(2)+' m/s · '+count+' 块 · '+remaining+' 格</small>'
   if($('#stats').innerHTML!==stats)$('#stats').innerHTML=stats
   $('time').textContent=(frame/60).toFixed(1)+' 秒'

@@ -1,9 +1,19 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {defaults,erode,regions} from '../scripts/voxel/energy.mjs'
-import {fracture} from '../scripts/voxel/fracture.mjs'
+import {bridge,fracture} from '../scripts/voxel/fracture.mjs'
 
 const point={x:.5,y:.5,z:.5,speed:7.14}
+
+test('配筋只桥接连续同向结构，近处强撞可以断开',()=>{
+  const slab=x=>({x,y:0,z:0,material:'concrete',role:'slab'})
+  const count=(b,speed=10)=>bridge([[slab(0)],[b]],.2,[{...point,speed}],defaults).length
+  assert.equal(count(slab(1)),1)
+  assert.equal(count(slab(2)),2)
+  assert.equal(count({...slab(1),material:'wood'}),2)
+  assert.equal(count({...slab(0),y:1}),2)
+  assert.equal(count(slab(1),35),2)
+})
 const cells=['glass','concrete','metal'].map((material,z)=>({x:2,y:0,z:z-1,material}))
 const left=(opts={},mass=1,points=[point])=>
   erode(cells,1,points,mass,{...defaults,radius:2.2,limit:5,...opts}).map(c=>c.material)
