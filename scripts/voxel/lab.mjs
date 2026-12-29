@@ -8,11 +8,18 @@ export async function run(cells,p){
   console.log(new Set(cells.map(c=>c.material)))
   if(!process.argv.includes('--build-only')){
     for(const height of heights){
-      const {impact,remaining,count,top,largest,tracks}=await drop(cells,p,{...defaults,height})
+      const {impact,remaining,count,top,largest,tracks,breaks}=await drop(cells,p,{...defaults,height})
       console.log(height,impact.speed.toFixed(2),remaining,count,top.toFixed(1),largest)
       assert.ok(Math.abs(impact.speed-Math.sqrt(19.62*height))<.3)
       assert.equal(remaining,cells.length)
       if(height===1)assert.equal(count,1)
+      console.log('breaks',breaks.length,breaks.filter(b=>b.mutual).length)
+      if(height===10){
+        assert.ok(breaks.some(b=>b.mutual&&b.step>impact.step))
+        const control=await drop(cells,p,{...defaults,height,mutual:false})
+        assert.ok(!control.breaks.some(b=>b.mutual))
+        console.log('ground only',control.count,control.top)
+      }
       if(height>=10)assert.ok(top<13 && largest<cells.length*.1)
       const flight=tracks[0].frames.slice(0,impact.step)
       for(let i=1;i<flight.length;i++){

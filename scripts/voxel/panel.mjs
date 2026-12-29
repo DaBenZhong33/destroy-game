@@ -36,7 +36,7 @@ footer{bottom:12px}header{flex-wrap:wrap;gap:4px}
 <header><div><b>六层楼 · 落地实验</b><small>15298 / 20 厘米网格</small></div><div id="stats"></div></header>
 <form><section><label>下落高度<select id="height">${heights.map(h=>'<option value="'+h+'">'+h+' 米</option>').join('')}</select></label>
 <button type="button" title="损伤参数" id="settings"></button><label>损伤<input id="damage" type="checkbox"></label></section>
-<div id="more">${fields.map(([key,title,min,max,step])=>'<label for="'+key+'">'+title+'<output></output></label><input type="range" id="'+key+'" min="'+min+'" max="'+max+'" step="'+step+'">').join('')}</div>
+<div id="more"><label>互撞复裂<input type="checkbox" id="mutual" checked></label>${fields.map(([key,title,min,max,step])=>'<label for="'+key+'">'+title+'<output></output></label><input type="range" id="'+key+'" min="'+min+'" max="'+max+'" step="'+step+'">').join('')}</div>
 <section><button id="run">重新模拟</button><button type="button" id="reset" title="恢复默认参数"></button></section></form>
 <footer><button id="play"></button><input id="seek" type="range" aria-label="回放进度" min="0" value="0"><time></time></footer>`
 const $=s=>document.querySelector(s)
@@ -46,6 +46,8 @@ $('#settings').onclick=()=>form.classList.toggle('open')
 $('#reset').append(createElement(RotateCcw))
 function read(){
   const opts={height:+$('#height').value,damage:$('#damage').checked}
+  $('#mutual').disabled=!opts.damage
+  opts.mutual=opts.damage&&$('#mutual').checked
   for(const [key,,,,,unit] of fields){
     const input=$('#'+key)
     opts[key]=+input.value
@@ -55,6 +57,7 @@ function read(){
   return opts
 }
 function reset(){
+  $('#mutual').checked=true
   for(const [key,value] of Object.entries(defaults))$('#'+key)[key==='damage'?'checked':'value']=value
   read()
 }
@@ -164,7 +167,8 @@ function draw(now){
   camera.position.y+=y-orbit.target.y
   orbit.target.y=y
   orbit.update()
-  const stats=opts.height+' 米 · '+(opts.damage?'损伤开启':'损伤关闭')+'<small>首撞 '+impact.speed.toFixed(2)+' m/s · '+count+' 块 · '+remaining+' 格</small>'
+  const mutual=result.breaks.filter(b=>b.mutual&&b.step<=step).length
+  const stats=opts.height+' 米 · '+(opts.damage?(opts.mutual?'互撞复裂 '+mutual+' 次':'仅撞地断裂'):'损伤关闭')+'<small>首撞 '+impact.speed.toFixed(2)+' m/s · '+count+' 块 · '+remaining+' 格</small>'
   if($('#stats').innerHTML!==stats)$('#stats').innerHTML=stats
   $('time').textContent=(frame/60).toFixed(1)+' 秒'
   renderer.render(scene,camera)

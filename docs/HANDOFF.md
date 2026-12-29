@@ -1,6 +1,6 @@
 # 开发交接
 
-[保格断裂](milestones/V2.14.md#保格断裂)：运行 `node scripts/voxel/six.mjs --lab` 生成 checks/drop.html。碎块用凸包，外散速度为经验值，仅撞地触发断裂。待核对动态互撞复裂及凹形接触。
+[局部连续断裂](milestones/V2.14.md#局部连续断裂)：运行 `node scripts/voxel/six.mjs --lab` 生成 checks/drop.html，互撞复裂默认开启。下一轮复核低高度反弹和小块凸包接触，尚未验证长期停稳或实时运行。
 
 隔离分支[无预切缝落地对照](milestones/V2.14.md#无预切缝落地对照)已修正孤立窗并验证单体平落。下一轮可测偏心障碍物接触，分开测分量遍历和碰撞重建。独立实验不能抵扣正式验收。
 

@@ -10,11 +10,22 @@ const left=(opts={},mass=1,points=[point])=>
 
 test('断裂保留每个原格，低速保持整体，高速分离',()=>{
   const wall=Array.from({length:1600},(_,i)=>({x:i%40,y:Math.floor(i/40),z:0,material:'concrete'}))
-  assert.equal(fracture(wall,.2,[point],defaults).length,1)
+  assert.equal(fracture(wall,.2,[{...point,speed:4}],defaults).length,1)
   const pieces=fracture(wall,.2,[{...point,speed:40}],defaults)
   assert.ok(pieces.length>1)
   assert.equal(pieces.flat().length,wall.length)
   assert.deepEqual(new Set(pieces.flat()),new Set(wall))
+})
+
+test('同速局部撞击保留远端连接，材料越硬断裂范围越小',()=>{
+  const sizes=['glass','wood','brick','concrete','metal'].map(material=>{
+    const strip=Array.from({length:1600},(_,i)=>({x:i%8,y:Math.floor(i/8),z:0,material}))
+    const groups=fracture(strip,.2,[{...point,speed:10}],defaults)
+    const far=groups.find(g=>g.includes(strip.at(-1)))
+    assert.ok(strip.slice(-400).every(c=>far.includes(c)))
+    return far.length
+  })
+  assert.ok(sizes.every((n,i)=>!i||n>sizes[i-1]),sizes.join(','))
 })
 
 test('材料抗性、阈值、质量及半径上限分别限制删格',()=>{

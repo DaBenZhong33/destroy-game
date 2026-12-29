@@ -30,24 +30,20 @@ export async function drop(cells,p,opts){
   const duration=Math.ceil((Math.sqrt(2*opts.height/9.81)+4)*60)
   const offset=opts.height-cells.reduce((v,c)=>Math.min(v,c.y),Infinity)*p
 
-  function spawn(group,tick,parent,speed){
+  const breaks=[]
+  function spawn(group,tick,parent,incoming){
     const desc=R.RigidBodyDesc.dynamic().setTranslation(0,offset,0)
     if(parent){
       const a=parent.translation()
       desc.setTranslation(a.x,a.y,a.z).setRotation(parent.rotation())
     }
     const body=world.createRigidBody(desc)
-    const shape=parent?hull(group,p):R.ColliderDesc.voxels(
+    const shape=parent&&group.length<3500?hull(group,p):R.ColliderDesc.voxels(
       Int32Array.from(group.flatMap(c=>[c.x,c.y,c.z])),{x:p,y:p,z:p})
-    const col=world.createCollider(shape,body)
+    const col=world.createCollider(shape.setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS),body)
     if(parent){
-      const center=body.worldCom()
-      const v=parent.velocityAtPoint(center)
-      const spread=Math.min(9,speed*.42)
-      v.x+=spread*Math.tanh((center.x-parent.worldCom().x)/7)
-      v.z+=spread*Math.tanh((center.z-parent.worldCom().z)/2.5)
-      v.y-=Math.min(speed*.55,12)
-      body.setLinvel(v,true)
+      // Re-solve the first ground impact on the pieces instead of stopping the entire tower.
+      body.setLinvel(incoming??parent.velocityAtPoint(body.worldCom()),true)
       body.setLinearDamping(.26)
       body.setAngularDamping(.48)
       body.enableCcd(true)
@@ -74,19 +70,40 @@ export async function drop(cells,p,opts){
         piece.center=body.worldCom()
       }
       world.step(events)
-      const contacts=new Set()
+      const contacts=new Map()
       events.drainContactForceEvents(e=>{
         if(e.totalForceMagnitude()<=0)return
-        if(e.collider1()===ground.handle)contacts.add(e.collider2())
-        if(e.collider2()===ground.handle)contacts.add(e.collider1())
+        const a=live.get(e.collider1()),b=live.get(e.collider2())
+        if(!a||!b){
+          const target=a??b
+          if(target)contacts.set(target,{other:null,speed:0})
+          return
+        }
+        if(!opts.damage||opts.mutual===false)return
+        for(const [piece,other] of [[a,b],[b,a]]){
+          if(tick<piece.eligible||piece.track.cells.length<=100)continue
+          const points=[]
+          world.contactPair(piece.col,other.col,(m,flip)=>{
+            const normal=new Vector3().copy(m.normal()).multiplyScalar(flip?-1:1)
+            for(let j=0;j<m.numContacts();j++){
+              const local=flip?m.localContactPoint2(j):m.localContactPoint1(j)
+              const point=new Vector3().copy(local).applyQuaternion(piece.body.rotation()).add(piece.body.translation())
+              const velocityAt=obj=>new Vector3().copy(obj.spin).cross(point.clone().sub(obj.center)).add(obj.velocity)
+              const speed=velocityAt(piece).sub(velocityAt(other)).dot(normal)
+              point.speed=speed*Math.sqrt(other.body.mass()/(piece.body.mass()+other.body.mass()))
+              if(point.speed>opts.threshold)points.push(point)
+            }
+          })
+          const speed=Math.max(0,...points.map(a=>a.speed))
+          if(speed>(contacts.get(piece)?.speed??0))contacts.set(piece,{other,speed,points})
+        }
       })
-      for(const handle of contacts){
-        const piece=live.get(handle)
+      for(const [piece,event] of contacts){
         if(!piece||tick<piece.eligible)continue
         const {col,body,velocity,spin,center,track}=piece
         if(impact&&(!opts.damage||track.cells.length<=100))continue
-        const points=[]
-        world.contactPair(ground,col,(m,flip)=>{
+        const points=event.points??[]
+        if(!event.other)world.contactPair(ground,col,(m,flip)=>{
           for(let j=0;j<m.numContacts();j++){
             const a=flip?m.localContactPoint2(j):m.localContactPoint1(j)
             const point=new Vector3().copy(a).add(ground.translation())
@@ -103,8 +120,9 @@ export async function drop(cells,p,opts){
         for(const point of selected)point.sub(body.translation()).applyQuaternion(inv)
         const parts=fracture(track.cells,p,selected,opts)
         if(parts.length===1)continue
-        for(const group of parts)spawn(group,tick+stride,body,selected[0].speed)
-        live.delete(handle)
+        breaks.push({step:Math.ceil((tick+stride)/4),mutual:!!event.other,parts:parts.length})
+        for(const group of parts)spawn(group,tick+stride,body,track.step===0?velocity:null)
+        live.delete(col.handle)
         world.removeRigidBody(body)
       }
     }
@@ -124,7 +142,7 @@ export async function drop(cells,p,opts){
       }
     }
     if(unassigned.size||!Number.isFinite(bottom)||bottom < -p)throw Error('体素丢失或穿地：'+bottom)
-    return {tracks,duration,impact,remaining,top,largest,count:live.size}
+    return {tracks,duration,impact,remaining,top,largest,count:live.size,breaks}
   }finally{
     events.free()
     world.free()

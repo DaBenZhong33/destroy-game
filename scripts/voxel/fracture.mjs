@@ -1,15 +1,25 @@
 import {components} from './grid.mjs'
 
-const strength={glass:.1,wood:.4,metal:3,concrete:1}
+const strength={glass:.15,wood:.45,brick:.8,metal:3,concrete:1}
 
 // A deterministic impact partition. Only disconnected face components become bodies.
 export function fracture(cells,p,contacts,opts){
   const active=contacts.filter(a=>a.speed>opts.threshold)
   if(!active.length)return [cells]
-  const resistance=cells.reduce((s,c)=>s+(strength[c.material]??1),0)/cells.length
-  const energy=active.reduce((s,a)=>s+a.speed**2-opts.threshold**2,0)/active.length
-  const intensity=energy/(resistance*opts.resistance)
-  const count=Math.min(opts.budget,Math.floor(cells.length*intensity*opts.sensitivity/180000))
+  const near=[],far=[]
+  let energy=0
+  for(const c of cells){
+    const resistance=(strength[c.material]??1)*opts.resistance
+    let local=0
+    for(const a of active){
+      const d2=((c.x+.5)*p-a.x)**2+((c.y+.5)*p-a.y)**2+((c.z+.5)*p-a.z)**2
+      const excess=(a.speed**2-opts.threshold**2)*opts.sensitivity/resistance
+      if(d2<excess*1.56)local=Math.max(local,excess)
+    }
+    if(local){near.push(c);energy+=local}
+    else far.push(c)
+  }
+  const count=Math.min(opts.budget,energy<2500?1:2+Math.floor(energy/125000))
   if(count<2)return [cells]
   let seed=9173
   function random(){
@@ -20,14 +30,12 @@ export function fracture(cells,p,contacts,opts){
   for(const contact of active.slice(0,Math.min(count,Math.ceil(count/3)))){
     sites.push({x:contact.x/p-.5,y:contact.y/p-.5,z:contact.z/p-.5,cells:[]})
   }
-  // Propagate farther through the structure as impact energy rises.
-  const reach=Math.min(1,Math.sqrt(intensity)/11)
+  // Sample fracture seeds only inside the affected material.
   while(sites.length<count){
-    const c=cells[Math.floor(random()*cells.length)]
-    const origin=active[sites.length%active.length]
-    sites.push({x:c.x,y:c.y*reach+(origin.y/p-.5)*(1-reach),z:c.z,cells:[]})
+    const c=near[Math.floor(random()*near.length)]
+    sites.push({x:c.x,y:c.y,z:c.z,cells:[]})
   }
-  for(const c of cells){
+  for(const c of near){
     let best=Infinity,chosen
     for(const site of sites){
       const d=(c.x-site.x)**2+(c.y-site.y)**2+(c.z-site.z)**2
@@ -35,5 +43,5 @@ export function fracture(cells,p,contacts,opts){
     }
     chosen.cells.push(c)
   }
-  return sites.flatMap(site=>components(site.cells))
+  return [...components(far),...sites.flatMap(site=>components(site.cells))]
 }
