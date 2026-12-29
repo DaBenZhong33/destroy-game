@@ -4,3 +4,4 @@ checks/
 .env
 .env.*
 !.env.example
+.idea
