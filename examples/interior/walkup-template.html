@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>127667 号楼 · 公寓试装</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;display:flex;flex-direction:column;height:100dvh;overflow:hidden;background:#edf1f0;color:#243c3a;font:14px/1.4 system-ui,"Microsoft YaHei",sans-serif}
+header,nav,section,a,button,.brand{display:flex;align-items:center;justify-content:center}
+header{background:white;display:grid;grid-template-columns:1fr auto 1fr;gap:14px;padding:14px 22px;border-bottom:1px solid #cedad7}
+.brand{justify-content:flex-start;gap:12px}
+.brand>svg{width:31px;height:31px;color:#167260}
+h1{font-size:17px;margin:0}small{color:#59706d;font-size:12px}
+nav{padding:3px;background:#eef2f0;border-radius:7px;gap:2px}
+button,a{background:none;border:0;font:inherit;cursor:pointer;font-weight:550;color:inherit;border-radius:5px;gap:6px;height:36px;min-width:36px;touch-action:manipulation}
+nav button{min-width:54px}
+button:hover{background:#e3ede9}
+button[aria-pressed=true]{background:#d4efe6;color:#065843}
+nav button[aria-pressed=true]{background:white;box-shadow:0 1px 4px #13221c22}
+a{justify-self:end;padding:0 14px;text-decoration:none;background:#176858;color:white;height:40px}
+a:hover{background:#085847}
+main{position:relative;flex:1;min-height:0;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+svg{width:18px;height:18px}
+section{gap:3px;padding:5px;border:1px solid #d0dbd8;background:#fff;box-shadow:0 4px 18px #1c3e3912;border-radius:8px}
+footer{display:flex;justify-content:center;padding:5px 8px max(14px,env(safe-area-inset-bottom))}
+i{height:22px;width:1px;background:#d8e1df;margin:0 5px}
+section button{padding:0 10px}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#labels span{font-size:12px;background:#fffefcf2;padding:3px 6px;border-radius:3px;position:absolute;box-shadow:0 1px 4px #1a28272b;white-space:nowrap;transform:translate(-50%,-50%)}
+#labels [data-unit=front]{border-bottom:2px solid #19856f}
+#labels [data-unit=rear]{border-bottom:2px solid #d17955}
+@media(max-width:780px){
+header{padding:10px 14px;grid-template-columns:1fr auto;gap:10px}
+nav{grid-row:2;grid-column:1/3;justify-self:center}
+nav button{height:30px;min-width:48px}
+section{gap:1px}section button{padding:0;min-width:34px}i{margin:0 3px}
+section b{display:none}a{padding:0 10px}
+h1{font-size:15px}.brand{gap:7px}.brand>svg{width:24px}small{font-size:11px}
+}
+@media(max-height:490px){header{display:flex;justify-content:space-between;padding:4px 10px}small,.brand>svg{display:none}footer{padding:3px}section{padding:2px}section button{height:29px}}
+</style>
+<header>
+  <div class="brand"><span data-icon="Building2"></span><div><h1>127667 号楼</h1><small id="summary"></small></div></div>
+  <nav aria-label="选择楼层"></nav>
+  <a id="play"><span data-icon="Footprints"></span>进入楼层</a>
+</header>
+<main><canvas aria-label="公寓三维剖面"></canvas><div id="labels"></div></main>
+<footer><section aria-label="楼层视图">
+  <button id="top" title="俯视图" aria-label="俯视图"><span data-icon="PanelsTopLeft"></span><b>俯视</b></button>
+  <button id="stairs" title="楼梯特写" aria-label="楼梯特写"><span data-icon="Scan"></span><b>楼梯</b></button>
+  <button id="walls" title="全高墙" aria-label="全高墙"><span data-icon="BrickWall"></span><b>全高墙</b></button>
+  <button id="tags" title="房间标签" aria-label="房间标签"><span data-icon="Tags"></span><b>标签</b></button>
+  <i></i>
+  <button id="out" title="缩小" aria-label="缩小"><span data-icon="Minus"></span></button>
+  <button id="in" title="放大" aria-label="放大"><span data-icon="Plus"></span></button>
+  <button id="reset" title="复位" aria-label="复位"><span data-icon="RotateCcw"></span></button>
+</section></footer>
+<script type="application/json" id="data">/*DATA*/</script>
+<script>/*JS*/</script>
+</html>

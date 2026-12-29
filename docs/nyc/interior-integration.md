@@ -8,6 +8,8 @@
 - 沿实际标高设置双跑折返、半层平台、分色围墙、扶手、顶层临空护栏。每节扶手从所附踏步取支撑，顶层护栏落在洞沿楼板。户型为样板推断，不作为实测。
 - `node --test tests/interior-walkup.test.mjs`：倒序重建一致，门窗、墙体、栏杆净空、支撑及撤步释放通过。独立角色走完 161 条路线、112 件陈设正面及上下各四段楼梯。
 - `node scripts/check-interior-entry.mjs --walkup` 及追加 `--webgl`：两后端核对起点、部件编号及从街面入楼、逐层到达家具和下楼返回。仅验试装楼，不替代后续逐栋验收。
+- 运行 `node examples/interior/walkup-build.mjs` 生成 `examples/interior/walkup.html`。离线楼层图与游戏共用逐层生成器。默认剖切显示本层上行与下层到达段；全高墙显示本层完整两跑。选择楼层后点「进入楼层」打开项目根目录的离线预览。楼层图生成物与截图不入库。
+- `node examples/interior/walkup-check.mjs`：Chrome 1280×720、390×844 离线画布像素、旋转、切层、顶层、俯视、标注、扶手与上下行、墙高、进入试装场景通过。普通样本的 `npm.cmd test` 日常回归通过。
 
 ## NYC-036 用途与模板
 

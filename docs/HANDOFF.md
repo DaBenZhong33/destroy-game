@@ -4,6 +4,8 @@
 
 **当前：V2.14 的 NYC-036 至 NYC-039 已完成。** `orchard-interior-lab-4` 在 20 栋、120 层装配全部 56,333 个室内部件。293 项单测、双后端通行及室内破坏日常回归通过。保留 [V2.13](milestones/V2.13.md) 的 `b0d8144` 作为室内装配前对照。
 
+试装剖面图：运行 `node examples/interior/walkup-build.mjs`，打开 `examples/interior/walkup.html`，点「进入楼层」试玩。修改户型后同时更新根目录的离线预览，运行 `node examples/interior/walkup-check.mjs`。
+
 **下一步：[NYC-040 按需加载与性能](milestones/V2.14.md)。** 目前一次性装配。卸载时保留支撑图、缺失编号和余料，按楼号处理外部击穿及整楼失托。室内存档重开、带室内整楼坍塌与多楼负载尚未验收。
 
 - [室内专项](nyc/interior-lab.md#批量验证)：`node scripts/interior/check.mjs` 复核四组布局，`node scripts/interior/walk.mjs --all` 复跑四组步行。独立角色从门内起步，不替代正式角色从街面入楼。
