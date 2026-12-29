@@ -1,6 +1,6 @@
 # 开发交接
 
-**新增方向：[先实现 Teardown 式体素破坏](modules/teardown-destruction.md)。** 当前只完成技术整理和方向决策，没有改动破坏代码。后续应先完成 T0 至 T6 的局部体素、六邻接分裂、静态脱离、动态刚体、碰撞连锁和存档验收，再单独设计承重模式。承重计算、重心判定、预设开间分裂和整楼侧推暂不进入 Teardown 实验模式。
+**下一步：[V2.14 的 T0 规则隔离](milestones/V2.14.md#任务表)，待开始。** 按[体素破坏方案](modules/teardown-destruction.md#t0-规则隔离)先隔离六层样楼的实验路径，保留原承重路径作对照。验证实验路径不调用承重、预分块和整楼侧推，记录切削前后的分量与刚体变化。完成 T0 至 T6 并由用户确认坍塌录像后，再讨论是否接入承重计算。
 
 **追加：[带室内坍塌专项](nyc/frame-settle.md)。** 运行 `node scripts/nyc/frame-settle.mjs` 检查 20 栋或追加楼号。统一撤柱全部通过；街景按 I-13 排查两块近地件的向下接触、睡眠与唤醒，不强制锁死。旧步行实击路线仍需按当前布局复核。未验收带室内存档和多楼负载。
 
@@ -12,7 +12,7 @@
 
 试装剖面图：运行 `node examples/interior/walkup-build.mjs`，打开 `examples/interior/walkup.html`，左上角切换楼号，选层后点「进入楼层」。修改户型后同时更新根目录的离线预览，运行 `node examples/interior/walkup-check.mjs`。已通过桌面和手机视口的 20 栋切换及指定楼层跳转、普通样本日常回归。
 
-**下一步：[NYC-040 按需加载与性能](milestones/V2.14.md)。** 目前一次性装配。卸载时保留支撑图、缺失编号和余料，按楼号处理外部击穿及整楼失托。室内存档重开、带室内整楼坍塌与多楼负载尚未验收。
+**T6 完成后继续 [NYC-040 按需加载与性能](milestones/V2.14.md)。** 目前一次性装配。卸载时保留连接状态、缺失编号和余料，按楼号处理外部击穿及整楼脱离。NYC-041、042 仍须覆盖已卸载房间的恢复、逐栋通行与多楼负载。
 
 - [室内专项](nyc/interior-lab.md#批量验证)：`node scripts/interior/check.mjs` 复核四组布局，`node scripts/interior/walk.mjs --all` 复跑四组步行。独立角色从门内起步，不替代正式角色从街面入楼。
 - [正式室内集成](nyc/interior-integration.md)：`node --test tests/interior-runtime.test.mjs` 核对档案和路径，`node scripts/check-interior-entry.mjs` 逐个街门进入营业区，再逐栋上下楼返回。`node scripts/check-storefront.mjs` 及 `--webgl` 核对透窗内景、玻璃实击和门扇碰撞。
