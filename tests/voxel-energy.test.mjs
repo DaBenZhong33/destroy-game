@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {defaults,erode,regions} from '../scripts/voxel/energy.mjs'
+
+const point={x:.5,y:.5,z:.5,speed:7.14}
+const cells=['glass','concrete','metal'].map((material,z)=>({x:2,y:0,z:z-1,material}))
+const left=(opts={},mass=1,points=[point])=>
+  erode(cells,1,points,mass,{...defaults,...opts}).map(c=>c.material)
+
+test('材料抗性、阈值、质量及半径上限分别限制删格',()=>{
+  assert.deepEqual(left(),['metal'])
+  assert.equal(left({threshold:7.14}).length,3)
+  assert.equal(left({limit:1}).length,3)
+  assert.deepEqual(left({resistance:2}),['concrete','metal'])
+  assert.deepEqual(left({},.5),left({resistance:2}))
+})
+
+test('分散接触点不重复使用整块质量',()=>{
+  const contacts=regions([{...point},{...point,x:10},{...point,x:.6}],point,8)
+  assert.equal(contacts.length,2)
+  assert.deepEqual(left({},1,contacts),left({},.5))
+})

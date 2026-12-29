@@ -32,7 +32,7 @@ for(const p of parts){
   for(let x=x0;x<x1;x++)for(let y=y0;y<y1;y++)for(let z=z0;z<z1;z++){
     const k=(x*1024+y)*1024+z
     if(!grid.has(k)||role==='column')
-      grid.set(k,{x,y,z,k,anchor:y<=0,role,color:p.color})
+      grid.set(k,{x,y,z,k,anchor:y<=0,role,color:p.color,material:p.material})
   }
 }
 const built=performance.now()
@@ -77,7 +77,11 @@ for(const g of groups){
 }
 console.log('peak RSS MB',process.resourceUsage().maxRSS/1024)
 import {simulate} from './fall.mjs'
-if(pitch===.2){
+if(process.argv.includes('--lab')){
+  assert.ok(!precut&&pitch===.2)
+  const {run}=await import('./lab.mjs')
+  await run(groups.find(g=>!g.anchored).parts.flat(),pitch)
+}else if(pitch===.2){
   if(!precut)assert.equal(groups.filter(g=>!g.anchored).length,1)
   for(const damage of precut?[true]:[true,false]){
     const tracks=await simulate(groups,pitch,damage)
