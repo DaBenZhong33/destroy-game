@@ -46,6 +46,7 @@ export function projection(scene: T.Scene, world: WorldState, facade?: ReturnTyp
     return result!;
   }
   function pose(point: Point, part: Part) {
+    if (part.pixelPitch && moving.has(part.id)) return moving.get(part.id)![0].matrix;
     // 破碎附件的每块已有独立实例，原网格及同挂点的文字不能再跟随其中一块。
     if (!structural(part)) return replaced.has(part.id) ? null : undefined;
     const list = moving.get(part.id);
@@ -131,6 +132,11 @@ export function projection(scene: T.Scene, world: WorldState, facade?: ReturnTyp
     const supports = new Set<T.Matrix4>();
     for (const d of world.debris) for (const box of d.boxes) {
       if (box.grid) continue;
+      // 未破损的整幅挂画沿用彩格贴图，首次切开后才拆分为彩色余料。
+      if (box.pixelPitch && box.profile) {
+        moving.set(box.id,[{box,matrix:d.matrix}]);
+        continue;
+      }
       if (!structural(box)) {
         replaced.add(box.id);
         pieces.add(box,d.matrix);

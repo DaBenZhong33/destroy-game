@@ -448,7 +448,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
         changed = true;
         center.set(x,y,z).applyMatrix4(d.matrix);
         emit(source,worldCut,center.x,center.y,center.z,{...cell,matrix:d.matrix});
-      },[b]);
+      },b.pixelPitch && b.profile ? b.profile : [b]);
     });
     if (!changed) return false;
     wakeAround(d);

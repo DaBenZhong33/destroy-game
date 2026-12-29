@@ -15,6 +15,9 @@ import {traceBuilding} from '../src/game/destruction/assemblies.ts'
 import {blueprint,WorldState} from '../src/game/world/state.ts'
 import {createSignPhysics} from '../src/game/physics/sign.ts'
 import {createRubble} from '../src/game/physics/rubble.ts'
+import {template} from '../src/game/interior/identity.ts'
+import {instantiate} from '../src/game/interior/furniture.ts'
+import {triptych} from '../src/game/interior/triptych.ts'
 
 const id='front/b1-v1', noop=()=>{}
 function part(role,i,x,y,width,height,z=14,depth=.4,owner=id) {
@@ -137,6 +140,52 @@ test('实楼：共振切断承托，失托墙梁板从静止下落，邻跨与�
   assert(!cast(15,4.4))
   assert(cast(19,3.8)&&cast(15,.1))
   assert(cast(15,d.worldCenter.y+4.4-d.center.y)?.collider.parent()===d.body)
+})
+
+test('室内：共振断柱后上下两层的饰板、灯具、桌子随结构楼板下落且旧碰撞撤销',async t=>{
+  const slab=part('slab',1,15,4.1,3,.2,14,3)
+  const frame=[part('foundation',1,15,-.15,1,.3),part('column',1,15,2,.4,4),slab]
+  const upper=template+'/b1-v1/2/room/0/',lower=template+'/b1-v1/1/room/0/'
+  const base={x:15,z:14,width:2.5,depth:2.5,height:.02,material:'wood',color:0,kind:'fixture'}
+  const room=[{...base,id:upper+'flooring',y:4.21},{...base,id:lower+'ceiling',y:3.99},
+    {...base,id:lower+'light/0',x:16,y:3.955,height:.05,width:.5,depth:.35},
+    ...instantiate('table',upper+'table/0',15,4.22,14,0).parts]
+  const {world,strike,run,physics}=await scene(t,[...frame,...room])
+  assert.equal(world.buildingLoads.get(id).parent.size,frame.length)
+  strike(15,1.8)
+  const bodies=new Set()
+  for(const p of [slab,...room]) {
+    assert(world.missing.has(p.id),p.id)
+    assert(!world.surfaces.some(b=>b.id===p.id))
+    const body=[...world.debris].find(d=>d.boxes.includes(p))
+    assert(body,p.id)
+    bodies.add(body)
+  }
+  run(20)
+  for(const d of bodies) assert(d.center.y-d.worldCenter.y>.3)
+  assert(!physics.world.castRay(new R.Ray({x:15,y:4.95,z:11},{x:0,y:0,z:1}),6,true))
+})
+
+test('室内：完整挂画掉落后复击只削去一个彩格，碰撞与剩余色盒一致',async t=>{
+  const panel=triptych(template+'/b1-v1/2/room/0',15,4,14,true,0x463419)[1]
+  const {rubble,world,game,run}=await scene(t,[panel])
+  world.missing.add(panel.id)
+  world.refreshSurfaces([panel.id])
+  const d=rubble.spawn([panel],0,new Vector3(),new Vector3())
+  run(10)
+  assert(d.worldCenter.y<panel.y)
+  const from=d.worldCenter.clone()
+  from.z-=1
+  assert(game.strike(from,new Vector3(0,0,1),false,true))
+  game.step()
+  const remaining=[...world.debris].flatMap(piece=>{
+    assert.equal(piece.body.numColliders(),piece.boxes.length)
+    return piece.boxes
+  })
+  const volume=boxes=>boxes.reduce((v,b)=>v+b.width*b.height*b.depth,0)
+  assert(Math.abs(volume(panel.profile)-volume(remaining)-.02*.02*.01)<1e-9)
+  assert.deepEqual(new Set(remaining.map(p=>p.color)),new Set(panel.profile.map(p=>p.color)))
+  assert(!rubble.hit(from,new Vector3(0,0,1),2))
 })
 
 test('实楼：最后一处支撑断开，高层与屋顶从静止同步下落',async t=>{

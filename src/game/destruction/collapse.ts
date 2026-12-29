@@ -18,6 +18,7 @@ import {cell, foundation, structural} from './structure.ts';
 import {assemblies, assemblyId, road, roadside, unanchored, clusters} from './assemblies.ts';
 import {instances, unsupportedComponents} from '../engine/instance.ts';
 import {interiorPart} from '../interior/identity.ts';
+import {interiorSupport} from '../interior/support.ts';
 
 const volume = (parts: Part[]) => parts.reduce((v,p) => v+p.width*p.height*p.depth,0);
 export function collapse(world: WorldState, view: ReturnType<typeof projection>, grip: Awaited<ReturnType<typeof setupGrip>>) {
@@ -27,9 +28,10 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
   const {effects} = view;
   const rest = new Vector3();
   const models = instances(parts);
-  const house = parts.filter(p=>!p.grid && !roadside(p.id) && !road(p.id));
+  const house = parts.filter(p=>!p.grid && !roadside(p.id) && !road(p.id) && !interiorPart(p.id));
   const checkSupport = house.some(foundation);
-  const detached = mounts(house.filter(p=>!interiorPart(p.id)));
+  const detached = mounts(house);
+  const interior = parts.some(p=>interiorPart(p.id)) ? interiorSupport(parts) : undefined;
   const street = assemblies(parts);
   const terrain = parts.filter(p=>road(p.id));
   const bases = [...street].filter(([id])=>id.startsWith('prop/')).map(([id,group])=>({
@@ -108,6 +110,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       rubble.reset(save.rubble);
       // V2.11 的实楼档可能仍有失托的固定盒。仅重算现存余料，已脱落的部分不再释放。
       for (const [id,group] of street) if (group[0].role) releaseGroup(id,rest,group);
+      if (interior) releaseInterior(new Set([...missing,...remnants.keys()]));
       if (removed.length) rubble.wakeAt(removed);
     } else for (const [id,group] of models) releaseGroup(id,rest,group);
     removed.length=0;
@@ -132,7 +135,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       z0=Math.min(z0,z-cell.depth/2); z1=Math.max(z1,z+cell.depth/2);
       effects.blocks.emit(p,cut,dir,x,y,z,{...cell,eye});
     },partial?before:undefined).flatMap(openWindows);
-    const {fixed:boxes,loose} = p.grid || p.pixelPitch || foundation(p) || roadside(p.id) || road(p.id)
+    const {fixed:boxes,loose} = p.grid || interiorPart(p.id) || foundation(p) || roadside(p.id) || road(p.id)
       ? {fixed:carved,loose:[]} : separate(p,carved);
     const loss = volume(before) - volume(boxes);
     if (loss < 1e-9) return;
@@ -149,7 +152,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     cuts.set(p.id,[...list,loose.length ? {...cut,released:true} : cut]);
     remnants.set(p.id,boxes);
     if (partial) supports.retained.set(p.id,boxes);
-    if (!p.role && structural(p)) changedStructure = true;
+    if (!p.role && !interiorPart(p.id) && structural(p)) changedStructure = true;
     if (p.grid) changedGroups.set(p.grid.group,dir);
     if (roadside(p.id)) changedGroups.set(assemblyId(p.id),dir);
     if (road(p.id)) for (const {id,feet} of bases) {
@@ -203,7 +206,9 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       carvePanel(p,chiselCut(p,hit.point,dir,true,hit.part),dir,from);
     }
     if (area || (!single && hit.kind==='fixed')) {
-      const group = area ? world.surfaceIndex.nearby(hit.point,2) : p.grid ? models.get(p.grid.group)! :
+      const group = area ? world.surfaceIndex.nearby(hit.point,2) :
+        interiorPart(p.id) ? world.surfaceIndex.nearby(hit.point,.6).filter(b=>interiorPart(b.id)) :
+        p.grid ? models.get(p.grid.group)! :
         roadside(p.id) ? street.get(assemblyId(p.id))! : road(p.id) ? terrain : house;
       for (const b of group) {
         if ((b===p && hit.kind==='fixed') || b.protected || missing.has(b.id)) continue;
@@ -303,11 +308,30 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     }
     if (building) world.updateLoad(id,members);
   }
+  function releaseInterior(changed:Iterable<string>) {
+    if (!interior) return;
+    const groups=interior(changed,missing,remnants);
+    if (!groups.length) return;
+    const loose=new Set(groups.flat());
+    // 先撤掉同一步失托的全部静态盒。同编号有支撑的余料仍可继续受击。
+    for (const id of new Set([...loose].map(b=>b.id))) {
+      const p=view.parts.get(id)!;
+      const keep=(remnants.get(id)??[p]).filter(b=>!loose.has(b));
+      supports.retained.set(id,keep);
+      remnants.set(id,keep);
+      replace(p,keep);
+    }
+    for (const group of groups) {
+      removed.push(...group);
+      rubble.spawn(group,0,rest,rest);
+    }
+  }
   function step() {
     if (!dirty) return false;
     if (checkSupport && changedStructure) release();
-    if (removed.some(p=>!p.grid && !roadside(p.id) && !road(p.id))) dropAttachments();
+    if (removed.some(p=>!p.grid && !roadside(p.id) && !road(p.id) && !interiorPart(p.id))) dropAttachments();
     for (const [id,dir] of changedGroups) releaseGroup(id,dir,models.get(id) ?? street.get(id)!);
+    releaseInterior(changedParts);
     changedGroups.clear();
     changedStructure = false;
     if (removed.length && world.debris.size) rubble.wakeAt(removed);

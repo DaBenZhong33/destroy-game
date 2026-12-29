@@ -2,7 +2,7 @@ import {spawnSync} from 'node:child_process';
 import {readdirSync} from 'node:fs';
 
 // 预览冒烟测试由 test:preview 执行。其余浏览器用例串行跑，避免争抢显卡。
-const daily = ['blade','awning','shop-signs','interior-entry'];
+const daily = ['blade','awning','shop-signs','interior-entry','interior-strike'];
 const both = [...daily,'look','touch-tools','occlusion','moving','endurance','windows','strokes','rubble','chips','collapse','sample','sample-damage','streetscape'];
 const standalone = ['continuation','street','depth','workshop','fallback'];
 const release = process.argv.includes('--release');

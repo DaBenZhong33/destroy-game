@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {samples} from '../scripts/interior/samples.mjs'
 import {buildInteriorPlans} from '../src/game/interior/assembly.ts'
 import {template} from '../src/game/interior/plan.ts'
+import {interiorSupport} from '../src/game/interior/support.ts'
 
 test('正式室内装配：20 栋逐层用途、模板、入口和路径目标稳定',()=>{
   const bundle=buildInteriorPlans(samples())
@@ -58,4 +59,36 @@ test('正式室内装配：20 栋逐层用途、模板、入口和路径目标�
       assert(lower.parts.some(part=>part.kind==='step'))
     }
   }
+})
+
+test('室内承托：20 栋完好时无悬空件，逐栋撤板仅释放同栋全部室内件',()=>{
+  const {records,parts}=buildInteriorPlans(samples())
+  const decks=records.flatMap(r=>r.members.filter(m=>['ground','slab','roof'].includes(m.role))
+    .map(({id,role,box:[x,y,z,width,height,depth]})=>({id,role,x,y,z,width,height,depth})))
+  const unsupported=interiorSupport([...decks,...parts])
+  assert.deepEqual(unsupported(parts.map(p=>p.id),new Set(),new Map()),[])
+  for(const record of records) {
+    const removed=new Set(decks.filter(p=>p.id.startsWith('front/'+record.id+'/')).map(p=>p.id))
+    const loose=unsupported(removed,removed,new Map()).flat()
+    const expected=parts.filter(p=>p.id.startsWith(template+'/'+record.id+'/'))
+    assert.equal(loose.length,expected.length)
+    assert.deepEqual(new Set(loose),new Set(expected))
+  }
+})
+
+test('室内承托：隔墙局部失托只带走断开的余料和对应挂画，不借相邻家具承托',()=>{
+  const floor=buildInteriorPlans([samples().find(r=>r.id==='b127667-v1')]).floors[1]
+  const room=floor.rooms[1].id
+  const get=key=>floor.parts.find(p=>p.id===room+'/'+key)
+  const board=get('flooring'),wall=get('wall/2'),base=get('wall/2/skirting')
+  const slab={...board,id:'front/b127667-v1/slab/1',role:'slab',width:6,depth:4,height:.18,y:floor.base-.09}
+  const unsupported=interiorSupport([slab,...floor.parts])
+  const left={...wall,x:wall.x-1.25,width:1.9}
+  const island={...wall,x:wall.x+.38,width:.36,height:.8}
+  const loose=unsupported([wall.id],new Set(),new Map([[wall.id,[left,island]]])).flat()
+  assert.deepEqual(new Set(loose),new Set([island,get('print/1'),get('print/2')]))
+  assert(!loose.includes(base))
+  const fallen=unsupported([board.id],new Set([board.id]),new Map()).flat()
+  assert(fallen.some(p=>p.id.endsWith('/tv/glass')))
+  assert(fallen.every(p=>p.id.startsWith(room+'/')&&!p.id.includes('/wall/')))
 })

@@ -3,6 +3,7 @@ import {mkdir,mkdtemp,readFile} from 'node:fs/promises'
 import {PNG} from 'pngjs'
 import {launch,streetPage} from './nyc/browser.mjs'
 import {sampleScene} from '../src/game/city/types.ts'
+import {template} from '../src/game/interior/identity.ts'
 
 const corner='front/b719052-v1/o/'
 const wall=corner+'287', pane=corner+'8', rail=corner+'63'
@@ -161,7 +162,9 @@ async function run({page,ready,press,check,name},touch) {
   assert.equal(await page.evaluate(()=>preview.target()),null,'窗洞仍有遮挡')
   await aim(-9.5,37.242)
   await damage(tower+'20',tower+'24','玻璃塔')
-  assert.equal(await page.evaluate(()=>preview.target()),null,'玻璃塔窗洞仍有遮挡')
+  const behind=await page.evaluate(()=>preview.target())
+  assert.equal(behind?.id,template+'/b1158170-v1/1/room/6/wall/1','玻璃塔窗洞未贯通到室内隔墙')
+  assert(Math.abs(behind.distance-2.7205)<.001,'玻璃塔窗后命中距离异常')
 
   if(touch)await press('[data-tool="1"]')
   else await page.keyboard.press('Digit2')

@@ -1,13 +1,13 @@
 # 开发交接
 
-**当前：V2.14 的 NYC-036 至 NYC-038 已完成。** `orchard-interior-lab-4` 在 20 栋、120 层装配全部 56,333 个室内部件。四组布局、289 项单测与双后端通行通过。保留 [V2.13](milestones/V2.13.md) 的 `b0d8144` 作为室内装配前对照。
+**当前：V2.14 的 NYC-036 至 NYC-039 已完成。** `orchard-interior-lab-4` 在 20 栋、120 层装配全部 56,333 个室内部件。293 项单测、双后端通行及室内破坏日常回归通过。保留 [V2.13](milestones/V2.13.md) 的 `b0d8144` 作为室内装配前对照。
 
-**下一步：[NYC-039 室内破坏与碰撞](milestones/V2.14.md)。** 建立室内独立的支撑关系，核对遮挡、缺口、碰撞与失托复击，不把室内件当作楼体支撑。按需加载、存档和逐栋复测留给后续任务。
+**下一步：[NYC-040 按需加载与性能](milestones/V2.14.md)。** 目前一次性装配。卸载时保留支撑图、缺失编号和余料，按楼号处理外部击穿及整楼失托。室内存档重开、带室内整楼坍塌与多楼负载尚未验收。
 
 - [室内专项](nyc/interior-lab.md#批量验证)：`node scripts/interior/check.mjs` 复核四组布局，`node scripts/interior/walk.mjs --all` 复跑四组步行。独立角色从门内起步，不替代正式角色从街面入楼。
 - [正式室内集成](nyc/interior-integration.md)：`node --test tests/interior-runtime.test.mjs` 核对档案和路径，`node scripts/check-interior-entry.mjs` 逐栋从街面入楼、上下楼并返回街面。
 - [独立查看器](nyc/interior-lab.md#独立查看)与[漫游](nyc/interior-lab.md#第一人称漫游)：分别运行 `node examples/interior/build.mjs`、`node examples/interior/walk-build.mjs`，生成物不入库。
-- [像素三联画](nyc/interior-lab.md#像素三联画)：`node examples/interior/walk-check.mjs` 复测点凿保色。正式装配时沿用彩色子盒与 2 厘米切削网格，勿重复绘制单色外盒；失托与保存另验。
+- [室内实击](nyc/interior-integration.md#nyc-039-室内破坏与碰撞)：`node scripts/check-interior-strike.mjs` 及 `--webgl` 复测 127667；`tests/nyc-collapse.test.mjs` 另验断柱撤碰撞和整幅挂画落下后按 2 厘米彩格复击。
 
 - [逐栋恢复](nyc/recovery/0fa7d6ad679c/README.md)：原候选参数 40/40，另验双楼归属、兼容与场景隔离。复算 `node scripts/nyc/recovery-report.mjs`。变更预览后须按新哈希取证，不沿用旧版结果。
 - [物理专项](nyc/slide-recheck.md)：保留撞走底座后上层唤醒、无根件滑移和接地后恢复摩擦。509883 用 `node scripts/nyc/recovery.mjs --full 509883 --trace-source=o/109`，默认 1.6 米，不能换用 1.8 米补测。
