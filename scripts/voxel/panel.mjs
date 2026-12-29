@@ -4,8 +4,10 @@ import {createElement,Play,Pause,RotateCcw,SlidersHorizontal} from 'lucide'
 import {defaults,heights} from './energy.mjs'
 import {drop} from './drop.mjs'
 import {samplePane,glassDepth} from './detached.mjs'
+import {sampleMaterial,thresholds} from './materials.mjs'
 
 const fields=[
+  ['materialThreshold','材料阈值',.5,45,.1,'m/s'],
   ['glassThreshold','玻璃阈值',.5,45,.1,'m/s'],
   ['threshold','断裂阈值',1,45,.5,'m/s'],['sensitivity','破碎强度',.2,3,.1,'倍'],
   ['budget','单次分区上限',10,180,5,'区'],['zones','接触区域',1,16,1,'处'],
@@ -36,7 +38,7 @@ footer{bottom:12px}header{flex-wrap:wrap;gap:4px}
 }
 </style>
 <header><div><b>六层楼 · 落地实验</b><small>15298 / 20 厘米网格</small></div><div id="stats"></div></header>
-<form><label>实验对象<select id="scene"><option value="building">六层楼</option><option value="glass">单窗</option></select></label>
+<form><label>实验对象<select id="scene"><option value="building">六层楼</option><option value="glass">单窗</option><option value="wood">木板</option><option value="brick">砖墙</option><option value="concrete">混凝土</option></select></label>
 <section><label>下落高度<select id="height">${heights.map(h=>'<option value="'+h+'">'+h+' 米</option>').join('')}</select></label>
 <button type="button" title="损伤参数" id="settings"></button><label>损伤<input id="damage" type="checkbox"></label></section>
 <div id="more"><section><label>钢筋连接<input type="checkbox" id="rebar"></label><label>互撞复裂<input type="checkbox" id="mutual" checked></label></section>${fields.map(([key,title,min,max,step])=>'<label for="'+key+'">'+title+'<output></output></label><input type="range" id="'+key+'" min="'+min+'" max="'+max+'" step="'+step+'">').join('')}</div>
@@ -48,25 +50,33 @@ $('#settings').append(createElement(SlidersHorizontal))
 $('#settings').onclick=()=>form.classList.toggle('open')
 $('#reset').append(createElement(RotateCcw))
 function read(){
-  const opts={height:+$('#height').value,damage:$('#damage').checked,pane:$('#scene').value==='glass'}
+  const kind=$('#scene').value
+  const opts={height:+$('#height').value,damage:$('#damage').checked,pane:kind==='glass',kind}
   $('#mutual').disabled=!opts.damage
-  $('#rebar').disabled=!opts.damage||opts.pane
-  opts.rebar=$('#rebar').checked
+  $('#rebar').disabled=!opts.damage||kind!=='building'
+  $('#rebar').parentElement.style.display=kind==='building'?'':'none'
+  opts.rebar=kind==='building'&&$('#rebar').checked
   opts.mutual=opts.damage&&$('#mutual').checked
   for(const [key,,,,,unit] of fields){
     const input=$('#'+key)
-    opts[key]=+input.value
+    if(key!=='materialThreshold'||kind in thresholds)opts[key]=+input.value
     input.previousElementSibling.querySelector('output').value=input.value+' '+unit
     input.disabled=!opts.damage
-    const hidden=opts.pane&&!['glassThreshold','resistance'].includes(key)
+    const hidden=opts.pane?!['glassThreshold','resistance'].includes(key):
+      kind in thresholds?!['materialThreshold','resistance','cooldown','zones'].includes(key):key==='materialThreshold'
     input.style.display=input.previousElementSibling.style.display=hidden?'none':''
   }
   return opts
 }
 function reset(){
   $('#mutual').checked=true
+  setThreshold()
   for(const [key,value] of Object.entries(defaults))$('#'+key)[typeof value==='boolean'?'checked':'value']=value
   read()
+}
+function setThreshold(){
+  const value=thresholds[$('#scene').value]
+  if(value!=null)$('#materialThreshold').value=value
 }
 form.oninput=read
 reset()
@@ -118,10 +128,65 @@ function opaque(group){
   })
   return obj
 }
+// Local coordinates keep grain and aggregate fixed on the fragments after a split.
+const finishes=new Map()
+function finish(kind){
+  if(finishes.has(kind))return finishes.get(kind)
+  const data=new Uint8Array(384*256*4)
+  for(let i=0;i<data.length;i+=4){
+    const x=i/4%384,y=Math.floor(i/1536)
+    const noise=Math.sin(13*x+153*y)*43758.5453
+    const n=noise-Math.floor(noise)
+    const line=y+1.3*Math.sin(.05*x+.18*y)+2*Math.sin(.017*x+.04*y)
+    const shade=kind==='wood'?210+16*n+25*Math.sin(line*.98):
+      n<.035?115:185+70*n
+    data[i]=data[i+1]=data[i+2]=shade
+    data[i+3]=255
+  }
+  const map=new T.DataTexture(data,384,256)
+  map.wrapS=map.wrapT=T.RepeatWrapping
+  map.needsUpdate=true
+  const mat=new T.MeshLambertMaterial({map,vertexColors:true})
+  finishes.set(kind,mat)
+  return mat
+}
+function specimen(group){
+  const kind=group[0].material,verts=[],uv=[],colors=[],tint=new T.Color()
+  const pos=geometry.attributes.position,n=geometry.attributes.normal
+  const lookup=new Map(group.map(c=>[[c.x,c.y,c.z].join(','),c]))
+  for(const c of group){
+    const {x,y,z}=c
+    tint.setHex(c.color)
+    const adjacent=(dx,dy,dz)=>lookup.get([x+dx,y+dy,z+dz].join(','))?.brickId===c.brickId
+    for(const face of geometry.groups){
+      const i=geometry.index.getX(face.start)
+      const dx=n.getX(i),dy=n.getY(i),dz=n.getZ(i)
+      if(lookup.has([x+dx,y+dy,z+dz].join(','))&&adjacent(dx,dy,dz))continue
+      for(let j=face.start;j<face.start+face.count;j++){
+        const k=geometry.index.getX(j)
+        let a=pos.getX(k),b=pos.getY(k)
+        if(kind==='brick'){
+          if(!adjacent(Math.sign(a),0,0))a*=.91
+          if(!adjacent(0,Math.sign(b),0))b*=.91
+        }
+        const u=x+.5+a/p,v=y+.5+b/p,w=z+.5+pos.getZ(k)/p
+        verts.push(u*p,v*p,w*p)
+        uv.push((dx?w:u)/12,(dy?w:v)/8)
+        colors.push(tint.r,tint.g,tint.b)
+      }
+    }
+  }
+  const shape=new T.BufferGeometry()
+  shape.setAttribute('position',new T.Float32BufferAttribute(verts,3))
+  shape.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  shape.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  shape.computeVertexNormals()
+  return new T.Mesh(shape,finish(kind))
+}
 function mesh(group,axis){
   const obj=new T.Group(),windows=[],other=[]
   for(const c of group)(c.material==='glass'?windows:other).push(c)
-  if(other.length)obj.add(opaque(other))
+  if(other.length)obj.add(other[0].role==='sample'?specimen(other):opaque(other))
   if(windows.length)obj.add(glazing(windows,axis))
   scene.add(obj)
   return obj
@@ -131,9 +196,11 @@ function resize(){
   const narrow=innerWidth<=860||innerHeight<=650
   camera.aspect=innerWidth/innerHeight
   const ratio=innerHeight/(innerWidth-(narrow?0:290))
-  scene.fog.near=result?.opts.pane?10:105
-  scene.fog.far=result?.opts.pane?32:240
+  const close=result?.opts.kind in thresholds
+  scene.fog.near=result?.opts.pane||close?10:105
+  scene.fog.far=result?.opts.pane||close?32:240
   if(result?.opts.pane)camera.position.set(.35,.52,1).normalize().multiplyScalar(Math.max(3.3,3.5*ratio))
+  else if(close)camera.position.set(.42,.44,1).normalize().multiplyScalar(Math.max(4.8,5.1*ratio))
   else camera.position.set(1,.59,1).normalize().multiplyScalar(Math.max(narrow?62:56,60*ratio))
   orbit.target.set(0,0,0)
   camera.setViewOffset(innerWidth,innerHeight,narrow?0:-124,narrow?68:0,innerWidth,innerHeight)
@@ -160,8 +227,9 @@ async function simulate(autoplay){
   run.textContent='计算中…'
   await new Promise(resolve=>setTimeout(resolve,40))
   try{
-    const next=await drop(opts.pane?samplePane():cells,p,opts)
-    const switchMode=result?.opts.pane!==opts.pane
+    const source=opts.kind in thresholds?sampleMaterial(opts.kind):opts.pane?samplePane():cells
+    const next=await drop(source,p,opts)
+    const switchMode=result?.opts.kind!==opts.kind
     for(const track of result?.tracks??[]){
       scene.remove(track.mesh)
       track.mesh.traverse(obj=>{
@@ -171,7 +239,7 @@ async function simulate(autoplay){
     }
     result=next
     result.opts=opts
-    $('header b').textContent=(opts.pane?'单窗':'六层楼')+' · 落地实验'
+    $('header b').textContent=$('#scene').selectedOptions[0].textContent+' · 落地实验'
     if(switchMode)resize()
     for(const track of result.tracks)track.mesh=mesh(track.cells,track.axis)
     frame=0
@@ -180,7 +248,7 @@ async function simulate(autoplay){
   }catch(e){console.error(e);$('#stats').textContent='模拟失败'}
   finally{run.disabled=false;$('#scene').disabled=false;run.textContent='重新模拟'}
 }
-$('#scene').onchange=()=>simulate(false)
+$('#scene').onchange=()=>{setThreshold();simulate(false)}
 form.onsubmit=e=>{e.preventDefault();simulate(true)}
 $('#reset').onclick=()=>{reset();simulate(false)}
 const toPosition=new T.Vector3(),toRotation=new T.Quaternion()
@@ -211,15 +279,18 @@ function draw(now){
   const {opts,impact}=result
   const falling=result.tracks[0]
   const progress=Math.min(1,Math.max(0,(frame-impact.step)/130))
-  camera.zoom=1-(opts.pane ? .6 : .34)*progress*progress*(3-2*progress)
+  const close=opts.kind in thresholds
+  const zoomOut=({glass:.6,concrete:.64,brick:.53,wood:.28})[opts.kind]??.34
+  camera.zoom=1-zoomOut*progress*progress*(3-2*progress)
   camera.updateProjectionMatrix()
-  const y=(opts.pane ? .6 : 8)+(step<impact.step?Math.max(0,falling.mesh.position.y-falling.frames[0][1]+opts.height):0)
+  const y=(opts.pane ? .6 : close ? .8 : 8)+(step<impact.step?Math.max(0,falling.mesh.position.y-falling.frames[0][1]+opts.height):0)
   camera.position.y+=y-orbit.target.y
   orbit.target.y=y
   orbit.update()
   const mutual=result.breaks.filter(b=>b.mutual&&b.step<=step).length
   const glassBreaks=result.breaks.filter(b=>b.glass&&b.step<=step).length
-  const mode=opts.pane?'玻璃破碎 '+glassBreaks+' 次':opts.rebar?'有配筋':'无配筋'
+  const mode=close?'断裂 '+result.breaks.filter(b=>b.step<=step).length+' 次':
+    opts.pane?'玻璃破碎 '+glassBreaks+' 次':opts.rebar?'有配筋':'无配筋'
   $('header small').textContent=mode+' · 最大块 '+Math.round(largest*100/remaining)+'%'
   const stats=opts.height+' 米 · '+(opts.damage?(opts.mutual?'互撞复裂 '+mutual+' 次':'仅撞地断裂'):'损伤关闭')+'<small>首撞 '+impact.speed.toFixed(2)+' m/s · '+count+' 块 · '+remaining+' 格</small>'
   if($('#stats').innerHTML!==stats)$('#stats').innerHTML=stats
