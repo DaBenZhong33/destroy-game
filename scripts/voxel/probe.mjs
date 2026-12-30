@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import R from '@dimforge/rapier3d-compat';
 import { components } from './grid.mjs';
+import { pitch } from './pitch.mjs';
 
 function line(shape, x, y, count, vertical = false) {
   return Array.from({ length: count }, (_, i) => ({
@@ -33,7 +34,7 @@ const wall = Array.from({length: 11}, (_, i) => line('wall', -5, i - 5, 11)).fla
 const fixed = world.createRigidBody(R.RigidBodyDesc.fixed());
 function install(cells) {
   const coords = Int32Array.from(cells.flatMap(c => [c.x, c.y, c.z]));
-  return world.createCollider(R.ColliderDesc.voxels(coords, {x:.1,y:.1,z:.1}), fixed);
+  return world.createCollider(R.ColliderDesc.voxels(coords, {x:pitch,y:pitch,z:pitch}), fixed);
 }
 function shoot(x) {
   const ball = world.createRigidBody(R.RigidBodyDesc.dynamic()

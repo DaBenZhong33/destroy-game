@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import R from '@dimforge/rapier3d-compat';
 import { components } from './grid.mjs';
+import { pitch } from './pitch.mjs';
 
 await R.init();
-const pitch = 0.1;
 const thresholds = { soft: 4, hard: 9 }; // Experimental normal speeds in m/s.
 
 function probe(speed, material, slide = 0) {

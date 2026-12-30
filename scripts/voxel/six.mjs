@@ -18,7 +18,7 @@ import {chunkIndex} from './chunks.mjs'
 import {components} from './grid.mjs'
 
 const stress=process.argv.includes('--stress')
-const pitch=process.argv.includes('--fine') ? .1 : .2
+import {pitch} from './pitch.mjs'
 const grid=new Map()
 const index=(n)=>Math.round(n/pitch)
 const start=performance.now(), mem=process.memoryUsage().heapUsed
@@ -63,7 +63,7 @@ for(let x=-9;x<=9;x+=6)
   stage('外墙开洞',c=>Math.hypot(c.x*pitch-x,c.y*pitch-1.6)<1.35&&c.z*pitch>1)
 stage('切断首层柱',c=>c.role==='column'&&c.y*pitch<3)
 stage('纵向切缝',c=>c.y*pitch>2&&c.x%index(stress ? .6 : 2.4)===0)
-if(stress)stage('横向切缝',c=>c.y*pitch>3&&c.y%15===0)
+if(stress)stage('横向切缝',c=>c.y*pitch>3&&c.y%index(3)===0)
 }
 const groups=stage('切断底层连接',c=>precut?c.y*pitch<2.8+0.6*Math.sin(c.x*pitch*2):c.y<index(2.8))
 const full=components(grid.values())
@@ -78,16 +78,16 @@ for(const g of groups){
 console.log('peak RSS MB',process.resourceUsage().maxRSS/1024)
 import {simulate} from './fall.mjs'
 if(process.argv.includes('--lab')){
-  assert.ok(!precut&&pitch===.2)
+  assert.ok(!precut)
   const {run}=await import('./lab.mjs')
   await run(groups.find(g=>!g.anchored).parts.flat(),pitch)
-}else if(pitch===.2){
+}else if(!process.argv.includes('--fine')&&!process.argv.includes('--grid-only')){
   if(!precut)assert.equal(groups.filter(g=>!g.anchored).length,1)
   for(const damage of precut?[true]:[true,false]){
     const tracks=await simulate(groups,pitch,damage)
     if(stress)continue
     if(!precut){
-      assert.ok(Math.abs(tracks.at(-1).frames.at(-1)[1]+2.6)<.05)
+      assert.ok(Math.abs(tracks.at(-1).frames.at(-1)[1]+2.8-pitch)<.05)
       assert.equal(tracks.length,damage?2:1)
       if(damage)assert.ok(tracks[1].cells.length<tracks[0].cells.length)
     }

@@ -1,17 +1,20 @@
 import {components} from './grid.mjs'
+import {pitch,assertPitch} from './pitch.mjs'
 
 const strength={glass:.15,wood:.45,brick:.8,metal:3,concrete:1}
 
-// Axis mask for the sample's 20 cm grid, not a surveyed reinforcement layout.
+// 配筋间距按米计算，保留样楼的简化布置。
+const slab=Math.round(1/pitch),horizontal=Math.round(1.2/pitch),vertical=Math.round(1.6/pitch)
 function bars(c){
   if(c.material!=='concrete')return 0
   if(c.role==='column'||c.role==='beam')return 7
-  if(c.role==='slab'||c.role==='roof')return (c.z%5===0?1:0)|(c.x%5===0?4:0)
-  if(c.role==='wall')return (c.y%6===0?5:0)|(c.x%8===0||c.z%8===0?2:0)
+  if(c.role==='slab'||c.role==='roof')return (c.z%slab===0?1:0)|(c.x%slab===0?4:0)
+  if(c.role==='wall')return (c.y%horizontal===0?5:0)|(c.x%vertical===0||c.z%vertical===0?2:0)
   return 0
 }
 
 export function bridge(parts,p,contacts,opts){
+  assertPitch(p)
   const parent=parts.map((_,i)=>i)
   function root(i){
     while(i!==parent[i])i=parent[i]=parent[parent[i]]
@@ -44,6 +47,7 @@ export function bridge(parts,p,contacts,opts){
 }
 
 export function fracture(cells,p,contacts,opts){
+  assertPitch(p)
   const active=contacts.filter(a=>a.speed>opts.threshold)
   if(!active.length)return [cells]
   const near=[],far=[]
@@ -59,7 +63,9 @@ export function fracture(cells,p,contacts,opts){
     if(local){near.push(c);energy+=local}
     else far.push(c)
   }
-  const count=Math.min(opts.budget,energy<2500?1:2+Math.floor(energy/125000))
+  // 按受损体积积分，细分网格不会凭空增加撞击能量。
+  energy*=p**3
+  const count=Math.min(opts.budget,energy<20?1:2+Math.floor(energy/1000))
   if(count<2)return [cells]
   let seed=9173
   function random(){

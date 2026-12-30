@@ -9,7 +9,7 @@ try{
     const errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     await page.goto(new URL('../../checks/drop.html',import.meta.url).href)
-    await page.waitForSelector('#stats small',{timeout:6000})
+    await page.waitForSelector('#stats small',{timeout:60000})
     const capture=async name=>{
       const {data}=PNG.sync.read(await page.screenshot({path:'checks/drop'+width+name+'.png'}))
       let dark=0
@@ -17,6 +17,7 @@ try{
       assert.ok(dark>width*height*.06)
       return data
     }
+    assert.match(await page.locator('#stats').textContent(),/10 厘米网格/)
     const before=await capture('start')
     await page.click('#play')
     await page.waitForFunction(()=>Number(document.querySelector('#seek').value)>10)
@@ -28,12 +29,12 @@ try{
     assert.ok(changed>width*height*.01)
     const stats=page.locator('#stats')
     console.log(width,changed,await stats.textContent())
-    assert.match(await stats.textContent(),/\d{3} 块 · 79381 格/)
-    assert.match(await page.locator('header b + small').textContent(),/有配筋 · 最大块 89%/)
+    assert.match(await stats.textContent(),/· 1638 块 · 596447 格/)
+    assert.match(await page.locator('header b + small').textContent(),/有配筋 · 最大块 91%/)
     assert.match(await stats.textContent(),/互撞复裂 [1-9]\d* 次/)
     await page.selectOption('#scene','glass')
     await page.waitForSelector('header b:has-text("单窗")')
-    await page.waitForSelector('#stats:has-text("48 格")')
+    await page.waitForSelector('#stats:has-text("192 格")')
     const intact=await capture('pane')
     await page.locator('#seek').press('End')
     await page.waitForFunction(()=>/玻璃破碎 [1-9]/.test(document.querySelector('header small').textContent))
@@ -41,12 +42,12 @@ try{
     let moved=0
     for(let i=0;i<broken.length;i+=4)if(Math.abs(intact[i]-broken[i])>20)moved++
     assert.ok(moved>width*height*.01)
-    assert.match(await stats.textContent(),/\d{2} 块 · 48 格/)
+    assert.match(await stats.textContent(),/\d{2} 块 · 192 格/)
     for(const [kind,title] of [['wood','木板'],['brick','砖墙'],['concrete','混凝土'],['rebarConcrete','钢筋混凝土']]){
       await page.selectOption('#scene',kind)
       await page.waitForSelector('header b:has-text("'+title+'")')
-      await page.waitForSelector('#stats:has-text("192 格")')
-      const threshold=page.locator('#materialThreshold')
+      await page.waitForSelector('#stats:has-text("1536 格")')
+      const threshold=page.locator(kind==='rebarConcrete'?'#threshold':'#materialThreshold')
       if(kind!=='rebarConcrete')assert.equal(+await threshold.inputValue(),thresholds[kind])
       const initial=await capture(kind+'-initial')
       await page.locator('#seek').press('End')
@@ -56,7 +57,7 @@ try{
       for(let i=0;i<final.length;i+=4)if(Math.abs(initial[i]-final[i])>20)diff++
       assert.ok(diff>width*height*.01)
       console.log(width,kind,await stats.textContent())
-      assert.match(await stats.textContent(),/· [2-9]\d* 块 · 192 格/)
+      assert.match(await stats.textContent(),/· [2-9]\d* 块 · 1536 格/)
       if(kind==='rebarConcrete')assert.match(await page.locator('header b + small').textContent(),/钢筋暴露 [1-9]/)
       if(kind==='brick'){
         const counts=page.locator('header b + small')
@@ -77,8 +78,11 @@ try{
       await page.waitForSelector('#run:enabled')
       await page.locator('#seek').press('End')
       await page.waitForFunction(()=>document.querySelector('#seek').value===document.querySelector('#seek').max)
-      if(kind==='rebarConcrete')assert.match(await stats.textContent(),/· [12] 块 · 192 格/)
-      else assert.match(await stats.textContent(),/· 1 块 · 192 格/)
+      if(kind==='rebarConcrete'){
+        if(width<860)await page.click('#settings')
+        await threshold.fill('7')
+      }
+      assert.match(await stats.textContent(),/· 1 块 · 1536 格/)
     }
     const structure=await page.inputValue('#threshold')
     const rebar=await page.inputValue('#rebarThreshold')
@@ -88,7 +92,7 @@ try{
     const seek=page.locator('#seek')
     const checkStraight=async()=>{
       await status.filter({hasText:'未撞击'}).waitFor({timeout:3000})
-      assert.equal(await stats.locator('small').textContent(),'1 块 · 96 格')
+      assert.equal(await stats.locator('small').textContent(),'1 块 · 768 格')
     }
     const checkDefaults=async()=>{
       assert.equal(await page.inputValue('#metalYield'),'9')
@@ -108,7 +112,7 @@ try{
       },state.source,{timeout:3000})
       const info=await stats.textContent(),label=await status.textContent()
       console.log(width,'metal',info,label)
-      assert.ok(info.startsWith(meters+' 米')&&info.includes('· '+count+' 块 · 96 格'),info)
+      assert.ok(info.startsWith(meters+' 米')&&info.includes('· '+count+' 块 · 768 格'),info)
       assert.match(label,state)
     }
     await checkStraight()
@@ -151,7 +155,7 @@ try{
     await page.click('#run')
     await page.waitForSelector('header small:has-text("无配筋")')
     await page.locator('#seek').press('End')
-    await page.waitForSelector('header small:has-text("最大块 39%")',{timeout:4000})
+    await page.waitForSelector('header small:has-text("最大块 38%")',{timeout:15000})
     if(width<860)await page.click('#settings')
     await page.uncheck('#mutual')
     await page.click('#run')
@@ -163,13 +167,13 @@ try{
     await page.waitForSelector('#stats:has-text("100 米")')
     await page.locator('#seek').press('End')
     await page.waitForTimeout(400)
-    assert.match(await stats.textContent(),/· 1 块 · 79381 格/)
+    assert.match(await stats.textContent(),/· 1 块 · 596447 格/)
     await page.uncheck('#damage')
     await page.click('#run')
     await page.waitForSelector('#stats:has-text("损伤关闭")')
     await page.locator('#seek').press('End')
     await page.waitForTimeout(400)
-    assert.match(await stats.textContent(),/· 1 块 · 79381 格/)
+    assert.match(await stats.textContent(),/· 1 块 · 596447 格/)
     await page.close()
     assert.deepEqual(errors,[])
   }

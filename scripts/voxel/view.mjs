@@ -1,6 +1,10 @@
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {createElement,Pause,Play,RotateCcw} from 'lucide'
+import {assertPitch} from './pitch.mjs'
+
+const {pitch:p,tracks,stages,base,damage,precut}=replay
+assertPitch(p)
 
 document.body.innerHTML=`<style>
 body{margin:0;overflow:hidden;font:15px system-ui;color:#16312e}
@@ -11,7 +15,7 @@ footer{bottom:5%;background:#132d2df2;padding:10px 16px;color:white;border-radiu
 button{display:grid;place-items:center;background:none;border:none;color:white;cursor:pointer;padding:4px}
 button:hover{color:#7be6be}input{flex:1;min-width:0;accent-color:#67dcb6}
 output{font-variant-numeric:tabular-nums}
-</style><header><div><b>六层楼 · 破坏回放</b><small>15298 / 20 厘米网格</small></div><strong></strong></header>
+</style><header><div><b>六层楼 · 破坏回放</b><small>15298 / ${p*100} 厘米网格 / ${precut?'预切缝':damage?'碰撞损伤开启':'碰撞损伤关闭'}</small></div><strong></strong></header>
 <footer><button></button><input aria-label="回放进度" type="range" min="0" value="0"><output></output><button title="重新播放"></button></footer>`
 const [toggle,reset]=document.querySelectorAll('button')
 const slider=document.querySelector('input'),label=document.querySelector('strong')
@@ -39,12 +43,10 @@ sun.position.set(-20,35,15)
 scene.add(sun,new T.HemisphereLight(0xffffff,0xb9c7dc,1.65))
 const floor=new T.Mesh(new T.PlaneGeometry(400,400),new T.MeshLambertMaterial({color:0xc5d3d0}))
 floor.rotation.x=-Math.PI/2
-floor.position.y=.19
+floor.position.y=p-.01
 const grid=new T.GridHelper(180,90,0x91aaa7,0xa7bdb8)
-grid.position.y=.195
+grid.position.y=p-.005
 scene.add(floor,grid)
-const {pitch:p,tracks,stages,base,damage,precut}=replay
-document.querySelector('small').textContent='15298 / '+(precut?'预切缝':damage?'碰撞损伤开启':'碰撞损伤关闭')
 const released=tracks.filter(t=>!t.step).reduce((sum,t)=>sum+t.cells.length/4,0)
 const box=new T.BoxGeometry(p,p,p),material=new T.MeshLambertMaterial()
 function mesh(cells){

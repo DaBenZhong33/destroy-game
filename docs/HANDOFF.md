@@ -1,12 +1,14 @@
 # 开发交接
 
+[十厘米统一格距复测](milestones/V2.14.md#十厘米统一格距复测)已通过。运行 `node scripts/voxel/six.mjs --lab` 重跑七档并生成 `checks/drop.html`，追加 `--build-only` 可只生成页面。用 `node scripts/voxel/check-drop.mjs` 验证桌面和手机视口。整楼模拟在本机预计算，部分组合需重算一次。旧的 20 厘米结果不再作为验收基准。
+
 [M5 金属梁弯折](milestones/V2.14.md#金属梁弯折)已完成中央支点试件。运行 `node scripts/voxel/six.mjs --lab --build-only`，打开 `checks/drop.html` 选“金属梁”，对照 1、10、50 米。用 `node scripts/voxel/check-drop.mjs` 复测调参和回放。弯折前后只有一个受导向的刚体，断后两段自由运动。
 
 下一步建议回到 [M4 钢筋混凝土试件](milestones/V2.14.md#钢筋混凝土隔离实验)，验证剥落后未断钢筋能否连接两侧、弯折悬挂并停稳，断筋后再释放。当前钢筋仅记录连接状态，尚未进入六层楼正式资产和存档。
 
 运行 `node scripts/voxel/six.mjs --lab` 后在 checks/drop.html 选砖墙。对照 5、10、20 米，分辨[裂缝、整砖和砖内破碎](milestones/V2.14.md#砖墙弱连接)。断面记录只保留在本次模拟，尚未接入存档或实楼砖墙。
 
-**破坏开发约束：[D-12](modules/teardown-destruction.md#统一基础体素尺寸)。** 所有材料共用一个基础格距。后续接入前检查薄玻璃、砖缝和钢筋的表现与碰撞近似，不能把材料特例当成网格尺寸配置。
+**破坏开发约束：[D-12](modules/teardown-destruction.md#统一基础体素尺寸)。** 所有材料及实验统一使用 10 厘米基础格距。后续接入前检查薄玻璃、砖缝和钢筋的表现与碰撞近似，不能把材料特例当成网格尺寸配置。
 
 [M3 材料近景](milestones/V2.14.md#材料近景)已验证。切换木板、砖墙、混凝土查看独立阈值。六层样楼未标砖材，砖墙只在试件验收。
 

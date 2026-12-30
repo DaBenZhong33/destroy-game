@@ -2,6 +2,8 @@
 
 本项目使用 Windows 和 UTF-8。PowerShell 读取中文文件时显式指定 UTF-8。除代码和必要的技术标识外，使用中文沟通。
 
+本项目所有子代理的推理强度统一设为 `high`，创建子代理时显式指定 `reasoning_effort: "high"`。子代理继续分派任务时同样遵守。
+
 ## 开发接续
 
 - 检查分支和工作区后，开始或恢复开发时先读 [目标](docs/PROJECT.md)、[进度](docs/PROGRESS.md)、[交接](docs/HANDOFF.md)。用户本次明确的范围优先；仅咨询时不自动推进任务。

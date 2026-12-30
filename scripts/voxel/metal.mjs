@@ -2,12 +2,16 @@ import R from '@dimforge/rapier3d-compat'
 import {Quaternion,Vector3} from 'three'
 import {materials} from '../../src/game/engine/materials.ts'
 import {linkedComponents} from './grid.mjs'
+import {assertPitch,pitch} from './pitch.mjs'
 
 export const metalDefaults={metalYield:9,metalBreak:24}
-const halfSpan=12
+// 试件与支点尺寸用米表示，仅在生成格子时换算为格数。
+const halfSpan=2.4
+export const beamHalfSection=.2
 export function sampleMetalBeam(){
   const cells=[]
-  for(let x=-halfSpan;x<halfSpan;x++)for(let y=0;y<2;y++)for(let z=-1;z<=0;z++){
+  const span=Math.round(halfSpan/pitch),radius=Math.round(beamHalfSection/pitch)
+  for(let x=-span;x<span;x++)for(let y=0;y<2*radius;y++)for(let z=-radius;z<radius;z++){
     cells.push({x,y,z,material:'metal',role:'beam',grain:'x',color:materials.metal.color})
   }
   return cells
@@ -22,6 +26,7 @@ function segment(cells,pivot,angle){
 }
 
 export function bendMetal(cells,p,impact,rule={}){
+  assertPitch(p)
   const {threshold=metalDefaults.metalYield,breakThreshold=metalDefaults.metalBreak,maxAngle=Math.PI/3}=rule
   if(!(threshold>=0&&breakThreshold>threshold))throw Error('断裂速度必须大于屈服速度')
   const straight=()=>({
@@ -56,8 +61,9 @@ export function bendMetal(cells,p,impact,rule={}){
 
 // 金属梁专用的落锤试验。支点顶棱与梁底中心重合，落差从顶棱起算。
 export function anvil(p){
-  const height=8*p,depth=4*p
-  const profile=[[-2*p,0],[2*p,0],[2*p,height-3*p],[0,height],[-2*p,height-3*p]]
+  assertPitch(p)
+  const height=1.6,depth=.8
+  const profile=[[-.4,0],[.4,0],[.4,1],[0,height],[-.4,1]]
   return {profile,height,depth}
 }
 
@@ -75,11 +81,11 @@ export function dropMetal(world,events,cells,p,opts,duration){
     .setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS))
   const beam=world.createRigidBody(R.RigidBodyDesc.dynamic().enabledTranslations(false,true,false)
     .lockRotations().setCcdEnabled(true).setTranslation(0,height+opts.height,0))
-  const half=halfSpan*p/2
-  const box=()=>R.ColliderDesc.cuboid(half,p,p).setDensity(materials.metal.density)
+  const half=halfSpan/2
+  const box=()=>R.ColliderDesc.cuboid(half,beamHalfSection,beamHalfSection).setDensity(materials.metal.density)
     .setFriction(.18).setFrictionCombineRule(R.CoefficientCombineRule.Min)
   const sides=[-1,1].map(sign=>{
-    const center=new Vector3(sign*half,p,0)
+    const center=new Vector3(sign*half,beamHalfSection,0)
     const col=world.createCollider(box().setTranslation(center.x,center.y,0),beam)
     return {center,col,sign}
   })
@@ -106,7 +112,7 @@ export function dropMetal(world,events,cells,p,opts,duration){
           const q=new Quaternion().setFromAxisAngle(axisZ,angle)
           const body=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x,y,z)
             .setRotation(q).setCcdEnabled(true))
-          world.createCollider(box().setTranslation(cells[0].x<0?-half:half,p,0),body)
+          world.createCollider(box().setTranslation(cells[0].x<0?-half:half,beamHalfSection,0),body)
           // 断口保留转速，质心速度取转轴平动加绕轴速度。
           const spin=new Vector3(0,0,angle*60/(metal.end-metal.start))
           const arm=new Vector3().copy(body.worldCom()).sub(beam.translation())
@@ -143,7 +149,7 @@ export function dropMetal(world,events,cells,p,opts,duration){
   for(const {body} of live)for(let i=0;i<body.numColliders();i++){
     const col=body.collider(i),q=col.rotation()
     const up=new Vector3(0,1,0).applyQuaternion(new Quaternion().copy(q).invert())
-    const extent=half*Math.abs(up.x)+p*(Math.abs(up.y)+Math.abs(up.z))
+    const extent=half*Math.abs(up.x)+beamHalfSection*(Math.abs(up.y)+Math.abs(up.z))
     top=Math.max(top,col.translation().y+extent)
     bottom=Math.min(bottom,col.translation().y-extent)
   }

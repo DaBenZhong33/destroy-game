@@ -1,8 +1,11 @@
 import R from '@dimforge/rapier3d-compat'
 import {Vector3,Quaternion} from 'three'
 import assert from 'node:assert/strict'
+import {assertPitch} from './pitch.mjs'
 
 export async function simulate(groups,p,damage=true) {
+  assertPitch(p)
+  const minCells=Math.round(.8/p**3) // 保持原实验的 0.8 立方米撞损门槛。
   await R.init()
   const w=new R.World({x:0,y:-9.81,z:0})
   const ground=w.createCollider(R.ColliderDesc.cuboid(100,.5,100).setTranslation(0,p-.5,0)
@@ -39,7 +42,7 @@ export async function simulate(groups,p,damage=true) {
       assert.ok(pose.every(Number.isFinite))
       track.frames.push(pose)
       angle=Math.max(angle,2*Math.acos(Math.min(1,Math.abs(q.w))))
-      if(body.linvel().y < -5 && track.cells.length>100)falling.push(piece)
+      if(body.linvel().y < -5 && track.cells.length>minCells)falling.push(piece)
     }
     w.step(events)
     const contacts=new Set()

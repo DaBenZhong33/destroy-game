@@ -2,12 +2,14 @@ import {components} from './grid.mjs'
 import {fracture} from './fracture.mjs'
 import {grainAxis,splitBrick,splitMaterial,thresholds} from './materials.mjs'
 import {spallConcrete} from './rebar.mjs'
+import {pitch,assertPitch} from './pitch.mjs'
 
-export const glassDepth=.12
+export const glassDepth=.024/pitch
 
 export function samplePane(){
-  return Array.from({length:48},(_,i)=>({
-    x:i%8-4,y:Math.floor(i/8),z:0,role:'window',material:'glass',color:0x82becd
+  const width=Math.round(1.6/pitch),height=Math.round(1.2/pitch)
+  return Array.from({length:width*height},(_,i)=>({
+    x:i%width-width/2,y:Math.floor(i/width),z:0,role:'window',material:'glass',color:0x82becd
   }))
 }
 
@@ -61,6 +63,7 @@ function shatter(cells,p,hit,rule){
 }
 
 export function damageParts(cells,p,contacts,opts,rule){
+  assertPitch(p)
   if(!opts.damage||cells.length<2||!contacts.length)return [cells]
   if(!rule.glass&&!rule.kind){
     if(opts.kind==='rebarConcrete'&&cells.every(c=>c.material==='concrete'))

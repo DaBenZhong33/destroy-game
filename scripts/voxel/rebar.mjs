@@ -1,8 +1,11 @@
 import {fracture} from './fracture.mjs'
+import {assertPitch,pitch} from './pitch.mjs'
 
 const axes=['x','y','z']
 const key=(x,y,z)=>[x,y,z].join(',')
 const structural=new Set(['column','beam','wall','slab','roof'])
+const slabLayer=Math.round(.2/pitch),slabSpacing=Math.round(1/pitch)
+const wallLayer=Math.round(1.2/pitch),wallSpacing=Math.round(1.6/pitch)
 
 function isStructural(c){
   return c.material==='concrete'&&structural.has(c.role)
@@ -11,11 +14,15 @@ function isStructural(c){
 function mask(c){
   if(!isStructural(c))return 0
   if(c.role==='column'||c.role==='beam')return 7
-  if(c.role==='slab'||c.role==='roof')return (c.z%5===0?1:0)|(c.x%5===0?4:0)
-  return (c.y%6===0?5:0)|(c.x%8===0||c.z%8===0?2:0)
+  if(c.role==='slab'||c.role==='roof'){
+    if(c.y%slabLayer!==0)return 0
+    return (c.z%slabSpacing===0?1:0)|(c.x%slabSpacing===0?4:0)
+  }
+  return (c.y%wallLayer===0?5:0)|(c.x%wallSpacing===0||c.z%wallSpacing===0?2:0)
 }
 
 export function buildRebar(cells,p){
+  assertPitch(p)
   const grid=new Map(cells.map(c=>[key(c.x,c.y,c.z),c]))
   const seen=new Set()
   const bars=[]
@@ -38,7 +45,7 @@ export function buildRebar(cells,p){
       }
       if(line.length>1)bars.push({
         id:'rebar/'+bars.length,axis:axes[axis],cells:line,
-        strength:line.length*1.5,exposed:false,broken:false
+        strength:line.length*p*7.5,exposed:false,broken:false
       })
     }
   }

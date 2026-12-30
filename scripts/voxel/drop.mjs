@@ -5,6 +5,7 @@ import {inspectRebar} from './rebar.mjs'
 import {dropMetal} from './metal.mjs'
 import {regions} from './energy.mjs'
 import {materials} from '../../src/game/engine/materials.ts'
+import {assertPitch} from './pitch.mjs'
 
 function hull(group,p,axis){
   const coords=[]
@@ -27,7 +28,13 @@ function hull(group,p,axis){
 
 const ready=R.init()
 export async function drop(cells,p,opts){
+  assertPitch(p)
   await ready
+  // 堆叠碎块的穿地检查失败时，用更小的物理步长重新求解一次。
+  return simulateDrop(cells,p,opts,4)??simulateDrop(cells,p,opts,2)
+}
+
+function simulateDrop(cells,p,opts,maxStride){
   const world=new R.World({x:0,y:-9.81,z:0})
   const events=new R.EventQueue(true)
   const hz=240
@@ -48,7 +55,7 @@ export async function drop(cells,p,opts){
     }
     const body=world.createRigidBody(desc)
     const rule=materialRule(group,opts,priorRule)
-    const approximate=parent&&group.length<3500&&rule.kind!=='brick'
+    const approximate=parent&&group.length*p**3<28&&rule.kind!=='brick'
     const shape=approximate||rule.axis?hull(group,p,rule.axis):R.ColliderDesc.voxels(
       Int32Array.from(group.flatMap(c=>[c.x,c.y,c.z])),{x:p,y:p,z:p})
     if(rule.kind==='brick')shape.setDensity(materials.brick.density)
@@ -71,7 +78,11 @@ export async function drop(cells,p,opts){
     spawn(cells,0)
     let stride=1
     for(let tick=0;tick<duration*4;tick+=stride){
-      if(impact&&tick%4===0){stride=4;world.timestep=1/60}
+      if(impact&&tick%4===0){
+        // 整楼首撞后的高速接触仍按小步长求解，回放保持每秒 60 帧。
+        stride=cells.length*p**3>=28&&tick/4-impact.step<6?1:maxStride
+        world.timestep=stride/hz
+      }
       for(const piece of live.values()){
         const {body,track}=piece
         if(tick%4===0){
@@ -164,7 +175,11 @@ export async function drop(cells,p,opts){
         top=Math.max(top,v.y+t.y+p/2)
       }
     }
-    if(unassigned.size||!Number.isFinite(bottom)||bottom < -p)throw Error('体素丢失或穿地：'+bottom)
+    if(unassigned.size||!Number.isFinite(bottom))throw Error('体素丢失或坐标无效')
+    if(bottom < -p){
+      if(maxStride===4)return null
+      throw Error('体素穿地：'+bottom)
+    }
     return {tracks,duration,impact,remaining,top,largest,count:live.size,breaks,bondDamage}
   }finally{
     events.free()

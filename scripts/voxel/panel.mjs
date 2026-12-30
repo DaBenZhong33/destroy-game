@@ -6,7 +6,7 @@ import {drop} from './drop.mjs'
 import {samplePane,glassDepth} from './detached.mjs'
 import {sampleMaterial,sampleReinforcedConcrete,thresholds} from './materials.mjs'
 import {buildRebar} from './rebar.mjs'
-import {anvil,bendProgress,metalDefaults,sampleMetalBeam} from './metal.mjs'
+import {anvil,beamHalfSection,bendProgress,metalDefaults,sampleMetalBeam} from './metal.mjs'
 
 const fields=[
   ['metalYield','屈服速度',1,45,.5,'m/s'],['metalBreak','断裂速度',1.5,60,.5,'m/s'],
@@ -41,7 +41,7 @@ form{width:auto;top:auto;bottom:70px;max-height:calc(100dvh - 148px);gap:6px;pad
 footer{bottom:12px}header{flex-wrap:wrap;gap:4px}
 }
 </style>
-<header><div><b>六层楼 · 落地实验</b><small>15298 / 20 厘米网格</small></div><div id="stats"></div></header>
+<header><div><b>六层楼 · 落地实验</b><small>15298 / ${sample.p*100} 厘米网格</small></div><div id="stats"></div></header>
 <form><label>实验对象<select id="scene"><option value="building">六层楼</option><option value="glass">单窗</option><option value="wood">木板</option><option value="brick">砖墙</option><option value="concrete">混凝土</option><option value="rebarConcrete">钢筋混凝土</option><option value="metal">金属梁</option></select></label>
 <section><label>下落高度<select id="height">${heights.map(h=>'<option value="'+h+'">'+h+' 米</option>').join('')}</select></label>
 <button type="button" title="损伤参数" id="settings"></button><label>损伤<input id="damage" type="checkbox"></label></section>
@@ -123,9 +123,10 @@ const steel=new T.MeshPhongMaterial({specular:0xafcad5,shininess:38})
 // 弯折外侧的连接表皮随角度展开，断开后随原刚体一起隐藏。
 const foldMaterial=new T.MeshPhongMaterial({color:0x84969c,side:T.DoubleSide})
 function foldSurface(){
+  const h=beamHalfSection
   const shape=new T.BufferGeometry()
   shape.setAttribute('position',new T.Float32BufferAttribute([
-    0,0,p,-1,1,p,1,1,p,0,0,-p,-1,1,-p,1,1,-p
+    0,0,h,-1,1,h,1,1,h,0,0,-h,-1,1,-h,1,1,-h
   ],3))
   shape.setIndex([0,2,1,3,4,5,1,2,4,4,2,5])
   shape.computeVertexNormals()
@@ -211,7 +212,7 @@ function specimen(group){
             const other=lookup.get([x+ax*d,y+ay*d,z+az*d].join(','))
             return other&&other.brickId!==c.brickId
           }
-          const lo=edge(-1) ? .045 : 0,hi=edge(1) ? .045 : 0
+          const lo=edge(-1) ? .009/p : 0,hi=edge(1) ? .009/p : 0
           const bands=[[lo,1-hi,tint]]
           if(lo)bands.push([0,lo,mortar])
           if(hi)bands.push([1-hi,1,mortar])
@@ -226,7 +227,7 @@ function specimen(group){
             const u=(dx?pos.getZ(k):pos.getX(k))<0?u0:u1
             const v=(dy?pos.getZ(k):pos.getY(k))<0?v0:v1
             verts.push((x+(dx?(dx+1)/2:u))*p,(y+(dy?(dy+1)/2:v))*p,(z+(dz?(dz+1)/2:dx?u:v))*p)
-            uv.push((u+(dx?z:x))/12,(v+(dy?z:y))/8)
+            uv.push((u+(dx?z:x))*p/2.4,(v+(dy?z:y))*p/1.6)
             colors.push(color.r,color.g,color.b)
           }
         }
@@ -236,7 +237,7 @@ function specimen(group){
         const k=geometry.index.getX(j)
         const u=x+.5+pos.getX(k)/p,v=y+.5+pos.getY(k)/p,w=z+.5+pos.getZ(k)/p
         verts.push(u*p,v*p,w*p)
-        uv.push((dx?w:u)/12,(dy?w:v)/8)
+        uv.push((dx?w:u)*p/2.4,(dy?w:v)*p/1.6)
         colors.push(tint.r,tint.g,tint.b)
       }
     }
@@ -369,7 +370,7 @@ function draw(now){
       metal.segments.forEach((part,i)=>{track.mesh.children[i].rotation.z=part.angle*bend})
       const a=metal.angle*bend/2
       track.fold.visible=a>0
-      track.fold.scale.set(2*p*Math.sin(a),2*p*Math.cos(a),1)
+      track.fold.scale.set(2*beamHalfSection*Math.sin(a),2*beamHalfSection*Math.cos(a),1)
     }
     remaining+=track.cells.length
     largest=Math.max(largest,track.cells.length)
@@ -381,7 +382,7 @@ function draw(now){
   const zoomOut=({glass:.6,concrete:.34,brick:.53,wood:.28,rebarConcrete:.28,metal:.20})[opts.kind]??.34
   camera.zoom=1-zoomOut*progress*progress*(3-2*progress)
   camera.updateProjectionMatrix()
-  const focus=metal?fixture.height+p-.5*Math.min(1,progress*4):(opts.pane ? .6 : close ? .8 : 8)
+  const focus=metal?fixture.height+beamHalfSection-.5*Math.min(1,progress*4):(opts.pane ? .6 : close ? .8 : 8)
   const y=focus+(step<impact.step?Math.max(0,falling.mesh.position.y-falling.frames[0][1]+opts.height):0)
   camera.position.y+=y-orbit.target.y
   orbit.target.y=y
@@ -409,7 +410,7 @@ function draw(now){
   }
   const setting=metal?'中央支点':opts.mutual?'互撞复裂 '+mutual+' 次':'仅撞地断裂'
   const speed=metal&&step<impact.step?'':('首撞 '+impact.speed.toFixed(2)+' m/s · ')
-  const stats=opts.height+' 米 · '+(opts.damage?setting:'损伤关闭')+'<small>'+speed+count+' 块 · '+remaining+' 格</small>'
+  const stats=opts.height+' 米 · '+(opts.damage?setting:'损伤关闭')+(' · '+p*100+' 厘米网格')+'<small>'+speed+count+' 块 · '+remaining+' 格</small>'
   if($('#stats').innerHTML!==stats)$('#stats').innerHTML=stats
   $('time').textContent=(frame/60).toFixed(1)+' 秒'
   renderer.render(scene,camera)
