@@ -26,6 +26,17 @@ function hull(group,p,axis){
     .setMass(group.length*p**3).setFriction(.55)
 }
 
+function voxelShape(group,p){
+  const coords=new Int32Array(group.length*3)
+  let i=0
+  for(const c of group){
+    coords[i++]=c.x
+    coords[i++]=c.y
+    coords[i++]=c.z
+  }
+  return R.ColliderDesc.voxels(coords,{x:p,y:p,z:p})
+}
+
 const ready=R.init()
 export async function drop(cells,p,opts){
   assertPitch(p)
@@ -56,8 +67,7 @@ function simulateDrop(cells,p,opts,maxStride){
     const body=world.createRigidBody(desc)
     const rule=materialRule(group,opts,priorRule)
     const approximate=parent&&group.length*p**3<28&&rule.kind!=='brick'
-    const shape=approximate||rule.axis?hull(group,p,rule.axis):R.ColliderDesc.voxels(
-      Int32Array.from(group.flatMap(c=>[c.x,c.y,c.z])),{x:p,y:p,z:p})
+    const shape=approximate||rule.axis?hull(group,p,rule.axis):voxelShape(group,p)
     if(rule.kind==='brick')shape.setDensity(materials.brick.density)
     const col=world.createCollider(shape.setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS),body)
     if(parent){
@@ -89,6 +99,7 @@ function simulateDrop(cells,p,opts,maxStride){
           const t=body.translation(),q=body.rotation()
           track.frames.push([t.x,t.y,t.z,q.x,q.y,q.z,q.w])
         }
+        if(impact&&(!opts.damage||opts.mutual===false&&(track.cells.length<2||tick<piece.eligible)))continue
         piece.velocity=body.linvel()
         piece.spin=body.angvel()
         piece.center=body.worldCom()
@@ -100,7 +111,8 @@ function simulateDrop(cells,p,opts,maxStride){
         const a=live.get(e.collider1()),b=live.get(e.collider2())
         if(!a||!b){
           const target=a??b
-          if(target&&!contacts.has(target))contacts.set(target,{other:null,speed:0})
+          if(target&&(!impact||opts.damage&&target.track.cells.length>=2&&tick>=target.eligible)
+              &&!contacts.has(target))contacts.set(target,{other:null,speed:0})
           return
         }
         if(!opts.damage||opts.mutual===false)return
@@ -139,7 +151,7 @@ function simulateDrop(cells,p,opts,maxStride){
         if(!points.length)continue
         const selected=regions(points,center,opts.zones)
         impact??={speed:selected[0].speed,step:Math.ceil((tick+1)/4),zones:selected.length}
-        if(!opts.damage)continue
+        if(!opts.damage||!selected.some(pt=>pt.speed>piece.rule.threshold))continue
         const inv=new Quaternion().copy(body.rotation()).invert()
         for(const point of selected)point.sub(body.translation()).applyQuaternion(inv)
         const bonds=piece.rule.broken,prior=bonds?.size

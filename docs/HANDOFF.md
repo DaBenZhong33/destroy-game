@@ -1,10 +1,10 @@
 # 开发交接
 
-[十厘米统一格距复测](milestones/V2.14.md#十厘米统一格距复测)已通过。运行 `node scripts/voxel/six.mjs --lab` 重跑七档并生成 `checks/drop.html`，追加 `--build-only` 可只生成页面。用 `node scripts/voxel/check-drop.mjs` 验证桌面和手机视口。整楼模拟在本机预计算，部分组合需重算一次。旧的 20 厘米结果不再作为验收基准。
+[落地实验性能优化](milestones/V2.14.md#落地实验性能优化)已通过。运行 `node scripts/voxel/six.mjs --lab` 重跑七档并生成 `checks/drop.html`，追加 `--build-only` 仅预计算默认组并生成页面。用 `node scripts/voxel/check-drop.mjs` 验证桌面和手机视口。改物理规则后重新构建页面。改参数仍需等待求解，后续优先检查互撞接触和碎片绘制开销。
 
 [M5 金属梁弯折](milestones/V2.14.md#金属梁弯折)已完成中央支点试件。运行 `node scripts/voxel/six.mjs --lab --build-only`，打开 `checks/drop.html` 选“金属梁”，对照 1、10、50 米。用 `node scripts/voxel/check-drop.mjs` 复测调参和回放。弯折前后只有一个受导向的刚体，断后两段自由运动。
 
-下一步建议回到 [M4 钢筋混凝土试件](milestones/V2.14.md#钢筋混凝土隔离实验)，验证剥落后未断钢筋能否连接两侧、弯折悬挂并停稳，断筋后再释放。当前钢筋仅记录连接状态，尚未进入六层楼正式资产和存档。
+按用户决定撤掉 M6 钢筋悬挂。保留简化配筋和 [M4 钢筋混凝土试件](milestones/V2.14.md#钢筋混凝土隔离实验)，不继续追加悬挂关节。
 
 运行 `node scripts/voxel/six.mjs --lab` 后在 checks/drop.html 选砖墙。对照 5、10、20 米，分辨[裂缝、整砖和砖内破碎](milestones/V2.14.md#砖墙弱连接)。断面记录只保留在本次模拟，尚未接入存档或实楼砖墙。
 

@@ -1,4 +1,4 @@
-import {components} from './grid.mjs'
+import {components,gridKey as key} from './grid.mjs'
 import {pitch,assertPitch} from './pitch.mjs'
 
 const strength={glass:.15,wood:.45,brick:.8,metal:3,concrete:1}
@@ -21,7 +21,6 @@ export function bridge(parts,p,contacts,opts){
     return i
   }
   const owners=new Map()
-  const key=(x,y,z)=>[x,y,z].join(',')
   for(const [i,part] of parts.entries())for(const c of part){
     const mask=bars(c)
     if(mask)owners.set(key(c.x,c.y,c.z),{i,c,mask})
@@ -51,14 +50,22 @@ export function fracture(cells,p,contacts,opts){
   const active=contacts.filter(a=>a.speed>opts.threshold)
   if(!active.length)return [cells]
   const near=[],far=[]
+  const byMaterial=new Map()
   let energy=0
   for(const c of cells){
-    const resistance=(strength[c.material]??1)*opts.resistance
+    let loads=byMaterial.get(c.material)
+    if(!loads){
+      const resistance=(strength[c.material]??1)*opts.resistance
+      loads=active.map(a=>(a.speed**2-opts.threshold**2)*opts.sensitivity/resistance)
+      byMaterial.set(c.material,loads)
+    }
+    const x=(c.x+.5)*p,y=(c.y+.5)*p,z=(c.z+.5)*p
     let local=0
-    for(const a of active){
-      const d2=((c.x+.5)*p-a.x)**2+((c.y+.5)*p-a.y)**2+((c.z+.5)*p-a.z)**2
-      const excess=(a.speed**2-opts.threshold**2)*opts.sensitivity/resistance
-      if(d2<excess*1.56)local=Math.max(local,excess)
+    for(let i=0;i<active.length;i++){
+      const excess=loads[i]
+      if(excess<=local)continue
+      const a=active[i]
+      if((x-a.x)**2+(y-a.y)**2+(z-a.z)**2<excess*1.56)local=excess
     }
     if(local){near.push(c);energy+=local}
     else far.push(c)

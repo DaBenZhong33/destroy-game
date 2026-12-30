@@ -6,10 +6,25 @@ const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swi
 try{
   for(const [width,height] of [[1200,800],[390,844]]){
     const page=await browser.newPage({viewport:{width,height}})
+    await page.addInitScript(()=>{
+      const gl=WebGL2RenderingContext.prototype
+      window.triangles=0
+      for(const name of ['drawArrays','drawElements','drawElementsInstanced']){
+        const original=gl[name]
+        gl[name]=function(...args){
+          if(args[0]===this.TRIANGLES)
+            window.triangles+=(name==='drawArrays'?args[2]:args[1])*(name==='drawElementsInstanced'?args[4]:1)/3
+          return original.apply(this,args)
+        }
+      }
+    })
     const errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     await page.goto(new URL('../../checks/drop.html',import.meta.url).href)
     await page.waitForSelector('#stats small',{timeout:60000})
+    const initial=await page.evaluate(()=>({ms:Math.round(performance.now()),triangles:window.triangles}))
+    console.log(width,'首帧',initial)
+    assert.ok(initial.triangles>0&&initial.triangles<2000000)
     const capture=async name=>{
       const {data}=PNG.sync.read(await page.screenshot({path:'checks/drop'+width+name+'.png'}))
       let dark=0
@@ -19,6 +34,13 @@ try{
     }
     assert.match(await page.locator('#stats').textContent(),/10 厘米网格/)
     const before=await capture('start')
+    // 不能只检测页面背景和面板，实例矩阵格式错误会让不透明外墙完全消失。
+    let wall=0
+    for(let i=0;i<before.length;i+=4)
+      if(before[i]>before[i+2]+10&&before[i]<180)wall++
+    assert.ok(wall>width*height*.025,'六层楼外墙未显示')
+    await page.waitForTimeout(150)
+    assert.equal(await page.evaluate(()=>window.triangles),initial.triangles)
     await page.click('#play')
     await page.waitForFunction(()=>Number(document.querySelector('#seek').value)>10)
     await page.locator('#seek').press('End')

@@ -3,6 +3,8 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {createElement,Play,Pause,RotateCcw,SlidersHorizontal} from 'lucide'
 import {defaults,heights} from './energy.mjs'
 import {drop} from './drop.mjs'
+import {matchesPreset,readReplay} from './replay.mjs'
+import {exteriorMesh} from './surface.mjs'
 import {samplePane,glassDepth} from './detached.mjs'
 import {sampleMaterial,sampleReinforcedConcrete,thresholds} from './materials.mjs'
 import {buildRebar} from './rebar.mjs'
@@ -103,12 +105,14 @@ function setThreshold(){
 }
 form.oninput=read
 reset()
-const {p,packed}=sample
-const cells=packed.map(([x,y,z,color,material,role])=>({x,y,z,color,material,role}))
+const {p}=sample
+const building=readReplay(sample.data)
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(39,1,.1,600)
 const renderer=new T.WebGLRenderer({antialias:true})
 document.body.prepend(renderer.domElement)
 const orbit=new OrbitControls(camera,renderer.domElement)
+let dirty=true
+orbit.addEventListener('change',()=>{dirty=true})
 orbit.maxPolarAngle=Math.PI*.49
 scene.background=new T.Color(0xe3eeef)
 scene.fog=new T.Fog(0xe3eeef,105,240)
@@ -119,6 +123,7 @@ ground.rotation.x=-Math.PI/2
 ground.position.y=-.01
 scene.add(light,new T.HemisphereLight(0xffffff,0xc2cee0,1.6),ground,new T.GridHelper(360,180,0x719e99,0x9bb3b0))
 const geometry=new T.BoxGeometry(p,p,p),surface=new T.MeshLambertMaterial()
+const exterior=new T.MeshLambertMaterial({vertexColors:true})
 const steel=new T.MeshPhongMaterial({specular:0xafcad5,shininess:38})
 // 弯折外侧的连接表皮随角度展开，断开后随原刚体一起隐藏。
 const foldMaterial=new T.MeshPhongMaterial({color:0x84969c,side:T.DoubleSide})
@@ -259,7 +264,11 @@ function mesh(track){
       track.fold=foldSurface()
       obj.add(track.fold)
     }else obj.add(opaque(other,steel))
-  }else if(other.length)obj.add(other[0].role==='sample'?specimen(other):opaque(other))
+  }else if(other.length){
+    if(other[0].role==='sample')obj.add(specimen(other))
+    else if(other.length>=2048)obj.add(exteriorMesh(other,p,exterior))
+    else obj.add(opaque(other))
+  }
   if(windows.length)obj.add(glazing(windows,axis))
   if(result?.opts.kind==='rebarConcrete'&&other.length){
     const material=new T.LineBasicMaterial({color:0xc86532,transparent:true,opacity:.8,depthTest:false})
@@ -278,6 +287,7 @@ function mesh(track){
 }
 let result,frame=0,last=0,playing=false
 function resize(){
+  dirty=true
   const narrow=innerWidth<=860||innerHeight<=650
   camera.aspect=innerWidth/innerHeight
   const ratio=innerHeight/(innerWidth-(narrow?0:290))
@@ -300,6 +310,7 @@ function resize(){
 window.onresize=resize
 resize()
 function pause(value){
+  dirty=true
   playing=!value
   play.title=playing?'暂停':'播放'
   play.replaceChildren(createElement(playing?Pause:Play))
@@ -316,10 +327,11 @@ async function simulate(autoplay){
   run.textContent='计算中…'
   await new Promise(resolve=>setTimeout(resolve,40))
   try{
+    const {cells,replay}=await building
     const source=opts.kind==='rebarConcrete'?sampleReinforcedConcrete():
       opts.kind==='metal'?sampleMetalBeam():
       opts.kind in thresholds?sampleMaterial(opts.kind):opts.pane?samplePane():cells
-    const next=await drop(source,p,opts)
+    const next=matchesPreset(opts)?replay:await drop(source,p,opts)
     const switchMode=result?.opts.kind!==opts.kind
     for(const track of result?.tracks??[]){
       scene.remove(track.mesh)
@@ -327,6 +339,7 @@ async function simulate(autoplay){
         if(obj.isInstancedMesh)obj.dispose()
         if(obj.geometry&&obj.geometry!==geometry)obj.geometry.dispose()
       })
+      delete track.mesh
     }
     result=next
     result.opts=opts
@@ -346,7 +359,7 @@ $('#reset').onclick=()=>{reset();simulate(false)}
 const toPosition=new T.Vector3(),toRotation=new T.Quaternion()
 function draw(now){
   requestAnimationFrame(draw)
-  if(!result)return
+  if(!result||(!playing&&!dirty))return
   if(playing)frame=Math.min(+seek.max,frame+Math.max(0,now-last)*.06)
   last=now
   if(frame>=+seek.max&&playing)pause(true)
@@ -414,6 +427,7 @@ function draw(now){
   if($('#stats').innerHTML!==stats)$('#stats').innerHTML=stats
   $('time').textContent=(frame/60).toFixed(1)+' 秒'
   renderer.render(scene,camera)
+  dirty=false
 }
 requestAnimationFrame(draw)
 simulate(false)

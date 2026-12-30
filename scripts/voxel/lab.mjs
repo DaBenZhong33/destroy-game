@@ -3,12 +3,17 @@ import assert from 'node:assert/strict'
 import {build} from 'esbuild'
 import {heights,defaults} from './energy.mjs'
 import {drop} from './drop.mjs'
+import {gzipSync} from 'node:zlib'
+import {packReplay,preset} from './replay.mjs'
 
 export async function run(cells,p){
+  let initial
   console.log(new Set(cells.map(c=>c.material)))
   if(!process.argv.includes('--build-only')){
     for(const height of heights){
-      const {impact,remaining,count,top,largest,tracks,breaks}=await drop(cells,p,{...defaults,height})
+      const result=await drop(cells,p,{...preset,height})
+      if(height===preset.height)initial=result
+      const {impact,remaining,count,top,largest,tracks,breaks}=result
       console.log(height,impact.speed.toFixed(2),remaining,count,top.toFixed(1),largest)
       assert.ok(Math.abs(impact.speed-Math.sqrt(19.62*height))<.3)
       assert.equal(remaining,cells.length)
@@ -40,7 +45,8 @@ export async function run(cells,p){
   }
   if(process.argv.includes('--measure'))return
   const bundle=await build({entryPoints:['scripts/voxel/panel.mjs'],bundle:true,minify:true,write:false})
-  const packed=cells.map(c=>[c.x,c.y,c.z,c.color,c.material,c.role])
+  initial??=await drop(cells,p,preset)
+  const data=gzipSync(JSON.stringify(packReplay(cells,initial)),{level:1}).toString('base64')
   await mkdir('checks',{recursive:true})
-  await writeFile('checks/drop.html','<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>六层楼 · 落地实验</title><body><script>const sample='+JSON.stringify({p,packed})+';'+bundle.outputFiles[0].text+'</script>')
+  await writeFile('checks/drop.html','<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>六层楼 · 落地实验</title><body><script>const sample='+JSON.stringify({p,data})+';'+bundle.outputFiles[0].text+'</script>')
 }
