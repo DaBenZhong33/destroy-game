@@ -1,6 +1,6 @@
 # 当前进度
 
-已确认 [D-12 统一基础体素尺寸](modules/teardown-destruction.md#统一基础体素尺寸)。具体边长待选定，跨材料一致性列入 T1，尚未验收。
+已按 [D-12 统一基础体素尺寸](modules/teardown-destruction.md#统一基础体素尺寸)锁定边长 10 厘米。跨材料一致性列入 T1，正式试玩尚未验收。
 
 **[V2.14 任务表](milestones/V2.14.md#任务表)已排入 T0 至 T6，下一项为 T0 规则隔离。** [体素破坏方案](modules/teardown-destruction.md)已整理，七项均待开始。当前试玩仍使用原承重逻辑。T6 完成后继续 NYC-040 至 042。
 
