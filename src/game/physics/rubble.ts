@@ -10,6 +10,7 @@ import {assemblyId, clusters, roadside} from '../destruction/assemblies.ts';
 import {materials} from '../engine/materials.ts';
 import {sourceSlice} from '../world/awning.ts';
 import {bladePart} from '../world/blade.ts';
+import {fractureByMaterial, materialRule} from '../destruction/materialRules.ts';
 import type {WorldState} from '../world/state.ts';
 import type {ApartmentPart as Part} from '../world/apartment.ts';
 import type {DebrisSave} from '../persistence/snapshot.ts';
@@ -378,6 +379,19 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     if (box.protected) return false;
     const frame=d.boxes.find(bearingMember);
     if (!frame && (!structural(box) || box.grid)) {
+      // 木材和砖墙的碰撞裂解保留全部原盒，先按材质规则分组，
+      // 让新碎片继续拥有碰撞体并可再次受击。玻璃沿用接触处发射碎片的路径。
+      const rule = materialRule(d.boxes);
+      if (rule.pure && (rule.response === 'wood' || rule.response === 'brick') &&
+          speed > rule.threshold) {
+        const local = point.clone().applyMatrix4(d.inverse);
+        const axis = rule.grain ?? 'y';
+        const children = fractureByMaterial(d.boxes, speed, local[axis]);
+        if (children.length > 1) {
+          replace(d, children, d.level);
+          return true;
+        }
+      }
       const threshold = {glass:6, wood:95, fabric:160, metal:350, concrete:220, brick:150}[box.material];
       if (d.level > 0 || energy < threshold) return false;
       // 求解后接触点可能已在表面之外，将它投回实际接触的子件，避免削掉整组的第一件。
@@ -393,6 +407,8 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     }
     const available=frame ? fragmentLimit-(fragments.get(assemblyId(frame.id))??0)+Number(d.level>0) : 491-debris.size;
     if (d.level >= 2 || d.span <= 1.45 || available<2 || d.boxes.some(b=>b.protected || b.grid)) return false;
+    // 金属梁低速保持原形，达到断裂阈值后才进入两段碰撞分离。
+    if (frame && materialRule([frame]).response === 'metal-beam' && (speed < 30 || energy < 2100)) return false;
     const concrete = (frame??box).material === 'concrete';
     if (speed < (concrete ? 4.6 : 3.8) + d.level * 1.6 || energy < (concrete ? 1700 : 950)) return false;
     const children = cleave(d.boxes,point.clone().applyMatrix4(d.inverse));

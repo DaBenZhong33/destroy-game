@@ -21,8 +21,11 @@ const keywords: [MaterialId,RegExp][] = [
 export function inferMaterial(mesh:Mesh, source:Material): MeshRule {
   const m = source as MeshStandardMaterial;
   const match = (text:string) => keywords.find(([,re])=>re.test(text))?.[0];
-  const material = match(source.name) ?? match(mesh.name) ??
+  const named = match(source.name) ?? match(mesh.name);
+  const material = named ??
     (m.transparent && m.opacity < .85 ? 'glass' : m.metalness>.55 ? 'metal' : 'concrete');
+  const materialSource = named ? 'name' : m.transparent && m.opacity < .85 ? 'transparent' :
+    m.metalness>.55 ? 'metalness' : 'default';
   const color = m.color?.getHex();
-  return {material, color:color == null || color===0xffffff ? materials[material].color : color};
+  return {material, materialSource, color:color == null || color===0xffffff ? materials[material].color : color};
 }

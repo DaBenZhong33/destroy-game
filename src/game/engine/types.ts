@@ -6,6 +6,7 @@ export type BuildingRole = 'foundation' | 'ground' | 'wall' | 'column' | 'beam' 
 export type MeshRule = {
   material: MaterialId;
   color: number;
+  materialSource?: 'name' | 'transparent' | 'metalness' | 'default' | 'scene-default' | 'explicit';
   anchor?: boolean;
   protected?: boolean;
 };
