@@ -41,21 +41,22 @@ try{
     for(let i=0;i<broken.length;i+=4)if(Math.abs(intact[i]-broken[i])>20)moved++
     assert.ok(moved>width*height*.01)
     assert.match(await stats.textContent(),/\d{2} 块 · 48 格/)
-    for(const [kind,title] of [['wood','木板'],['brick','砖墙'],['concrete','混凝土']]){
+    for(const [kind,title] of [['wood','木板'],['brick','砖墙'],['concrete','混凝土'],['rebarConcrete','钢筋混凝土']]){
       await page.selectOption('#scene',kind)
       await page.waitForSelector('header b:has-text("'+title+'")')
       await page.waitForSelector('#stats:has-text("192 格")')
       const threshold=page.locator('#materialThreshold')
-      assert.equal(+await threshold.inputValue(),thresholds[kind])
+      if(kind!=='rebarConcrete')assert.equal(+await threshold.inputValue(),thresholds[kind])
       const initial=await capture(kind+'-initial')
       await page.locator('#seek').press('End')
-      await page.waitForFunction(()=>/断裂 [1-9]|灰缝 [1-9]/.test(document.querySelector('header small').textContent))
+      await page.waitForFunction(()=>/断裂 [1-9]|灰缝 [1-9]|钢筋暴露 [1-9]/.test(document.querySelector('header small').textContent))
       const final=await capture(kind+'-fallen')
       let diff=0
       for(let i=0;i<final.length;i+=4)if(Math.abs(initial[i]-final[i])>20)diff++
       assert.ok(diff>width*height*.01)
       console.log(width,kind,await stats.textContent())
       assert.match(await stats.textContent(),/· [2-9]\d* 块 · 192 格/)
+      if(kind==='rebarConcrete')assert.match(await page.locator('header b + small').textContent(),/钢筋暴露 [1-9]/)
       if(kind==='brick'){
         const counts=page.locator('header b + small')
         assert.match(await counts.textContent(),/砖体 0$/)
@@ -75,7 +76,8 @@ try{
       await page.waitForSelector('#run:enabled')
       await page.locator('#seek').press('End')
       await page.waitForFunction(()=>document.querySelector('#seek').value===document.querySelector('#seek').max)
-      assert.match(await stats.textContent(),/· 1 块 · 192 格/)
+      if(kind==='rebarConcrete')assert.match(await stats.textContent(),/· [12] 块 · 192 格/)
+      else assert.match(await stats.textContent(),/· 1 块 · 192 格/)
     }
     await page.selectOption('#scene','building')
     await page.waitForSelector('header b:has-text("六层楼")')

@@ -1,6 +1,7 @@
 import {components} from './grid.mjs'
 import {fracture} from './fracture.mjs'
 import {grainAxis,splitBrick,splitMaterial,thresholds} from './materials.mjs'
+import {spallConcrete} from './rebar.mjs'
 
 export const glassDepth=.12
 
@@ -61,7 +62,11 @@ function shatter(cells,p,hit,rule){
 
 export function damageParts(cells,p,contacts,opts,rule){
   if(!opts.damage||cells.length<2||!contacts.length)return [cells]
-  if(!rule.glass&&!rule.kind)return fracture(cells,p,contacts,opts)
+  if(!rule.glass&&!rule.kind){
+    if(opts.kind==='rebarConcrete'&&cells.every(c=>c.material==='concrete'))
+      return spallConcrete(cells,p,contacts,{...opts,rebarThreshold:opts.rebarThreshold}).parts
+    return fracture(cells,p,contacts,opts)
+  }
   if(rule.kind==='brick')return splitBrick(cells,p,contacts,rule)
   const hit=contacts.reduce((a,b)=>a.speed>b.speed?a:b)
   if(rule.kind)return splitMaterial(cells,p,hit,rule)

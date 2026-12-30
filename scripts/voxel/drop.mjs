@@ -1,6 +1,7 @@
 import R from '@dimforge/rapier3d-compat'
 import {Quaternion,Vector3} from 'three'
 import {materialRule,damageParts,glassDepth} from './detached.mjs'
+import {inspectRebar} from './rebar.mjs'
 import {regions} from './energy.mjs'
 import {materials} from '../../src/game/engine/materials.ts'
 
@@ -130,6 +131,8 @@ export async function drop(cells,p,opts){
         for(const point of selected)point.sub(body.translation()).applyQuaternion(inv)
         const bonds=piece.rule.broken,prior=bonds?.size
         const parts=damageParts(track.cells,p,selected,opts,piece.rule)
+        const rebar=opts.kind==='rebarConcrete'?inspectRebar(track.cells,parts,p,selected,
+          {...opts,rebarThreshold:opts.rebarThreshold??24}):null
         if(bonds&&bonds.size>prior){
           const lost=[...bonds.values()].slice(prior)
           const brick=lost.filter(kind=>kind==='brick').length
@@ -137,7 +140,8 @@ export async function drop(cells,p,opts){
         }
         if(parts.length===1)continue
         breaks.push({step:Math.ceil((tick+stride)/4),mutual:!!event.other,parts:parts.length,
-          glass:piece.rule.glass,size:track.cells.length})
+          glass:piece.rule.glass,size:track.cells.length,
+          rebarExposed:rebar?.exposed.length??0,rebarBroken:rebar?.broken.length??0})
         for(const group of parts)spawn(group,tick+stride,body,track.step===0?velocity:null,piece.rule)
         live.delete(col.handle)
         world.removeRigidBody(body)

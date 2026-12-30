@@ -28,6 +28,10 @@ export function sampleMaterial(kind){
   return cells
 }
 
+export function sampleReinforcedConcrete(){
+  return sampleMaterial('concrete').map(c=>({...c,role:'slab'}))
+}
+
 const axes=['x','y','z']
 const extent=(cells,k)=>cells.reduce(([lo,hi],c)=>[Math.min(lo,c[k]),Math.max(hi,c[k])],[Infinity,-Infinity])
 export function grainAxis(cells){

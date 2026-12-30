@@ -4,12 +4,13 @@ import {createElement,Play,Pause,RotateCcw,SlidersHorizontal} from 'lucide'
 import {defaults,heights} from './energy.mjs'
 import {drop} from './drop.mjs'
 import {samplePane,glassDepth} from './detached.mjs'
-import {sampleMaterial,thresholds} from './materials.mjs'
+import {sampleMaterial,sampleReinforcedConcrete,thresholds} from './materials.mjs'
+import {buildRebar} from './rebar.mjs'
 
 const fields=[
   ['materialThreshold','材料阈值',.5,45,.1,'m/s'],
   ['brickStrength','砖体强度倍率',1.1,5,.1,'倍'],
-  ['glassThreshold','玻璃阈值',.5,45,.1,'m/s'],
+  ['glassThreshold','玻璃阈值',.5,45,.1,'m/s'],['rebarThreshold','钢筋断裂阈值',5,60,1,'m/s'],
   ['threshold','断裂阈值',1,45,.5,'m/s'],['sensitivity','破碎强度',.2,3,.1,'倍'],
   ['budget','单次分区上限',10,180,5,'区'],['zones','接触区域',1,16,1,'处'],
   ['resistance','材料抗性',.2,4,.1,'倍'],['cooldown','冷却时间',0,.5,.05,'秒']
@@ -39,7 +40,7 @@ footer{bottom:12px}header{flex-wrap:wrap;gap:4px}
 }
 </style>
 <header><div><b>六层楼 · 落地实验</b><small>15298 / 20 厘米网格</small></div><div id="stats"></div></header>
-<form><label>实验对象<select id="scene"><option value="building">六层楼</option><option value="glass">单窗</option><option value="wood">木板</option><option value="brick">砖墙</option><option value="concrete">混凝土</option></select></label>
+<form><label>实验对象<select id="scene"><option value="building">六层楼</option><option value="glass">单窗</option><option value="wood">木板</option><option value="brick">砖墙</option><option value="concrete">混凝土</option><option value="rebarConcrete">钢筋混凝土</option></select></label>
 <section><label>下落高度<select id="height">${heights.map(h=>'<option value="'+h+'">'+h+' 米</option>').join('')}</select></label>
 <button type="button" title="损伤参数" id="settings"></button><label>损伤<input id="damage" type="checkbox"></label></section>
 <div id="more"><section><label>钢筋连接<input type="checkbox" id="rebar"></label><label>互撞复裂<input type="checkbox" id="mutual" checked></label></section>${fields.map(([key,title,min,max,step])=>'<label for="'+key+'">'+title+'<output></output></label><input type="range" id="'+key+'" min="'+min+'" max="'+max+'" step="'+step+'">').join('')}</div>
@@ -54,9 +55,9 @@ function read(){
   const kind=$('#scene').value
   const opts={height:+$('#height').value,damage:$('#damage').checked,pane:kind==='glass',kind}
   $('#mutual').disabled=!opts.damage
-  $('#rebar').disabled=!opts.damage||kind!=='building'
-  $('#rebar').parentElement.style.display=kind==='building'?'':'none'
-  opts.rebar=kind==='building'&&$('#rebar').checked
+  $('#rebar').disabled=!opts.damage||!['building','rebarConcrete'].includes(kind)
+  $('#rebar').parentElement.style.display=['building','rebarConcrete'].includes(kind)?'':'none'
+  opts.rebar=kind==='rebarConcrete'||(kind==='building'&&$('#rebar').checked)
   opts.mutual=opts.damage&&$('#mutual').checked
   for(const [key,,,,,unit] of fields){
     const input=$('#'+key)
@@ -69,6 +70,7 @@ function read(){
     input.previousElementSibling.querySelector('output').value=input.value+' '+unit
     input.disabled=!opts.damage
     const hidden=opts.pane?!['glassThreshold','resistance'].includes(key):
+      kind==='rebarConcrete'?!['rebarThreshold','threshold','sensitivity','budget','zones','resistance','cooldown'].includes(key):
       kind in thresholds?!['materialThreshold','brickStrength','resistance','cooldown','zones'].includes(key):key==='materialThreshold'
     input.style.display=input.previousElementSibling.style.display=hidden?'none':''
   }
@@ -218,6 +220,18 @@ function mesh(group,axis){
   for(const c of group)(c.material==='glass'?windows:other).push(c)
   if(other.length)obj.add(other[0].role==='sample'?specimen(other):opaque(other))
   if(windows.length)obj.add(glazing(windows,axis))
+  if(result?.opts.kind==='rebarConcrete'&&other.length){
+    const material=new T.LineBasicMaterial({color:0xc86532,transparent:true,opacity:.8,depthTest:false})
+    const positions=[]
+    for(const bar of buildRebar(other,p))for(let i=1;i<bar.cells.length;i++){
+      const a=bar.cells[i-1],b=bar.cells[i]
+      positions.push((a.x+.5)*p,(a.y+.5)*p,(a.z+.5)*p,
+        (b.x+.5)*p,(b.y+.5)*p,(b.z+.5)*p)
+    }
+    const geometry=new T.BufferGeometry()
+    geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+    obj.add(new T.LineSegments(geometry,material))
+  }
   scene.add(obj)
   return obj
 }
@@ -226,13 +240,13 @@ function resize(){
   const narrow=innerWidth<=860||innerHeight<=650
   camera.aspect=innerWidth/innerHeight
   const ratio=innerHeight/(innerWidth-(narrow?0:290))
-  const close=result?.opts.kind in thresholds
+  const close=result?.opts.kind in thresholds||result?.opts.kind==='rebarConcrete'
   scene.fog.near=result?.opts.pane||close?10:105
   scene.fog.far=result?.opts.pane||close?32:240
   if(result?.opts.pane)camera.position.set(.35,.52,1).normalize().multiplyScalar(Math.max(3.3,3.5*ratio))
-  else if(close)camera.position.set(.42,.44,1).normalize().multiplyScalar(Math.max(4.8,5.1*ratio))
+  else if(close)camera.position.set(.42,.44,1).normalize().multiplyScalar(Math.max(narrow?5:4.8,5.1*ratio))
   else camera.position.set(1,.59,1).normalize().multiplyScalar(Math.max(narrow?62:56,60*ratio))
-  orbit.target.set(0,0,0)
+  orbit.target.set(close?-.5:0,0,0)
   camera.setViewOffset(innerWidth,innerHeight,narrow?0:-124,narrow?68:0,innerWidth,innerHeight)
   camera.updateProjectionMatrix()
   renderer.setSize(innerWidth,innerHeight)
@@ -257,7 +271,8 @@ async function simulate(autoplay){
   run.textContent='计算中…'
   await new Promise(resolve=>setTimeout(resolve,40))
   try{
-    const source=opts.kind in thresholds?sampleMaterial(opts.kind):opts.pane?samplePane():cells
+    const source=opts.kind==='rebarConcrete'?sampleReinforcedConcrete():
+      opts.kind in thresholds?sampleMaterial(opts.kind):opts.pane?samplePane():cells
     const next=await drop(source,p,opts)
     const switchMode=result?.opts.kind!==opts.kind
     for(const track of result?.tracks??[]){
@@ -309,8 +324,8 @@ function draw(now){
   const {opts,impact}=result
   const falling=result.tracks[0]
   const progress=Math.min(1,Math.max(0,(frame-impact.step)/130))
-  const close=opts.kind in thresholds
-  const zoomOut=({glass:.6,concrete:.64,brick:.53,wood:.28})[opts.kind]??.34
+  const close=opts.kind in thresholds||opts.kind==='rebarConcrete'
+  const zoomOut=({glass:.6,concrete:.34,brick:.53,wood:.28,rebarConcrete:.28})[opts.kind]??.34
   camera.zoom=1-zoomOut*progress*progress*(3-2*progress)
   camera.updateProjectionMatrix()
   const y=(opts.pane ? .6 : close ? .8 : 8)+(step<impact.step?Math.max(0,falling.mesh.position.y-falling.frames[0][1]+opts.height):0)
@@ -319,7 +334,10 @@ function draw(now){
   orbit.update()
   const mutual=result.breaks.filter(b=>b.mutual&&b.step<=step).length
   const glassBreaks=result.breaks.filter(b=>b.glass&&b.step<=step).length
-  const mode=close?'断裂 '+result.breaks.filter(b=>b.step<=step).length+' 次':
+  const exposed=result.breaks.filter(b=>b.step<=step).reduce((n,b)=>n+b.rebarExposed,0)
+  const brokenBars=result.breaks.filter(b=>b.step<=step).reduce((n,b)=>n+b.rebarBroken,0)
+  const mode=opts.kind==='rebarConcrete'?'钢筋暴露 '+exposed+' · 断裂 '+brokenBars:
+    close?'断裂 '+result.breaks.filter(b=>b.step<=step).length+' 次':
     opts.pane?'玻璃破碎 '+glassBreaks+' 次':opts.rebar?'有配筋':'无配筋'
   $('header small').textContent=mode+' · 最大块 '+Math.round(largest*100/remaining)+'%'
   if(opts.kind==='brick'){
