@@ -3,8 +3,9 @@
 **下一步从 [P1 物理求解优化](milestones/V2.14.md#任务表) 开始。** 在主工作树的 [drop.mjs](../scripts/voxel/drop.mjs) 中分项测量六层楼默认 10 米组，复核本机 8.73 秒基线。分别记录碰撞与刚体求解、损伤判定、连通分组、碰撞体重建和轨迹记录耗时。用同机同输入对比优化前后结果。
 
 - 运行 `node scripts/voxel/six.mjs --lab --measure` 复测七档落差和对照组。去掉 `--measure` 生成 `checks/drop.html`，只生成默认组可用 `--lab --build-only`。用 `node scripts/voxel/check-drop.mjs` 检查双视口。默认页读取内置回放，测求解时间需直接调用 `drop`。
-- [D-12](modules/teardown-destruction.md#统一基础体素尺寸) 固定 10 厘米格距。保留简化配筋、材料试件和金属梁弯折。M6 钢筋悬挂已撤回。20 厘米数据仅作历史记录。
-- P2 排查低落差反弹、偏心碰撞、穿地及重算。P3 验证物理与渲染并行，再进入 [T0 规则隔离](modules/teardown-destruction.md#t0-规则隔离)。保留原承重路径作对照，完成 T0 至 T6 并由用户确认坍塌录像后再讨论是否接入承重计算。
+- [D-12](modules/teardown-destruction.md#统一基础体素尺寸) 固定 10 厘米格距，目前仅隔离实验完成迁移。保留简化配筋、材料试件和金属梁弯折。M6 钢筋悬挂已撤回。20 厘米实验数据仅作历史记录。
+- P2 排查低落差反弹、偏心碰撞、穿地及重算。P3 验证物理与渲染并行，再进入 [T0 规则隔离](modules/teardown-destruction.md#t0-规则隔离)。保留原承重路径作对照，完成 T6 并由用户确认坍塌录像后再讨论是否接入承重计算。
+- T5 后先做 [U1 全场景体素统一](modules/teardown-destruction.md#u1-全场景体素统一)和 [U2 全场景材质检查与实验规则接入](modules/teardown-destruction.md#u2-全场景材质检查与实验规则接入)，再做 T6。逐场景检查工坊可选格距、挂画彩格、地面和普通切削分层，保留材质修正清单和正式试玩实击、读档续拆证据。
 
 **追加：[带室内坍塌专项](nyc/frame-settle.md)。** 运行 `node scripts/nyc/frame-settle.mjs` 检查 20 栋或追加楼号。统一撤柱全部通过；街景按 I-13 排查两块近地件的向下接触、睡眠与唤醒，不强制锁死。旧步行实击路线仍需按当前布局复核。未验收带室内存档和多楼负载。
 
