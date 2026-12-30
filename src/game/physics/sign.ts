@@ -120,7 +120,8 @@ function stepRigidScene(world:R.World, events:R.EventQueue) {
     impulseJoints, multibodyJoints, world.ccdSolver, events);
 }
 
-export async function createSignPhysics(parts: readonly ApartmentPart[], objects: readonly Obstacle[], limit?:number, city?:City) {
+export async function createSignPhysics(parts: readonly ApartmentPart[], objects: readonly Obstacle[], limit?:number, city?:City,
+                                        streamFixed=false) {
   await (ready ??= R.init());
   const world = new R.World({ x: 0, y: -9.81, z: 0 });
   const floor = !limit && parts.some(p=>road(p.id)) ? bedrock : 0;
@@ -164,7 +165,40 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
       world.removeCollider(collider, true);
     }
   }
-  for (const p of parts) replace(p.id, [p]);
+  // 实楼只在动态物体接近时首次安装整列固定盒。已安装的盒保留接触与支撑引用。
+  const pending = new Map<string,number[]>();
+  const cell = (n:number)=>Math.floor(n/4);
+  for (const [index,p] of parts.entries()) {
+    if (!streamFixed) {
+      replace(p.id,[p]);
+      continue;
+    }
+    for (let x=cell(p.x-p.width/2); x<=cell(p.x+p.width/2); x++)
+      for (let z=cell(p.z-p.depth/2); z<=cell(p.z+p.depth/2); z++) {
+        const key=x+','+z;
+        let column=pending.get(key);
+        if (!column) pending.set(key,column=[]);
+        column.push(index);
+      }
+  }
+  function prepare(center:Point,velocity:Point,radius:number) {
+    if (!pending.size) return;
+    const pad=radius+1;
+    let indices:number[]|undefined;
+    const dx=velocity.x*world.timestep, dz=velocity.z*world.timestep;
+    for (let x=cell(center.x+Math.min(0,dx)-pad); x<=cell(center.x+Math.max(0,dx)+pad); x++)
+      for (let z=cell(center.z+Math.min(0,dz)-pad); z<=cell(center.z+Math.max(0,dz)+pad); z++) {
+        const key=x+','+z, column=pending.get(key);
+        if (!column) continue;
+        pending.delete(key);
+        (indices??=[]).push(...column);
+      }
+    // 按蓝图顺序安装。先前的拆除和局部破口不能被初始盒覆盖。
+    if (indices) for (const index of indices.sort((a,b)=>a-b)) {
+      const p=parts[index];
+      if (!installed.has(p.id)) replace(p.id,[p]);
+    }
+  }
   let body: R.RigidBody | undefined;
   let held = false;
   let anchor: SignPose | undefined, quiet = 0;
@@ -204,6 +238,7 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
       motion.com.copy(sign.worldCom());
       motion.velocity.copy(sign.linvel());
       motion.spin.copy(sign.angvel());
+      prepare(motion.com,motion.velocity,Math.sqrt(motion.radiusSq));
     }
     const start = meter ? performance.now() : 0;
     stepRigidScene(world,events);
@@ -253,7 +288,7 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
   }
 
   return {
-    snapshot, step, world, replace,
+    snapshot, step, world, replace, prepare:streamFixed ? prepare : undefined,
     fixedId:(handle:number)=>surfaces.get(handle)?.id,
     takeBlade() {
       const velocity = body?.linvel() ?? still, spin = body?.angvel() ?? still;
@@ -286,7 +321,10 @@ export async function createSignPhysics(parts: readonly ApartmentPart[], objects
     restore(pose: SignPose, missing: ReadonlySet<string>, remnants?:ReadonlyMap<string,readonly ApartmentPart[]>) {
       anchor = undefined;
       if (body) world.removeRigidBody(body);
-      for (const p of parts) replace(p.id, missing.has(p.id) ? [] : remnants?.get(p.id) ?? [p]);
+      for (const p of parts) {
+        if (streamFixed && !installed.has(p.id) && !missing.has(p.id) && !remnants?.has(p.id)) continue;
+        replace(p.id, missing.has(p.id) ? [] : remnants?.get(p.id) ?? [p]);
+      }
       held = false;
       body = pose.detached ? spawn(pose) : undefined;
       body?.sleep();

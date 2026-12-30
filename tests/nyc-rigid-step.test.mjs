@@ -4,6 +4,33 @@ import R from '@dimforge/rapier3d-compat'
 import {createSignPhysics} from '../src/game/physics/sign.ts'
 import {contacts,bearingMember} from '../src/game/city/structureRecord.ts'
 
+test('实楼沿下一步扫过的列加载固定盒，跨列不重复，保留拆除和破口直到重建',async t=>{
+  const wall={id:'wall',x:-8,y:2,z:0,width:6,height:4,depth:.2}
+  const parts=[wall,{...wall,id:'gap',x:-12},{...wall,id:'gone',x:-15},{...wall,id:'far',x:30}]
+  const sim=await createSignPhysics(parts,[],50,undefined,true)
+  t.after(()=>sim.dispose())
+  const count=()=>sim.world.colliders.len()
+  const initial=count()
+  sim.remove('gone')
+  sim.replace('gap',[{...parts[1],width:1}])
+  const still={x:0,y:0,z:0}
+  sim.prepare(still,{...still,x:-960},.5)
+  assert.equal(count(),initial+2)
+  sim.prepare({...still,x:-10},still,5)
+  assert.equal(count(),initial+2)
+  const ids=[]
+  sim.world.forEachCollider(c=>{
+    const id=sim.fixedId(c.handle)
+    if(id) ids.push(id)
+    if(id==='gap') assert.equal(c.halfExtents().x,.5)
+  })
+  assert.deepEqual(ids.sort(),['gap','wall'])
+  sim.restore(sim.snapshot(),new Set())
+  assert.equal(count(),initial+3)
+  sim.prepare({...still,x:25},still,2)
+  assert.equal(count(),initial+4)
+})
+
 test('刚体快速路径与 World.step 逐步同姿态同接触，删除重建不丢对象，有关节时回退',async t=>{
   const fast=await createSignPhysics([],[],10)
   const ref=await createSignPhysics([],[],10)

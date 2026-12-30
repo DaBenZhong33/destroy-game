@@ -495,7 +495,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
   }
   const buildingBoxes = new Map<string,number>();
   const heavyLoad = 220, denseBodies = 300;
-  function before(target?: Vector3) {
+  function before(target?: Vector3, prepare?:(center:Point,velocity:Point,radius:number)=>void) {
     let active = 0, activeBoxes = 0;
     let heavyBuildings = 0;
     const checkDensity = sample && debris.size>denseBodies;
@@ -525,6 +525,8 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       d.body.linvel(d.velocity);
       d.body.angvel(d.spin);
       d.body.worldCom(d.com);
+      // 复合体质心可偏离包围盒中心，旋转时最远点距质心不超过整条对角线。
+      prepare?.(d.com,d.velocity,2*Math.sqrt(d.radiusSq));
     }
     // 同一块残墙可带数十个碰撞盒。分级恢复求解次数，避免刚低于峰值就跳回十次。
     const load = Math.max(active,activeBoxes/2);

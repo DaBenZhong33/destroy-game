@@ -4,12 +4,14 @@ import { createSignPhysics } from '../physics/sign';
 import { createRubble } from '../physics/rubble';
 import { resolveTarget } from './target.ts';
 import type { WorldState } from '../world/state';
+import {isSample} from '../city/types.ts';
 import {bladePart} from '../world/blade.ts';
 
 export async function setupGrip(scene: Scene, world: WorldState, impact: Parameters<typeof createRubble>[2],
                                 emit:Parameters<typeof createRubble>[3]) {
   const {parts, objects} = world.blueprint;
-  const physics = await createSignPhysics(parts, objects,world.blueprint.yard?.limit,world.blueprint.city);
+  const physics = await createSignPhysics(parts, objects,world.blueprint.yard?.limit,world.blueprint.city,
+    isSample(world.blueprint.city?.layout));
   const rubble = createRubble(world,physics.world,impact,emit,physics.fixedId);
   const sign = parts.some(p=>p.id===bladePart.id) ? createBlade(scene) : undefined;
   const id = bladePart.id;
@@ -76,7 +78,7 @@ export async function setupGrip(scene: Scene, world: WorldState, impact: Paramet
     const follow = world.sign.held && world.tick - started > 10;
     const wasMoving = !world.sign.sleeping;
     target.copy(origin).addScaledVector(dir, 2.6);
-    const moving = rubble.before(rubble.held ? target : undefined);
+    const moving = rubble.before(rubble.held ? target : undefined,physics.prepare);
     const hits = physics.step(follow ? target : undefined, moving, rubble.contact, meter);
     const collisions = moving || wasMoving ? rubble.after() : [];
     if (wasMoving || (moving && world.sign.detached)) {
