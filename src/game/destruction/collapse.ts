@@ -20,6 +20,7 @@ import {assemblies, assemblyId, road, roadside, unanchored, clusters} from './as
 import {instances, unsupportedComponents} from '../engine/instance.ts';
 import {interiorPart} from '../interior/identity.ts';
 import {interiorSupport} from '../interior/support.ts';
+import {createMaterialState, materialImpact} from './materialRules.ts';
 
 const volume = (parts: Part[]) => parts.reduce((v,p) => v+p.width*p.height*p.depth,0);
 export function collapse(world: WorldState, view: ReturnType<typeof projection>, grip: Awaited<ReturnType<typeof setupGrip>>) {
@@ -72,6 +73,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     secondary = 0;
     rubble.reset();
     world.reset();
+    for (const entry of save?.materialStates ?? []) world.materialStates.set(entry.id,entry.state);
     effects.reset();
     for (const [part,boxes] of frames) remnants.set(part.id,boxes);
     if (save) {
@@ -245,6 +247,9 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     if (energy < threshold) return;
     lastImpact.set(id,world.tick);
     const [x,y,z] = point;
+    const state=world.materialStates.get(id) ?? createMaterialState([p]);
+    materialImpact(state,speed,{x,y,z},[p]);
+    world.materialStates.set(id,state);
     const direction = new Vector3(p.x-x,p.y-y,p.z-z).normalize();
     const cut = chiselCut(p,{x,y,z},direction);
     const scale = Math.min(2.5,Math.sqrt(energy/threshold));

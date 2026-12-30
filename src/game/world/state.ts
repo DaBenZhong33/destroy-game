@@ -9,6 +9,7 @@ import type { Cut } from '../destruction/fracture.ts';
 import type { Debris } from '../physics/rubble.ts';
 import { roadside, road, bedrock, assemblies, traceBuilding } from '../destruction/assemblies.ts';
 import {SurfaceIndex} from './surfaces.ts';
+import type {MaterialState} from '../destruction/materialRules.ts';
 
 export type EntityId = `${'building' | 'sidewalk' | 'curb' | 'street'}:${string}`;
 export interface WorldBlueprint {
@@ -49,6 +50,7 @@ export class WorldState {
   readonly supports: Supports;
   readonly buildingLoads = new Map<string,ReturnType<typeof traceBuilding>>();
   readonly debris = new Set<Debris>();
+  readonly materialStates = new Map<string,MaterialState>();
   surfaces: readonly ApartmentPart[];
   readonly surfaceIndex: SurfaceIndex;
   surfaceRevision = 0;
@@ -135,6 +137,7 @@ export class WorldState {
     this.surfaceIndex.invalidate(this.missing);
     this.surfaceIndex.invalidate(this.remnants.keys());
     this.marks.clear();
+    this.materialStates.clear();
     this.missing.clear();
     this.cuts.clear();
     this.remnants.clear();

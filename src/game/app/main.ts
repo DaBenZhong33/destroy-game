@@ -136,6 +136,7 @@ async function start() {
       return {version: 3, scene: model ? 'workshop' : layout, model:model?.id, player: {x, y, z, yaw, pitch},
         cuts: [...world.cuts].flatMap(([id,list])=>list.map(c=>({id,...c}))),
         stress:[...world.supports.stress],failed:[...world.supports.failed],rubble:rubble.save(),
+        materialStates:[...world.materialStates].map(([id,state])=>({id,state})),
         retained:[...world.supports.retained].map(([id,boxes])=>({id,
           boxes:boxes.map(({x,y,z,width,height,depth})=>({x,y,z,width,height,depth}))})),
         damage: [...world.marks.values()], sign: {...world.sign}};

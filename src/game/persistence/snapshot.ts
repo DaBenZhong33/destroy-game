@@ -31,6 +31,7 @@ export type SaveSnapshot = {
   retained?: {id:string;boxes:{x:number;y:number;z:number;width:number;height:number;depth:number}[]}[];
   stress: number[];
   rubble: DebrisSave[];
+  materialStates?: {id:string; state:MaterialState}[];
   sign: Pose & {detached: boolean; held: boolean; sleeping: boolean};
 };
 
@@ -177,6 +178,15 @@ export function validateSnapshot(value: unknown, validPart: (id: string) => bool
           !localBounds(b.id,b,layout,r) ||
           !within(b.width, Number.MIN_VALUE, 20) || !within(b.height, Number.MIN_VALUE, 20) ||
           !within(b.depth, Number.MIN_VALUE, 20)) return false;
+    }
+  }
+  if (value.materialStates !== undefined) {
+    if (!Array.isArray(value.materialStates) || value.materialStates.length > 10000) return false;
+    const ids = new Set<string>();
+    for (const entry of value.materialStates) {
+      if (!record(entry) || typeof entry.id !== 'string' || ids.has(entry.id) ||
+          !validPart(entry.id) || !validMaterialState(entry.state)) return false;
+      ids.add(entry.id);
     }
   }
   if (!record(s) || typeof s.detached !== 'boolean' || s.held !== false || s.sleeping !== true ||
