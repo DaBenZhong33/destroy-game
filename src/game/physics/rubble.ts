@@ -10,7 +10,7 @@ import {assemblyId, clusters, roadside} from '../destruction/assemblies.ts';
 import {materials} from '../engine/materials.ts';
 import {sourceSlice} from '../world/awning.ts';
 import {bladePart} from '../world/blade.ts';
-import {childMaterialState, createMaterialState, fractureByMaterial, materialImpact, materialRule, type MaterialState} from '../destruction/materialRules.ts';
+import {bendBoxes, childMaterialState, createMaterialState, fractureByMaterial, materialImpact, materialRule, type MaterialState} from '../destruction/materialRules.ts';
 import type {WorldState} from '../world/state.ts';
 import type {ApartmentPart as Part} from '../world/apartment.ts';
 
@@ -159,23 +159,6 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     d.matrix.compose(d.worldCenter, rotation, unit);
     d.matrix.setPosition(origin.copy(d.worldCenter).sub(direction.copy(d.center).applyQuaternion(rotation)));
     d.inverse.copy(d.matrix).invert();
-  }
-
-  function syncMaterialGeometry(d: Debris) {
-    const bend=d.material.bend;
-    if (d.material.response !== 'metal-beam' || !bend || bend.broken || !bend.yielded) return;
-    const pivot=bend.pivot, q=new Quaternion(), local=new Vector3();
-    for (const {box,collider} of d.colliders) {
-      const side=Math.sign(box.x-pivot);
-      if (!side) continue;
-      q.setFromAxisAngle(new Vector3(0,0,1),-side*bend.angle*.5);
-      local.set(box.x-d.center.x,box.y-d.center.y,box.z-d.center.z);
-      local.x-=pivot-d.center.x;
-      local.applyQuaternion(q);
-      local.x+=pivot-d.center.x;
-      collider.setTranslationWrtParent({x:local.x,y:local.y,z:local.z});
-      collider.setRotationWrtParent({x:q.x,y:q.y,z:q.z,w:q.w});
-    }
   }
 
   function spawn(boxes: Part[], level: number, velocity: Point, spin: Point, transform?: Matrix4, saved?: DebrisState,
@@ -408,14 +391,25 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     const local = point.clone().applyMatrix4(d.inverse);
     if (rule.pure && speed > rule.threshold &&
         ['glass','wood','brick','concrete','rebar','metal-beam'].includes(rule.response)) {
+      const previousAngle=d.material.bend?.angle??0;
       materialImpact(d.material,speed,local,d.boxes);
-      const children = fractureByMaterial(d.boxes, speed, local);
+      const bend=d.material.bend;
+      if (bend && !bend.broken && bend.angle>previousAngle) {
+        const delta=2*Math.atan(Math.tan(bend.angle/2)-Math.tan(previousAngle/2));
+        replace(d,[bendBoxes(d.boxes,delta)],d.level);
+        return false;
+      }
+      const children = fractureByMaterial(d.boxes, speed, local,d.material);
+      if (rule.response==='brick' && children.length===1) {
+        if(children[0].length>d.boxes.length) replace(d,children,d.level);
+        return false;
+      }
       if (children.length > 1) {
         replace(d, children, d.level + (rule.response === 'glass' ? 1 : 0));
         return true;
       }
     }
-    if (frame && rule.response === 'metal-beam' && speed < 24) return false;
+    if (rule.response === 'metal-beam') return false;
     if (!frame && (!structural(box) || box.grid)) {
       const threshold = {glass:6, wood:95, fabric:160, metal:350, concrete:220, brick:150}[box.material];
       if (d.level > 0 || energy < threshold) return false;
@@ -591,7 +585,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
         continue;
       }
       syncedSleep.delete(d);
-      syncMaterialGeometry(d);
+
       sync(d);
       if (d === held) continue;
       const v = d.body.linvel(linear), w = d.body.angvel(angular);
@@ -616,7 +610,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       stats.impacts++;
       impact(box,[point.x,point.y,point.z],speed);
       if (split(d,box,point,speed,energy)) stats.splits++;
-      else if (d.body.isFixed() || d.body.isSleeping()) wakeBase(d);
+      else if (debris.has(d) && (d.body.isFixed() || d.body.isSleeping())) wakeBase(d);
     }
     contacts.clear();
     const hits = [...strikes.values()];

@@ -1,3 +1,4 @@
+import {exposedBars} from '../destruction/materialRules';
 import * as T from 'three/webgpu';
 import type { Point } from '../destruction/damage';
 import {baseId, structural} from '../destruction/structure';
@@ -134,6 +135,9 @@ export function projection(scene: T.Scene, world: WorldState, facade?: ReturnTyp
     moving.clear();
     fallingWalls.clear();
     const supports = new Set<T.Matrix4>();
+    for (const d of world.debris) if (d.material?.exposure) {
+      for (const rod of exposedBars(d.material,d.boxes)) pieces.add(rod,d.matrix);
+    }
     for (const d of world.debris) for (const box of d.boxes) {
       if (box.grid) continue;
       // 未破损的整幅挂画沿用彩格贴图，首次切开后才拆分为彩色余料。

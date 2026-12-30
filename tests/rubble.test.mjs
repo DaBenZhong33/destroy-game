@@ -424,3 +424,48 @@ test('锤击旋转金属片侧面，在进深不足时至少挖掉一格', async
   assert.ok(count >= 1);
   assert.ok(ray(.025).distance > hit.distance+.1);
 });
+
+test('钢梁低速、屈服、互撞断裂和断后精凿共用实体盒',async t=>{
+  const beam={...wall,id:'front/b7-v1/beam/0',kind:'fixture',role:'beam',material:'metal',
+    x:0,y:.32,z:0,width:4,height:.4,depth:.4}
+  const {physics,rubble,debris}=await setup(t,beam)
+  const events=new R.EventQueue(true)
+  t.after(()=>events.free())
+  physics.createCollider(R.ColliderDesc.cuboid(5,.5,1).setTranslation(0,-.5,0))
+  for(const speed of [5,14,27]){
+    rubble.reset()
+    const mutual=speed===27
+    const parent=rubble.spawn([{...beam,y:(mutual?1.4:.2)+speed*.12}],0,{x:0,y:-speed,z:0},still)
+    if(mutual) rubble.spawn([{...beam,y:1}],0,still,still)
+    for(let i=0;i<12;i++){
+      rubble.before()
+      physics.step(events)
+      events.drainCollisionEvents((a,b,start)=>{if(start) rubble.contact(a,b,mutual?undefined:'road')})
+      rubble.after()
+      if(!debris.has(parent)) break
+    }
+    const [d]=debris
+    if(speed===5){assert.equal(d,parent);assert(!d.material.bend);continue}
+    assert(d.material.bend?.yielded,JSON.stringify({speed,stats:rubble.stats,state:d.material}))
+    assert.equal(d.material.bend.broken,mutual)
+    assert.equal(debris.size,mutual?4:1)
+    if(!mutual) assert(Math.abs(d.boxes[0].y-d.boxes[20].y)>.15)
+    for(const part of debris){
+      assert.equal(part.body.numColliders(),part.boxes.length)
+      for(const {box,collider} of part.colliders){
+        const center=new Vector3().copy(box).applyMatrix4(part.matrix)
+        assert(center.distanceTo(collider.translation())<.0001)
+      }
+    }
+    const box=d.boxes[0]
+    const dir=new Vector3(0,0,1).transformDirection(d.matrix)
+    const from=new Vector3().copy(box).applyMatrix4(d.matrix).addScaledVector(dir,-1)
+    const hit=rubble.hit(from,dir,2)
+    assert(hit && debris.has(hit.piece))
+    assert.equal(hit.piece.material.bend.broken,mutual)
+    if(!mutual) assert.equal(hit.piece,d)
+    let chips=0
+    rubble.chisel(hit,dir,true,()=>chips++)
+    assert(chips>0)
+  }
+})

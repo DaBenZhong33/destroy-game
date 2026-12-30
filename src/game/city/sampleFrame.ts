@@ -74,11 +74,12 @@ export function buildFrame(layer:ReturnType<typeof frontage>,b:Building,plan:Sam
   const stories=levels(plan), {holes,beams,columns}=core(b,plan);
   const strips=perimeter(edges), deck=interior(b,strips.map(s=>s.rect));
   function block(role:BuildingRole,r:Rect,base:number,top:number,face:string=role,
-                 paint='#98938b',brick=false,axis?:'x'|'z',out=1) {
+                 paint='#98938b',brick=false,axis?:'x'|'z',out=1,
+                 material:'concrete'|'brick'|'metal' = brick ? 'brick' : 'concrete') {
     const tint=new Color(paint);
     const body=brick?tint.clone().multiplyScalar(.66):tint;
     const part=layer.add(b.id+'/'+face,{role,x:(r.x0+r.x1)/2,z:(r.z0+r.z1)/2,y:(top+base)/2,
-      width:r.x1-r.x0,depth:r.z1-r.z0,height:top-base,color:tint.getHex(),material:brick?'brick':'concrete'},
+      width:r.x1-r.x0,depth:r.z1-r.z0,height:top-base,color:tint.getHex(),material},
       (batch,p)=>{
         batch.trim.add(p.x,p.y,p.z,p.width,p.height,p.depth,body);
         if (!brick) return;
@@ -136,6 +137,10 @@ export function buildFrame(layer:ReturnType<typeof frontage>,b:Building,plan:Sam
   for(const s of stories) {
     if (s.level>1) for(const r of cut) block('slab',r,s.base-.18,s.base);
     for(const r of columns) block('column',r,s.base,s.top-.46);
-    for(const r of beams) block('beam',r,s.top-.46,s.top-.18);
+    for(const [index,r] of beams.entries()) {
+      // 每栋样本首层保留一根可复验钢梁，作为正式金属屈服与断裂路径。
+      if (s.level===1 && index===0) block('beam',r,s.top-.46,s.top-.18,'beam','#4c5658',false,undefined,1,'metal');
+      else block('beam',r,s.top-.46,s.top-.18);
+    }
   }
 }

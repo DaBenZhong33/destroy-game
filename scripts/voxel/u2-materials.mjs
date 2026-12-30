@@ -31,7 +31,8 @@ try {
     await page.goto(file+'#low&webgl&check&steps&'+(model?'model':scene))
     await ready()
     const result=await page.evaluate(()=>{
-      const rows=preview.materialAudit().filter(p=>!preview.blueprint.parts.find(b=>b.id===p.id)?.protected)
+      const index=new Map(preview.blueprint.parts.map(p=>[p.id,p]))
+      const rows=preview.materialAudit().filter(p=>!index.get(p.id)?.protected)
       const allowed=['glass','wood','brick','concrete','metal','fabric']
       const missing=rows.filter(r=>!allowed.includes(r.material))
       const fallback=rows.filter(r=>r.source==='default')
@@ -58,10 +59,44 @@ try {
     assert.deepEqual(errors,[])
     assert.equal(result.missing.length,0,scene+'存在未识别材质')
     assert(result.probes.every(Boolean),scene+'材质规则探针缺失')
-    console.log(scene,JSON.stringify({probeIds:result.probeIds,probes:result.probes,strikes:result.strikes}))
-    assert(result.strikes.length>=2 && result.strikes.every(r=>r.rebuilt),scene+'材质正式实击或重建失败')
-    assert(result.probes.some(p=>p.response==='glass'&&p.groups>1),scene+'玻璃未产生物理分组')
-    assert(result.probes.some(p=>p.response==='wood'&&p.groups>1),scene+'木材未产生物理分组')
+    console.log(scene,result.responses,result.strikes.map(s=>s.material))
+    if(scene.startsWith('sample')){
+      assert.equal(result.responses['metal-beam'],20)
+      assert(result.probes.some(p=>p.response==='metal-beam'&&p.groups>1&&p.state.bend.broken))
+    }
+    assert(result.strikes.length>=(scene==='portal'?1:2) && result.strikes.every(r=>r.rebuilt),scene+'材质正式实击或重建失败')
+    if(scene==='portal') assert.equal(result.materials.concrete,result.parts)
+    else assert(result.probes.some(p=>p.response==='glass'&&p.groups>1),scene+'玻璃未产生物理分组')
+    if(scene!=='portal') assert(result.probes.some(p=>p.response==='wood'&&p.groups>1),scene+'木材未产生物理分组')
+    if(scene==='sample'){
+      result.drops=await page.evaluate(id=>{
+        const g=preview,v=g.voxelCheck
+        return [4,13,26].map(speed=>{
+          g.rebuild()
+          v.split(id,'x',-10000)
+          const d=[...g.debris].find(d=>d.boxes[0].id===id)
+          const height=g.ground(0,0)+d.boxes[0].height/2+speed*.13
+          d.body.setTranslation({x:0,y:height,z:0},true)
+          d.body.setLinvel({x:0,y:-speed,z:0},true)
+          for(let i=0;i<18 && g.debris.has(d);i++) g.advance(1)
+          const pieces=[...g.debris].filter(d=>d.boxes[0].id===id)
+          const states=pieces.map(d=>d.material.bend)
+          const hits=pieces.map(piece=>{
+            const b=piece.boxes[Math.floor(piece.boxes.length/2)]
+            const center=piece.center.clone().copy(b).applyMatrix4(piece.matrix)
+            const from=center.clone().setY(center.y+1).toArray(),aim=center.toArray()
+            const hit=g.aim(from,aim,0)
+            return hit?.serial===piece.serial && v.strike(from,aim,true)
+          })
+          return {speed,states,hits}
+        })
+      },result.probes.find(p=>p.response==='metal-beam').id)
+      console.log(JSON.stringify(result.drops))
+      const [low,bent,broken]=result.drops
+      assert(!low.states[0]?.yielded && bent.states[0]?.yielded && !bent.states[0].broken)
+      assert(broken.states.length===2 && broken.states.every(s=>s.broken))
+      assert(result.drops.every(d=>d.hits.every(Boolean)))
+    }
     report.scenes.push({scene,...result})
     await page.close()
   }

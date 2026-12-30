@@ -25,7 +25,7 @@ export function cutGroups(boxes: Part[], axis: 'x'|'y'|'z', plane: number) {
       pieces[1].push({...b,[axis]:(boundary+end)/2,[size]:end-boundary});
     }
   }
-  return pieces.flatMap(boxes[0]?.role ? clusters : connected);
+  return pieces.flatMap(boxes[0]?.role ? clusters : group=>connected(group));
 }
 
 // 读档校验和实际恢复必须对同一条失托切口排除相同的脱落件。
@@ -52,7 +52,7 @@ export function separate(panel: Part, boxes: Part[]) {
 
 // 同一局部坐标系中的实心盒不重叠。沿每个轴只配对共面的正、负面，
 // 再检查另两轴有实际重叠，排除仅接触棱或顶点的情况。
-export function connected(boxes: Part[]): Part[][] {
+export function connected(boxes: Part[], blocked?:(a:Part,b:Part)=>boolean): Part[][] {
   if (boxes.length < 2) return boxes.length ? [boxes] : [];
   const parent = boxes.map((_, i) => i);
   function root(i: number) {
@@ -82,6 +82,7 @@ export function connected(boxes: Part[]): Part[][] {
         const j = starts[k];
         if (low[j][axis] > plane + epsilon) break;
         if (!overlap(i, j, u) || !overlap(i, j, v)) continue;
+        if (blocked?.(boxes[i],boxes[j])) continue;
         const a = root(i), b = root(j);
         if (a === b) continue;
         parent[b] = a;

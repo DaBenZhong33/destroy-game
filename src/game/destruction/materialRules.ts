@@ -17,6 +17,7 @@ export type MaterialState = {
   grain?: 'x'|'y'|'z';
   brokenBonds: string[];
   rebar: RebarState[];
+  exposure?:Contact;
   bend?: {yielded:boolean; broken:boolean; angle:number; pivot:number; segments: number};
 };
 
@@ -49,11 +50,12 @@ export function materialRule(boxes: readonly Part[], thresholdScale = 1): Materi
   else if (reinforced) response = 'rebar';
   else if (pure && material === 'concrete') response = 'concrete';
   else if (pure && material === 'metal' && boxes.some(p => p.role === 'beam')) response = 'metal-beam';
-  return {material, response, threshold: thresholds[material] * thresholdScale, pure, reinforced,
+  return {material, response, threshold: (response==='metal-beam'?9:thresholds[material]) * thresholdScale, pure, reinforced,
     ...(response === 'wood' ? {grain: grain(boxes)} : {})};
 }
 
 function barAxis(box: Part): 'x'|'y'|'z' {
+  if (box.role==='column' || box.role==='wall') return 'y';
   return span([box],'x') >= span([box],'z') ? 'x' : 'z';
 }
 
@@ -63,7 +65,7 @@ export function createMaterialState(boxes: readonly Part[]): MaterialState {
   if (rule.response === 'rebar') {
     for (const box of boxes) {
       const axis = barAxis(box);
-      const count = Math.max(1, Math.floor(span([box],axis) / pitch / 10));
+      const count = box.role==='column'?4:box.role==='beam'?2:Math.max(2,Math.ceil(Math.max(box.width,box.depth)/.4));
       for (let i=0; i<count; i++) rebar.push({id:`${box.id}/rebar/${i}`,axis,exposed:false,broken:false});
     }
   }
@@ -72,31 +74,35 @@ export function createMaterialState(boxes: readonly Part[]): MaterialState {
 
 export function childMaterialState(parent: MaterialState, boxes: readonly Part[]): MaterialState {
   const state = createMaterialState(boxes);
-  state.brokenBonds = parent.brokenBonds.filter(bond => boxes.some(box => bond.startsWith(box.id+'/')));
+  state.brokenBonds = parent.brokenBonds.filter(bond => boxes.some(box => bond.includes(box.id+'/')));
   state.rebar = state.rebar.map(bar => {
     const previous = parent.rebar.find(item => item.id === bar.id);
     return previous ? {...bar, exposed:previous.exposed, broken:previous.broken} : bar;
   });
+  if (state.rebar.length && parent.exposure) state.exposure={...parent.exposure};
   if (parent.bend && state.response === 'metal-beam') state.bend = {...parent.bend};
   return state;
 }
 
 export function materialImpact(state: MaterialState, speed: number, point: {x:number;y:number;z:number}, boxes: readonly Part[]) {
   if (state.response === 'brick' && speed > 6.5) {
-    for (const box of boxes) state.brokenBonds.push(`${box.id}/mortar/${Math.round(point.y/pitch)}`);
+    const {bonds}=masonry(boxes,point,speed);
+    for (const id of bonds) if (!state.brokenBonds.includes(id)) state.brokenBonds.push(id);
   }
   if (state.response === 'rebar' && speed > 9) {
+    state.exposure={x:point.x,y:point.y,z:point.z};
     for (const bar of state.rebar) {
       bar.exposed = true;
-      if (speed >= 24 && Math.abs(point[bar.axis] - boxes[0][bar.axis]) < 1.5) bar.broken = true;
+      if (speed >= 24) bar.broken = true;
     }
   }
   if (state.response === 'metal-beam') {
-    state.bend ??= {yielded:false,broken:false,angle:0,pivot:point.x,segments:1};
+    const axis=grain(boxes);
+    state.bend ??= {yielded:false,broken:false,angle:0,pivot:point[axis],segments:1};
     if (speed > 9) {
       state.bend.yielded = true;
-      state.bend.angle = Math.min(Math.PI/3, (speed-9)/(24-9)*Math.PI/3);
-      state.bend.pivot = point.x;
+      state.bend.angle = Math.max(state.bend.angle,Math.min(Math.PI/3, (speed-9)/15*Math.PI/3));
+      state.bend.segments = 2;
     }
     if (speed >= 24) { state.bend.broken = true; state.bend.segments = 2; }
   }
@@ -111,7 +117,7 @@ function splitAxis(boxes: readonly Part[], axis: 'x'|'y'|'z', point: number) {
   const size = dimensions[axis];
   const low = Math.min(...boxes.map(p => p[axis] - p[size] / 2));
   const high = Math.max(...boxes.map(p => p[axis] + p[size] / 2));
-  const cells = Math.max(2, Math.floor((high - low) / pitch));
+  const cells = Math.floor((high - low + 1e-7) / pitch);
   if (cells < 2) return [boxes.slice() as Part[]];
   const hit = Math.max(low + pitch, Math.min(high - pitch, point));
   const snapped = low + Math.round((hit - low) / pitch) * pitch;
@@ -119,11 +125,84 @@ function splitAxis(boxes: readonly Part[], axis: 'x'|'y'|'z', point: number) {
   return cutAt([...boxes], axis, plane);
 }
 
+type Contact={x:number;y:number;z:number};
+function nearest(boxes:readonly Part[],point:Contact) {
+  const distance=(b:Part)=>grainAxes.reduce((n,a)=>n+Math.max(0,Math.abs(point[a]-b[a])-b[dimensions[a]]/2)**2,0);
+  return boxes.reduce((best,b)=>distance(b)<distance(best)?b:best);
+}
+
+function masonry(boxes:readonly Part[],p:Contact,speed:number) {
+  const b=nearest(boxes,p),axis=b.width>=b.depth?'x':'z';
+  const bottom=b.y-b.height/2, start=b[axis]-b[dimensions[axis]]/2;
+  const row=Math.max(0,Math.floor((p.y-bottom)/(2*pitch)));
+  const offset=(row&1)*2*pitch;
+  const col=Math.floor((p[axis]-start-offset)/(4*pitch));
+  const x=start+offset+col*4*pitch, y=bottom+row*2*pitch;
+  const split=(parts:Part[],a:'x'|'z'|'y',plane:number)=>parts.flatMap(part=>cutAt([part],a,plane).flat());
+  // 仅展开命中附近的两皮砖，远端保留合并盒。
+  let parts=[b];
+  for(const edge of [y,y+2*pitch,y+4*pitch]) parts=split(parts,'y',edge);
+  parts=parts.flatMap(part=>{
+    if(part.y<y || part.y>y+4*pitch) return [part];
+    const shift=part.y>y+2*pitch?2*pitch:0;
+    let strip=[part];
+    for(const edge of [x-shift,x+4*pitch-shift,x+8*pitch-shift]) strip=split(strip,axis,edge);
+    return strip;
+  });
+  const hit=nearest(parts,p);
+  const strong=speed>=20;
+  if(strong) parts=parts.flatMap(part=>part===hit?splitAxis([hit],axis,p[axis]).flat():[part]);
+  const key=(part:Part)=>part.id+'/'+grainAxes.map(a=>Math.round(part[a]*1000)).join(',');
+  const bond=(a:Part,c:Part)=>[key(a),key(c)].sort().join('|');
+  const bonds:string[]=[];
+  const target=nearest(parts,p);
+  const all=[...boxes.filter(item=>item!==b),...parts];
+  for(const other of all) {
+    if(other===target || connected([target,other]).length!==1) continue;
+    if(speed>=10 || other.y<target.y || Math.abs(other.y-target.y)<1e-6) bonds.push(bond(target,other));
+  }
+  return {parts:all,bonds,bond};
+}
+
+function spall(boxes:readonly Part[],point:Contact,bridged:boolean) {
+  const hit=nearest(boxes,point);
+  let core=[hit];
+  const rest=boxes.filter(b=>b!==hit);
+  for (const axis of grainAxes) {
+    const size=dimensions[axis], low=hit[axis]-hit[size]/2;
+    const cell=Math.min(Math.max(0,Math.floor((point[axis]-low)/pitch)),Math.max(0,Math.floor(hit[size]/pitch)-1));
+    for(const edge of [cell,cell+(bridged?1:2)]) {
+      const parts=cutAt(core,axis,low+edge*pitch);
+      if(parts.length<2) continue;
+      const next=parts.find(g=>g.some(b=>Math.abs(b[axis]-(low+(cell+.5)*pitch))<=b[size]/2+1e-6))!;
+      rest.push(...parts.filter(g=>g!==next).flat());
+      core=next;
+    }
+  }
+  if(!rest.length) return [core];
+  return [core.map(p=>({...p,role:undefined})),...(bridged?[rest]:connected(rest))];
+}
+
+// 每格保持原尺寸，弯折后的实体盒由渲染、射线和物理共同使用。
+export function bendBoxes(boxes:Part[],angle:number) {
+  const axis=grain(boxes), lateral=axis==='y'?'x':'y', size=dimensions[axis];
+  const pivot=Math.min(...boxes.map(b=>b[axis]-b[size]/2))+span(boxes,axis)/2;
+  return boxes.flatMap(b=>{
+    const low=b[axis]-b[size]/2;
+    const n=Math.max(1,Math.floor((b[size]+1e-7)/pitch));
+    return Array.from({length:n},(_,i)=>{
+      const len=i===n-1?b[size]-pitch*i:pitch;
+      const mid=low+i*pitch+len/2;
+      return {...b,[size]:len,[axis]:mid,[lateral]:b[lateral]-Math.abs(mid-pivot)*Math.tan(angle/2)};
+    });
+  });
+}
+
 /**
  * 碰撞后的材质分派。函数只重分组现有盒，不删除材料，便于残骸继续受击和读档。
  */
 export function fractureByMaterial(boxes: readonly Part[], speed: number,
-                                   point: {x:number;y:number;z:number} = {x:0,y:0,z:0}): Part[][] {
+                                   point: Contact = {x:0,y:0,z:0}, state?:MaterialState): Part[][] {
   if (!boxes.length) return [];
   const rule = materialRule(boxes);
   if (!rule.pure || speed <= rule.threshold) return [boxes.slice() as Part[]];
@@ -150,15 +229,16 @@ export function fractureByMaterial(boxes: readonly Part[], speed: number,
     return splitAxis(boxes, axis, point[axis]);
   }
   if (rule.response === 'brick') {
-    // 砖墙先沿灰缝方向断开。强度更高的砖体由后续普通碰撞切削处理。
-    return splitAxis(boxes, 'y', point.y);
+    const {parts,bonds,bond}=masonry(boxes,point,speed);
+    const broken=new Set(state?.brokenBonds??bonds);
+    return connected(parts,(a,b)=>broken.has(bond(a,b)));
   }
   if (rule.response === 'rebar' || rule.response === 'concrete') {
-    const axis = grain(boxes);
-    return splitAxis(boxes, axis, point[axis]);
+    return spall(boxes,point,rule.reinforced && speed<24);
   }
   if (rule.response === 'metal-beam' && speed >= 24) {
-    return splitAxis(boxes, 'x', point.x);
+    const axis=grain(boxes);
+    return splitAxis(boxes,axis,point[axis]);
   }
   return [boxes.slice() as Part[]];
 }
@@ -175,4 +255,20 @@ export function materialAudit(parts: readonly Part[]) {
 
 export function materialGroups(parts: readonly Part[]) {
   return connected([...parts]).map(group => ({ids:group.map(p=>p.id), rule:materialRule(group)}));
+}
+
+export function exposedBars(state:MaterialState,boxes:Part[]) {
+  if (!state.exposure || !state.rebar.length) return [];
+  const p=state.exposure, b=nearest(boxes,p);
+  const bar=state.rebar.find(r=>r.exposed);
+  if (!bar) return [];
+  const axis=bar.axis, length=dimensions[axis];
+  const center={x:p.x,y:p.y,z:p.z};
+  for(const a of grainAxes) {
+    const half=b[dimensions[a]]/2;
+    center[a]=Math.max(b[a]-half,Math.min(b[a]+half,p[a]));
+  }
+  const rod={...b,...center,material:'metal' as const,color:0x814932,width:.028,height:.028,depth:.028};
+  return bar.broken?[-1,1].map(sign=>({...rod,[axis]:center[axis]+sign*.09,[length]:.12}))
+    :[{...rod,[length]:.30}];
 }

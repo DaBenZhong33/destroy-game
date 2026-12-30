@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {createMaterialState,materialAudit,materialImpact,materialRule,fractureByMaterial} from '../src/game/destruction/materialRules.ts'
+import {childMaterialState,exposedBars,createMaterialState,materialAudit,materialImpact,materialRule,fractureByMaterial} from '../src/game/destruction/materialRules.ts'
 
 const box=(id,material,overrides={})=>({id,kind:'fixture',material,color:0,x:0,y:1,z:0,width:1.6,height:1.2,depth:.1,...overrides})
 
@@ -57,4 +57,45 @@ test('混合材质不共享单一规则，子块可重新选择各自材质状�
   assert.equal(createMaterialState([mixed[0]]).response,'glass')
   assert.equal(createMaterialState([mixed[1]]).response,'wood')
   assert.equal(fractureByMaterial(mixed,20,{x:0,y:0,z:0}).length,1)
+})
+
+test('错缝砖墙弱撞绕行留缝，强撞破砖，材料守恒',()=>{
+  const wall=box('wall','brick')
+  const point={x:.15,y:1.05,z:0}
+  const state=createMaterialState([wall])
+  materialImpact(state,7,point,[wall])
+  const weak=fractureByMaterial([wall],7,point,state)
+  assert.equal(weak.length,1)
+  assert(state.brokenBonds.length>0)
+  assert(weak[0].some(b=>Math.abs(b.width-.4)<1e-6))
+  const next=childMaterialState(state,weak[0])
+  assert.deepEqual(next.brokenBonds,state.brokenBonds)
+  materialImpact(next,25,point,weak[0])
+  const strong=fractureByMaterial(weak[0],25,point,next)
+  assert(strong.length>1)
+  assert(Math.abs(strong.flat().reduce((s,b)=>s+b.width*b.height,0)-1.92)<1e-6)
+})
+
+test('素混凝土局部剥落，柱纵筋和梁筋随强撞露出断口',()=>{
+  const point={x:0,y:1,z:0}
+  const block=box('block','concrete',{depth:.4})
+  const [chip,rest]=fractureByMaterial([block],12,point)
+  assert(chip[0].width<.21 && rest.some(b=>b.width>.5))
+  for(const role of ['column','wall','beam','slab','roof']){
+    const part={...block,role}
+    const state=createMaterialState([part])
+    assert.equal(state.rebar[0].axis,['column','wall'].includes(role)?'y':'x')
+    materialImpact(state,12,point,[part])
+    assert.equal(exposedBars(state,[part]).length,1)
+    materialImpact(state,26,point,[part])
+    assert.equal(exposedBars(state,[part]).length,2)
+  }
+})
+
+test('混合母件拆开后两个钢梁子件独立屈服',()=>{
+  const beam=box('beam','metal',{role:'beam'})
+  const parent=createMaterialState([beam,box('wood','wood')])
+  const left=childMaterialState(parent,[beam]),right=childMaterialState(parent,[beam])
+  materialImpact(left,14,beam,[beam])
+  assert(left.bend.yielded && !right.bend && !parent.bend)
 })
