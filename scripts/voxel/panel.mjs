@@ -6,8 +6,10 @@ import {drop} from './drop.mjs'
 import {samplePane,glassDepth} from './detached.mjs'
 import {sampleMaterial,sampleReinforcedConcrete,thresholds} from './materials.mjs'
 import {buildRebar} from './rebar.mjs'
+import {anvil,bendProgress,metalDefaults,sampleMetalBeam} from './metal.mjs'
 
 const fields=[
+  ['metalYield','屈服速度',1,45,.5,'m/s'],['metalBreak','断裂速度',1.5,60,.5,'m/s'],
   ['materialThreshold','材料阈值',.5,45,.1,'m/s'],
   ['brickStrength','砖体强度倍率',1.1,5,.1,'倍'],
   ['glassThreshold','玻璃阈值',.5,45,.1,'m/s'],['rebarThreshold','钢筋断裂阈值',5,60,1,'m/s'],
@@ -40,7 +42,7 @@ footer{bottom:12px}header{flex-wrap:wrap;gap:4px}
 }
 </style>
 <header><div><b>六层楼 · 落地实验</b><small>15298 / 20 厘米网格</small></div><div id="stats"></div></header>
-<form><label>实验对象<select id="scene"><option value="building">六层楼</option><option value="glass">单窗</option><option value="wood">木板</option><option value="brick">砖墙</option><option value="concrete">混凝土</option><option value="rebarConcrete">钢筋混凝土</option></select></label>
+<form><label>实验对象<select id="scene"><option value="building">六层楼</option><option value="glass">单窗</option><option value="wood">木板</option><option value="brick">砖墙</option><option value="concrete">混凝土</option><option value="rebarConcrete">钢筋混凝土</option><option value="metal">金属梁</option></select></label>
 <section><label>下落高度<select id="height">${heights.map(h=>'<option value="'+h+'">'+h+' 米</option>').join('')}</select></label>
 <button type="button" title="损伤参数" id="settings"></button><label>损伤<input id="damage" type="checkbox"></label></section>
 <div id="more"><section><label>钢筋连接<input type="checkbox" id="rebar"></label><label>互撞复裂<input type="checkbox" id="mutual" checked></label></section>${fields.map(([key,title,min,max,step])=>'<label for="'+key+'">'+title+'<output></output></label><input type="range" id="'+key+'" min="'+min+'" max="'+max+'" step="'+step+'">').join('')}</div>
@@ -54,13 +56,20 @@ $('#reset').append(createElement(RotateCcw))
 function read(){
   const kind=$('#scene').value
   const opts={height:+$('#height').value,damage:$('#damage').checked,pane:kind==='glass',kind}
-  $('#mutual').disabled=!opts.damage
+  const metal=kind==='metal'
+  $('#mutual').parentElement.parentElement.style.display=metal?'none':''
+  $('#mutual').disabled=!opts.damage||metal
   $('#rebar').disabled=!opts.damage||!['building','rebarConcrete'].includes(kind)
   $('#rebar').parentElement.style.display=['building','rebarConcrete'].includes(kind)?'':'none'
   opts.rebar=kind==='rebarConcrete'||(kind==='building'&&$('#rebar').checked)
-  opts.mutual=opts.damage&&$('#mutual').checked
+  opts.mutual=opts.damage&&!metal&&$('#mutual').checked
+  if(metal)$('#metalBreak').min=+$('#metalYield').value+.5
   for(const [key,,,,,unit] of fields){
     const input=$('#'+key)
+    if((key in metalDefaults)!==metal){
+      input.style.display=input.previousElementSibling.style.display='none'
+      continue
+    }
     if(key==='materialThreshold')input.previousElementSibling.firstChild.nodeValue=kind==='brick'?'灰缝阈值':'材料阈值'
     if(key==='brickStrength'&&kind!=='brick'){
       input.style.display=input.previousElementSibling.style.display='none'
@@ -71,6 +80,7 @@ function read(){
     input.disabled=!opts.damage
     const hidden=opts.pane?!['glassThreshold','resistance'].includes(key):
       kind==='rebarConcrete'?!['rebarThreshold','threshold','sensitivity','budget','zones','resistance','cooldown'].includes(key):
+      metal?false:
       kind in thresholds?!['materialThreshold','brickStrength','resistance','cooldown','zones'].includes(key):key==='materialThreshold'
     input.style.display=input.previousElementSibling.style.display=hidden?'none':''
   }
@@ -86,6 +96,10 @@ function setThreshold(){
   $('#brickStrength').value=2.5
   const value=thresholds[$('#scene').value]
   if(value!=null)$('#materialThreshold').value=value
+  if($('#scene').value==='metal'){
+    $('#metalBreak').min=metalDefaults.metalYield+.5
+    for(const [key,value] of Object.entries(metalDefaults))$('#'+key).value=value
+  }
 }
 form.oninput=read
 reset()
@@ -105,6 +119,25 @@ ground.rotation.x=-Math.PI/2
 ground.position.y=-.01
 scene.add(light,new T.HemisphereLight(0xffffff,0xc2cee0,1.6),ground,new T.GridHelper(360,180,0x719e99,0x9bb3b0))
 const geometry=new T.BoxGeometry(p,p,p),surface=new T.MeshLambertMaterial()
+const steel=new T.MeshPhongMaterial({specular:0xafcad5,shininess:38})
+// 弯折外侧的连接表皮随角度展开，断开后随原刚体一起隐藏。
+const foldMaterial=new T.MeshPhongMaterial({color:0x84969c,side:T.DoubleSide})
+function foldSurface(){
+  const shape=new T.BufferGeometry()
+  shape.setAttribute('position',new T.Float32BufferAttribute([
+    0,0,p,-1,1,p,1,1,p,0,0,-p,-1,1,-p,1,1,-p
+  ],3))
+  shape.setIndex([0,2,1,3,4,5,1,2,4,4,2,5])
+  shape.computeVertexNormals()
+  return new T.Mesh(shape,foldMaterial)
+}
+const fixture=anvil(p)
+const outline=new T.Shape(fixture.profile.map(([x,y])=>new T.Vector2(x,y)))
+const support=new T.Mesh(new T.ExtrudeGeometry(outline,{depth:fixture.depth,bevelEnabled:false}),
+  new T.MeshLambertMaterial({color:0xa56334}))
+support.position.z=-fixture.depth/2
+support.visible=false
+scene.add(support)
 const glass=new T.MeshPhongMaterial({color:0x268eac,transparent:true,opacity:.48,
   depthWrite:false,specular:0xffffff,shininess:75,side:T.DoubleSide})
 const rim=new T.LineBasicMaterial({color:0x11617b,transparent:true,opacity:.8})
@@ -128,8 +161,8 @@ function glazing(cells,axis){
   pane.add(new T.LineSegments(new T.EdgesGeometry(shell),rim))
   return pane
 }
-function opaque(group){
-  const obj=new T.InstancedMesh(geometry,surface,group.length)
+function opaque(group,material=surface){
+  const obj=new T.InstancedMesh(geometry,material,group.length)
   const matrix=new T.Matrix4(),tint=new T.Color()
   group.forEach(({x,y,z,color},i)=>{
     obj.setMatrixAt(i,matrix.makeTranslation((x+.5)*p,(y+.5)*p,(z+.5)*p))
@@ -215,10 +248,17 @@ function specimen(group){
   shape.computeVertexNormals()
   return new T.Mesh(shape,finish(kind))
 }
-function mesh(group,axis){
+function mesh(track){
+  const {cells:group,axis}=track
   const obj=new T.Group(),windows=[],other=[]
   for(const c of group)(c.material==='glass'?windows:other).push(c)
-  if(other.length)obj.add(other[0].role==='sample'?specimen(other):opaque(other))
+  if(result.metal){
+    if(!track.step&&result.metal.yielded){
+      for(const part of result.metal.segments)obj.add(opaque(part.cells,steel))
+      track.fold=foldSurface()
+      obj.add(track.fold)
+    }else obj.add(opaque(other,steel))
+  }else if(other.length)obj.add(other[0].role==='sample'?specimen(other):opaque(other))
   if(windows.length)obj.add(glazing(windows,axis))
   if(result?.opts.kind==='rebarConcrete'&&other.length){
     const material=new T.LineBasicMaterial({color:0xc86532,transparent:true,opacity:.8,depthTest:false})
@@ -240,13 +280,17 @@ function resize(){
   const narrow=innerWidth<=860||innerHeight<=650
   camera.aspect=innerWidth/innerHeight
   const ratio=innerHeight/(innerWidth-(narrow?0:290))
-  const close=result?.opts.kind in thresholds||result?.opts.kind==='rebarConcrete'
+  const close=result?.opts.kind in thresholds||result?.opts.kind==='rebarConcrete'||result?.opts.kind==='metal'
   scene.fog.near=result?.opts.pane||close?10:105
   scene.fog.far=result?.opts.pane||close?32:240
-  if(result?.opts.pane)camera.position.set(.35,.52,1).normalize().multiplyScalar(Math.max(3.3,3.5*ratio))
+  if(result?.metal){
+    camera.position.set(.24,.29,1).normalize().multiplyScalar(Math.max(5.6,8.1*ratio))
+    scene.fog.near=24
+    scene.fog.far=60
+  }else if(result?.opts.pane)camera.position.set(.35,.52,1).normalize().multiplyScalar(Math.max(3.3,3.5*ratio))
   else if(close)camera.position.set(.42,.44,1).normalize().multiplyScalar(Math.max(narrow?5:4.8,5.1*ratio))
   else camera.position.set(1,.59,1).normalize().multiplyScalar(Math.max(narrow?62:56,60*ratio))
-  orbit.target.set(close?-.5:0,0,0)
+  orbit.target.set(close&&!result.metal?-.5:0,0,0)
   camera.setViewOffset(innerWidth,innerHeight,narrow?0:-124,narrow?68:0,innerWidth,innerHeight)
   camera.updateProjectionMatrix()
   renderer.setSize(innerWidth,innerHeight)
@@ -272,6 +316,7 @@ async function simulate(autoplay){
   await new Promise(resolve=>setTimeout(resolve,40))
   try{
     const source=opts.kind==='rebarConcrete'?sampleReinforcedConcrete():
+      opts.kind==='metal'?sampleMetalBeam():
       opts.kind in thresholds?sampleMaterial(opts.kind):opts.pane?samplePane():cells
     const next=await drop(source,p,opts)
     const switchMode=result?.opts.kind!==opts.kind
@@ -284,9 +329,10 @@ async function simulate(autoplay){
     }
     result=next
     result.opts=opts
+    support.visible=!!result.metal
     $('header b').textContent=$('#scene').selectedOptions[0].textContent+' · 落地实验'
     if(switchMode)resize()
-    for(const track of result.tracks)track.mesh=mesh(track.cells,track.axis)
+    for(const track of result.tracks)track.mesh=mesh(track)
     frame=0
     seek.max=result.duration-1
     pause(!autoplay)
@@ -305,6 +351,8 @@ function draw(now){
   if(frame>=+seek.max&&playing)pause(true)
   const step=Math.floor(frame)
   seek.value=step
+  const {opts,impact,metal}=result
+  const bend=metal?bendProgress(metal,frame):0
   let remaining=0,count=0,largest=0
   for(const track of result.tracks){
     const pose=track.frames[step-track.step]
@@ -317,18 +365,24 @@ function draw(now){
       track.mesh.position.lerp(toPosition.fromArray(next),frame-step)
       track.mesh.quaternion.slerp(toRotation.fromArray(next,3),frame-step)
     }
+    if(track.fold){
+      metal.segments.forEach((part,i)=>{track.mesh.children[i].rotation.z=part.angle*bend})
+      const a=metal.angle*bend/2
+      track.fold.visible=a>0
+      track.fold.scale.set(2*p*Math.sin(a),2*p*Math.cos(a),1)
+    }
     remaining+=track.cells.length
     largest=Math.max(largest,track.cells.length)
     count++
   }
-  const {opts,impact}=result
   const falling=result.tracks[0]
   const progress=Math.min(1,Math.max(0,(frame-impact.step)/130))
-  const close=opts.kind in thresholds||opts.kind==='rebarConcrete'
-  const zoomOut=({glass:.6,concrete:.34,brick:.53,wood:.28,rebarConcrete:.28})[opts.kind]??.34
+  const close=opts.kind in thresholds||opts.kind==='rebarConcrete'||opts.kind==='metal'
+  const zoomOut=({glass:.6,concrete:.34,brick:.53,wood:.28,rebarConcrete:.28,metal:.20})[opts.kind]??.34
   camera.zoom=1-zoomOut*progress*progress*(3-2*progress)
   camera.updateProjectionMatrix()
-  const y=(opts.pane ? .6 : close ? .8 : 8)+(step<impact.step?Math.max(0,falling.mesh.position.y-falling.frames[0][1]+opts.height):0)
+  const focus=metal?fixture.height+p-.5*Math.min(1,progress*4):(opts.pane ? .6 : close ? .8 : 8)
+  const y=focus+(step<impact.step?Math.max(0,falling.mesh.position.y-falling.frames[0][1]+opts.height):0)
   camera.position.y+=y-orbit.target.y
   orbit.target.y=y
   orbit.update()
@@ -348,7 +402,14 @@ function draw(now){
     }
     $('header small').textContent='断面数：灰缝 '+mortar+' · 砖体 '+brick
   }
-  const stats=opts.height+' 米 · '+(opts.damage?(opts.mutual?'互撞复裂 '+mutual+' 次':'仅撞地断裂'):'损伤关闭')+'<small>首撞 '+impact.speed.toFixed(2)+' m/s · '+count+' 块 · '+remaining+' 格</small>'
+  if(metal){
+    const state=step<impact.step?'未撞击':!opts.damage?'损伤关闭':!metal.yielded?'未屈服':
+      count>1?'已断裂':'已屈服 · 弯角 '+(metal.angle*bend*180/Math.PI).toFixed(1)+'°'
+    $('header small').textContent=state+' · 最大块 '+Math.round(largest*100/remaining)+'%'
+  }
+  const setting=metal?'中央支点':opts.mutual?'互撞复裂 '+mutual+' 次':'仅撞地断裂'
+  const speed=metal&&step<impact.step?'':('首撞 '+impact.speed.toFixed(2)+' m/s · ')
+  const stats=opts.height+' 米 · '+(opts.damage?setting:'损伤关闭')+'<small>'+speed+count+' 块 · '+remaining+' 格</small>'
   if($('#stats').innerHTML!==stats)$('#stats').innerHTML=stats
   $('time').textContent=(frame/60).toFixed(1)+' 秒'
   renderer.render(scene,camera)

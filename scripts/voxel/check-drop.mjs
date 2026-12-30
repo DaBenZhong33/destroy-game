@@ -6,7 +6,8 @@ const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swi
 try{
   for(const [width,height] of [[1200,800],[390,844]]){
     const page=await browser.newPage({viewport:{width,height}})
-    page.on('pageerror',e=>console.log(e.message))
+    const errors=[]
+    page.on('pageerror',e=>errors.push(e.message))
     await page.goto(new URL('../../checks/drop.html',import.meta.url).href)
     await page.waitForSelector('#stats small',{timeout:6000})
     const capture=async name=>{
@@ -79,8 +80,72 @@ try{
       if(kind==='rebarConcrete')assert.match(await stats.textContent(),/· [12] 块 · 192 格/)
       else assert.match(await stats.textContent(),/· 1 块 · 192 格/)
     }
+    const structure=await page.inputValue('#threshold')
+    const rebar=await page.inputValue('#rebarThreshold')
+    await page.selectOption('#scene','metal')
+    await page.waitForSelector('header b:has-text("金属梁")')
+    const status=page.locator('header b + small')
+    const seek=page.locator('#seek')
+    const checkStraight=async()=>{
+      await status.filter({hasText:'未撞击'}).waitFor({timeout:3000})
+      assert.equal(await stats.locator('small').textContent(),'1 块 · 96 格')
+    }
+    const checkDefaults=async()=>{
+      assert.equal(await page.inputValue('#metalYield'),'9')
+      assert.equal(await page.inputValue('#metalBreak'),'24')
+      assert.equal(await page.inputValue('#height'),'10')
+      assert.ok(await page.isChecked('#damage'))
+    }
+    const checkMetal=async(meters,state,count)=>{
+      await page.selectOption('#height',String(meters))
+      await page.click('#run')
+      await page.waitForSelector('#run:enabled')
+      await seek.press('End')
+      await page.waitForFunction(expected=>{
+        const slider=document.querySelector('#seek')
+        const label=document.querySelector('header b + small')
+        return slider.value===slider.max&&new RegExp(expected).test(label.textContent)
+      },state.source,{timeout:3000})
+      const info=await stats.textContent(),label=await status.textContent()
+      console.log(width,'metal',info,label)
+      assert.ok(info.startsWith(meters+' 米')&&info.includes('· '+count+' 块 · 96 格'),info)
+      assert.match(label,state)
+    }
+    await checkStraight()
+    await checkDefaults()
+    await capture('metal-initial')
+    await checkMetal(1,/未屈服/,1)
+    await capture('metal-low')
+    await checkMetal(10,/已屈服/,1)
+    assert.match(await status.textContent(),/[1-9]\d*(?:\.\d+)?\s*°/)
+    const bent=await capture('metal-bent')
+    await checkMetal(50,/已断裂/,2)
+    await capture('metal-broken')
+    await seek.press('Home')
+    await checkStraight()
+    if(width<860)await page.click('#settings')
+    await page.fill('#metalYield','18')
+    await page.fill('#metalBreak','40')
+    await checkMetal(10,/未屈服/,1)
+    const straight=await capture('metal-straight')
+    // 同一落差，排除标题、参数面板和回放条，只比较场景中的形态变化。
+    let diff=0
+    for(let y=120;y<height-230;y++)for(let x=width<860?10:280;x<width-10;x++){
+      const i=4*(y*width+x)
+      if(Math.abs(straight[i]-bent[i])>30&&Math.min(straight[i],bent[i])<155)diff++
+    }
+    assert.ok(diff>width*height*.002,'金属弯折画面变化不足 '+diff)
+    await checkMetal(50,/已屈服/,1)
+    await page.uncheck('#damage')
+    await checkMetal(50,/损伤关闭/,1)
+    await page.click('#reset')
+    await page.waitForSelector('#run:enabled')
+    await checkStraight()
+    await checkDefaults()
     await page.selectOption('#scene','building')
     await page.waitForSelector('header b:has-text("六层楼")')
+    assert.equal(await page.inputValue('#threshold'),structure)
+    assert.equal(await page.inputValue('#rebarThreshold'),rebar)
     if(width<860)await page.click('#settings')
     await page.uncheck('#rebar')
     await page.click('#run')
@@ -106,5 +171,6 @@ try{
     await page.waitForTimeout(400)
     assert.match(await stats.textContent(),/· 1 块 · 79381 格/)
     await page.close()
+    assert.deepEqual(errors,[])
   }
 }finally{await browser.close()}

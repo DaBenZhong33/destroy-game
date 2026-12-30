@@ -1,14 +1,16 @@
 # 开发交接
 
-[M4 钢筋混凝土隔离实验](milestones/V2.14.md#钢筋混凝土隔离实验)已接入 checks/drop.html 的“钢筋混凝土”试件。下一步应验证钢筋可视化与长期悬挂，再考虑金属弯曲。独立钢筋尚未进入六层楼正式资产和存档。
+[M5 金属梁弯折](milestones/V2.14.md#金属梁弯折)已完成中央支点试件。运行 `node scripts/voxel/six.mjs --lab --build-only`，打开 `checks/drop.html` 选“金属梁”，对照 1、10、50 米。用 `node scripts/voxel/check-drop.mjs` 复测调参和回放。弯折前后只有一个受导向的刚体，断后两段自由运动。
+
+下一步建议回到 [M4 钢筋混凝土试件](milestones/V2.14.md#钢筋混凝土隔离实验)，验证剥落后未断钢筋能否连接两侧、弯折悬挂并停稳，断筋后再释放。当前钢筋仅记录连接状态，尚未进入六层楼正式资产和存档。
 
 运行 `node scripts/voxel/six.mjs --lab` 后在 checks/drop.html 选砖墙。对照 5、10、20 米，分辨[裂缝、整砖和砖内破碎](milestones/V2.14.md#砖墙弱连接)。断面记录只保留在本次模拟，尚未接入存档或实楼砖墙。
 
 **破坏开发约束：[D-12](modules/teardown-destruction.md#统一基础体素尺寸)。** 所有材料共用一个基础格距。后续接入前检查薄玻璃、砖缝和钢筋的表现与碰撞近似，不能把材料特例当成网格尺寸配置。
 
-[M3 材料近景](milestones/V2.14.md#材料近景)已验证，运行 `node scripts/voxel/six.mjs --lab` 生成 checks/drop.html。切换木板、砖墙、混凝土查看独立阈值。六层样楼未标砖材，砖墙只在试件验收。下一项建议 M4 独立钢筋与混凝土剥落，尚未实施。
+[M3 材料近景](milestones/V2.14.md#材料近景)已验证。切换木板、砖墙、混凝土查看独立阈值。六层样楼未标砖材，砖墙只在试件验收。
 
-[脱离与玻璃](milestones/V2.14.md#脱离与玻璃)：运行 `node scripts/voxel/six.mjs --lab` 后以 `node scripts/voxel/check-drop.mjs` 检查六层楼与单窗。独立阈值限纯玻璃刚体，含窗框的复合件仍用结构规则。下一轮可继续验证其他材料；金属弯曲尚未实现。
+[脱离与玻璃](milestones/V2.14.md#脱离与玻璃)的独立阈值限纯玻璃刚体，含窗框的复合件仍用结构规则。
 
 [简化配筋](milestones/V2.14.md#简化配筋)默认开启。按角色和格坐标模拟跨裂缝连接，不含钢筋可视化、弯曲及累积疲劳。重跑七档实验后用钢筋连接开关对照最大块。
 

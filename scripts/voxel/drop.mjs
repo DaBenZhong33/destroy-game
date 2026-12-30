@@ -2,6 +2,7 @@ import R from '@dimforge/rapier3d-compat'
 import {Quaternion,Vector3} from 'three'
 import {materialRule,damageParts,glassDepth} from './detached.mjs'
 import {inspectRebar} from './rebar.mjs'
+import {dropMetal} from './metal.mjs'
 import {regions} from './energy.mjs'
 import {materials} from '../../src/game/engine/materials.ts'
 
@@ -66,6 +67,7 @@ export async function drop(cells,p,opts){
   }
 
   try{
+    if(opts.kind==='metal')return dropMetal(world,events,cells,p,opts,duration)
     spawn(cells,0)
     let stride=1
     for(let tick=0;tick<duration*4;tick+=stride){
