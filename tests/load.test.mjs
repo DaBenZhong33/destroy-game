@@ -73,9 +73,10 @@ test('拒绝异常尺寸、无效二进制面数、越界顶点和非模型文�
   await assert.rejects(loadModel('三角.gltf',glb()),/仅支持/);
 });
 
-test('内置样品按普通网格体素化，各档精度支撑相接，释放共享几何和材质只执行一次',() => {
+test('内置样品按普通网格体素化，十厘米支撑相接，释放共享几何和材质只执行一次',() => {
   const tower = exampleModel();
-  for (const pitch of [.1,.15,.2]) {
+  {
+    const pitch=.1;
     const {boxes} = voxelize(tower,{length:4,pitch,name:tower.name,solid:true,foundation:true,resolve:inferMaterial});
     assert.deepEqual(new Set(boxes.map(b => b.material)),new Set(['brick','concrete','glass','wood','metal']));
     assert.equal(connected(boxes.map(b => ({width:b.w,height:b.h,depth:b.d,

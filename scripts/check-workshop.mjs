@@ -57,10 +57,10 @@ async function check(width,height) {
     await click('#model-import');
     await page.locator('#model-file').setInputFiles({name:'普通模型.obj',mimeType:'text/plain',buffer:crate});
     await page.locator('#model-rules select').selectOption('wood');
-    await page.locator('#model-pitch').selectOption('0.15');
+    assert.equal(await page.locator('#model-pitch').count(),0);
     await shot('import');
     await change('#model-start');
-    assert.equal(await page.evaluate(()=>preview.surfaces.every(p=>p.material==='wood' && p.grid.pitch===.15)),true);
+    assert.equal(await page.evaluate(()=>preview.surfaces.every(p=>p.material==='wood' && p.grid.pitch===.1)),true);
     await page.keyboard.down('w');
     await page.waitForFunction(()=>preview.player.z<4.6);
     await page.keyboard.up('w');

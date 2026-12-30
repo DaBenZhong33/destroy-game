@@ -1,3 +1,4 @@
+import {assertPitch} from './pitch.ts';
 import type {Part,VoxelAsset} from './types.ts';
 import {connected} from '../destruction/connectivity.ts';
 
@@ -11,6 +12,7 @@ export interface Placement {
 // 原点取模型底面中心。同一资源可多次放置，实例之间不共享地基和破坏状态。
 export function instantiate(asset:VoxelAsset, origin:Placement):Part[] {
   const {pitch,size,boxes} = asset;
+  assertPitch(pitch);
   const grid = {group:origin.id,pitch};
   const parts:Part[] = [];
   for (const [i,b] of boxes.entries()) {

@@ -105,15 +105,15 @@ test('四块拼接围成一格宽的贯穿孔，内部填充不会堵塞通道',
 test('实例网格按各自姿态转换，保留中间间隙', () => {
   const mesh = new T.InstancedMesh(new T.BoxGeometry(), material(0x332211), 2);
   mesh.setMatrixAt(1,new T.Matrix4().makeTranslation(2,0,0));
-  const asset = bake(mesh,{pitch:.15,length:1.8});
-  assert.deepEqual(asset.size,[12,4,4]);
-  assert.equal(unpack(asset).size,128);
+  const asset = bake(mesh,{length:1.8});
+  assert.deepEqual(asset.size,[18,6,6]);
+  assert.equal(unpack(asset).size,432);
   assert.equal(asset.boxes.length,2);
 });
 
 test('拒绝无效尺寸、空场景和异常密集重叠的面，不返回部分结果', () => {
   assert.throws(()=>bake(new T.Group()),/三角面/);
-  assert.throws(()=>bake(box(),{pitch:0}),/精度/);
+  for (const pitch of [0,.15,.2]) assert.throws(()=>bake(box(),{pitch}),/精度/);
   assert.throws(()=>bake(box(),{length:Infinity}),/尺寸/);
   const repeated = new T.InstancedMesh(new T.BoxGeometry(), material(0x111111), 21000);
   assert.throws(()=>bake(repeated),/复杂/);

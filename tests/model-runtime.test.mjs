@@ -1,3 +1,4 @@
+import {parseAsset} from '../src/game/engine/asset.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import R from '@dimforge/rapier3d-compat';
@@ -13,7 +14,7 @@ const forward = new Vector3(0,0,1);
 const volume = boxes => boxes.reduce((sum,b) => sum+b.width*b.height*b.depth,0);
 const near = (a,b) => assert.ok(Math.abs(a-b) < 1e-6, a+' != '+b);
 const slab = { x:0, y:0, z:0, w:3, h:1, d:1, color:0x996644, material:'wood' };
-const tower = { name:'独柱', pitch:.2, size:[3,8,1], boxes:[
+const tower = { name:'独柱', pitch:.1, size:[3,8,1], boxes:[
   {...slab, anchor:true, material:'concrete'},
   {...slab, x:1, y:1, w:1, h:6},
   {...slab, y:7, protected:true, material:'metal'},
@@ -54,18 +55,26 @@ test('保护材料不受普通击打、精凿或共振损伤，邻件共振也�
   const parts = place(tower);
   const {world,strike,chips,dropped} = setup(parts);
   for (const [area,single] of [[false,false],[false,true],[true,false]]) {
-    assert.equal(strike(0,1.5,area,single),false);
+    assert.equal(strike(0,.75,area,single),false);
     assert.deepEqual(world.surfaces,parts);
     assert.equal(world.cuts.size + chips.length + dropped.length,0);
   }
-  assert.ok(strike(0,1.1,true));
+  assert.ok(strike(0,.55,true));
   assert.ok(!world.cuts.has(parts[2].id));
   assert.ok(chips.length > 0 && chips.every(c=>!c.part.protected));
   assert.deepEqual(dropped.flat().filter(p=>p.protected),[parts[2]]);
 });
 
 test('精凿每击只削一格，按实例格距逐层深入，锚定仍可切削', () => {
-  for (const pitch of [.1,.15,.2]) {
+  assert.deepEqual(parseAsset(JSON.stringify(tower)),tower);
+  for (const pitch of [.15,.2]) {
+    const old = {...tower,pitch};
+    assert.throws(()=>place(old),/10 厘米/);
+    assert.throws(()=>parseAsset(JSON.stringify(old)),/10 厘米/);
+    assert.equal(old.pitch,pitch);
+  }
+  {
+    const pitch=.1;
     const asset = {name:'基座',pitch,size:[3,3,3],boxes:[{...slab,h:3,d:3,anchor:true}]};
     const {world,strike,chips,dropped} = setup(place(asset));
     for (let i=0; i<3; i++) {
@@ -82,10 +91,10 @@ test('精凿每击只削一格，按实例格距逐层深入，锚定仍可切�
 });
 
 test('两座模型顶板相接不共用支撑，断柱后上半段和受保护顶板一起落下，读档不回填', () => {
-  const first = place(tower), second = place(tower,'b',.6);
+  const first = place(tower), second = place(tower,'b',.3);
   const {world,model,strike,dropped,save} = setup([...first,...second]);
   assert.equal(dropped.length,0);
-  assert.ok(strike(0,.7,false,true));
+  assert.ok(strike(0,.35,false,true));
   assert.equal(dropped.length,1);
   assert.deepEqual(dropped[0].map(p=>p.id).sort(),[first[1].id,first[2].id].sort());
   near(volume(dropped[0]),6*tower.pitch**3);
@@ -96,8 +105,8 @@ test('两座模型顶板相接不共用支撑，断柱后上半段和受保护�
   assert.deepEqual(world.surfaces,remaining);
   assert.equal(model.step(),false);
   assert.equal(dropped.length,1);
-  assert.equal(strike(0,1.1,false,true),false);
-  assert.ok(strike(0,.5,false,true));
+  assert.equal(strike(0,.55,false,true),false);
+  assert.ok(strike(0,.25,false,true));
   near(volume(world.surfaces.filter(p=>p.grid.group==='a')),4*tower.pitch**3);
   model.restore(save());
   near(volume(world.surfaces.filter(p=>p.grid.group==='a')),4*tower.pitch**3);
@@ -115,7 +124,7 @@ test('旋转多材质刚体按自身格距精凿，重开后可续凿，共振�
   await R.init();
   const physics = new R.World(still);
   t.after(()=>physics.free());
-  const asset = {name:'复合板',pitch:.15,size:[3,6,3],boxes:[
+  const asset = {name:'复合板',pitch:.1,size:[3,6,3],boxes:[
     {...slab,h:3,d:3},
     {...slab,y:3,h:3,d:3,material:'metal',protected:true,color:0x555555},
   ]};
@@ -125,24 +134,24 @@ test('旋转多材质刚体按自身格距精凿，重开后可续凿，共振�
   const d = rubble.spawn(parts,0,still,still,pose);
   const dir = forward.clone().transformDirection(d.matrix);
   const ray = y => rubble.hit(new Vector3(0,y,-1).applyMatrix4(d.matrix),dir,2);
-  const front = ray(.225), top = ray(.675);
+  const front = ray(.15), top = ray(.45);
   assert.equal(top.box.material,'metal');
   rubble.chisel(top,dir,true,assert.fail);
-  assert.equal(ray(.225).piece,d);
+  assert.equal(ray(.15).piece,d);
   let count = 0;
   rubble.chisel(front,dir,false,(p,cut,x,y,z,cell)=>{
     assert.equal(p.material,'wood');
-    near(cell.depth,.15);
+    near(cell.depth,.1);
     count++;
   },true);
   assert.equal(count,1);
   rubble.reset(rubble.save());
-  near(ray(.225).distance-front.distance,.15);
-  near(ray(.675).distance,top.distance);
-  rubble.chisel(ray(.225),dir,true,p=>assert.equal(p.material,'wood'));
-  assert.equal(ray(.225),undefined);
+  near(ray(.15).distance-front.distance,.1);
+  near(ray(.45).distance,top.distance);
+  rubble.chisel(ray(.15),dir,true,p=>assert.equal(p.material,'wood'));
+  assert.equal(ray(.15),undefined);
   assert.equal(debris.size,1);
-  const remaining = ray(.675).piece;
-  near(volume(remaining.boxes),27*.15**3);
+  const remaining = ray(.45).piece;
+  near(volume(remaining.boxes),27*.1**3);
   assert.ok(remaining.boxes.every(b=>b.protected && b.material==='metal'));
 });

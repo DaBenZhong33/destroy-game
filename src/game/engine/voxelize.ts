@@ -1,3 +1,4 @@
+import {assertPitch} from './pitch.ts';
 import { Box3, Matrix4, Triangle, Vector3, type InstancedMesh, type Mesh, type Object3D } from 'three/webgpu';
 import type { BakeOptions, MeshRule, Region, VoxelAsset, VoxelBox } from './types.ts';
 
@@ -205,7 +206,8 @@ export function mergeCells(cells: Int32Array, [width,height,depth]: Size, palett
 
 export function voxelize(root: Object3D, options: BakeOptions): VoxelAsset {
   const { name, length, pitch, solid, foundation, resolve } = options;
-  if (!(length >= 1 && length <= 6) || ![.1, .15, .2].includes(pitch)) throw new Error('模型尺寸或体素精度超出范围。');
+  assertPitch(pitch);
+  if (!(length >= 1 && length <= 6)) throw new Error('模型尺寸或体素精度超出范围。');
   const source = surfaces(root, resolve);
   const { cells, size } = rasterize(source, length, pitch);
   if (solid) fill(cells, size);

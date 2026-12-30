@@ -1,7 +1,8 @@
+import {validateAsset} from '../engine/asset.ts';
 import type {VoxelAsset} from '../engine/types.ts';
 import {openDatabase} from './database.ts';
 
-export const workshopDb = 'voxel-workshop-v1';
+export const workshopDb = 'voxel-workshop-v2';
 export type Workshop = {id:string; asset:VoxelAsset};
 
 export async function recentModel():Promise<Workshop|undefined> {
@@ -10,13 +11,18 @@ export async function recentModel():Promise<Workshop|undefined> {
     return await new Promise<Workshop|undefined>((resolve,reject)=>{
       const store = db.transaction('saves').objectStore('saves');
       const asset = store.get('model'), id = store.get('modelId');
-      store.transaction.oncomplete = ()=>resolve(asset.result && {id:id.result,asset:asset.result});
+      store.transaction.oncomplete = ()=>{
+        try {
+          resolve(asset.result && {id:id.result,asset:validateAsset(asset.result)});
+        } catch (error) { reject(error); }
+      };
       store.transaction.onabort = ()=>reject(store.transaction.error);
     });
   } finally { db.close(); }
 }
 
 export async function installModel(asset:VoxelAsset) {
+  validateAsset(asset);
   const db = await openDatabase(workshopDb);
   try {
     // 模型、身份和旧进度一起替换。写满磁盘时仍能回到上一次试拆。

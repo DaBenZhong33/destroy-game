@@ -1,3 +1,4 @@
+import {pitch as fixedPitch} from './pitch.ts';
 import type {Object3D} from 'three/webgpu';
 import {inferMaterial, materials} from './materials.ts';
 import {voxelize} from './voxelize.ts';
@@ -23,7 +24,7 @@ function checkRule(rule:Partial<MeshRule>) {
 
 // 编辑器、程序生成的场景和离线构建共享一套规则。区域的优先级最高。
 export function bake(root:Object3D,name:string,recipe:Recipe={}) {
-  const {length=4,pitch=.1,foundation=true,solid=false,byMaterial={},byMesh={},regions=[]} = recipe;
+  const {length=4,pitch=fixedPitch,foundation=true,solid=false,byMaterial={},byMesh={},regions=[]} = recipe;
   if (typeof length!=='number' || typeof foundation!=='boolean' || typeof solid!=='boolean' ||
       !Array.isArray(regions)) throw new Error('模型配置无效');
   for (const rule of [...Object.values(byMaterial),...Object.values(byMesh)]) checkRule(rule);

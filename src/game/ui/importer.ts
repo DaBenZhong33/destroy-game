@@ -1,3 +1,4 @@
+import {pitch} from '../engine/pitch';
 import { ArrowLeft, Boxes, Building2, createElement, FileBox, Hammer, Play, TowerControl, type IconNode } from 'lucide';
 import type { Material, Mesh, Object3D } from 'three/webgpu';
 import { disposeModel, exampleModel, loadModel } from '../engine/load';
@@ -92,11 +93,7 @@ export function installImporter(activeName: string | undefined, open: (asset: Vo
         <label>最长边 <output id="model-size" for="model-length"></output>
           <input id="model-length" type="range" min="1" max="6" value="4" step="0.1">
         </label>
-        <label>体素边长
-          <select id="model-pitch">
-            <option value="0.1">10 厘米</option><option value="0.15">15 厘米</option><option value="0.2">20 厘米</option>
-          </select>
-        </label>
+        <span>体素边长 10 厘米</span>
         <label><input type="checkbox" id="model-solid">实心填充</label>
         <label><input type="checkbox" id="model-foundation" checked>底层锚定</label>
       </div>
@@ -118,7 +115,7 @@ export function installImporter(activeName: string | undefined, open: (asset: Vo
   dialog.append(panel);
   const get = <E extends HTMLElement = HTMLElement>(id: string) => panel.querySelector<E>('#model-'+id)!;
   const body = get('body'), back = get<HTMLButtonElement>('back'), file = get<HTMLInputElement>('file');
-  const length = get<HTMLInputElement>('length'), pitch = get<HTMLSelectElement>('pitch');
+  const length = get<HTMLInputElement>('length');
   const solid = get<HTMLInputElement>('solid'), foundation = get<HTMLInputElement>('foundation');
   const table = panel.querySelector('table')!, rules = get<HTMLTableSectionElement>('rules');
   const start = get<HTMLButtonElement>('start'), status = get('status'), replace = get('replace');
@@ -252,7 +249,7 @@ export function installImporter(activeName: string | undefined, open: (asset: Vo
     message('正在生成体素…');
     try {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const asset = baked ?? voxelize(current!.root,{name:current!.name, length: length.valueAsNumber, pitch: Number(pitch.value),
+      const asset = baked ?? voxelize(current!.root,{name:current!.name, length: length.valueAsNumber, pitch,
         solid: solid.checked, foundation: foundation.checked, resolve:current!.resolve});
       await open(asset);
       leave();

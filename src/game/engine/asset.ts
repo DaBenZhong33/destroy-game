@@ -1,12 +1,17 @@
+import {assertPitch} from './pitch.ts';
 import type {VoxelAsset} from './types.ts';
 import {materials} from './materials.ts';
 
 // 导入预制数据时，先核对格子所有权和边界，再允许创建渲染、物理对象。
 export function parseAsset(text:string):VoxelAsset {
-  const data = JSON.parse(text.replace(/^\uFEFF/,''));
+  return validateAsset(JSON.parse(text.replace(/^\uFEFF/,'')));
+}
+
+export function validateAsset(data: VoxelAsset): VoxelAsset {
+  assertPitch(data?.pitch);
   const valid = (n:number) => Number.isInteger(n) && n>0 && n<=60;
   if (!data || typeof data.name!=='string' || !data.name.trim() || data.name.length>256 ||
-      ![.1,.15,.2].includes(data.pitch) || !Array.isArray(data.size) || data.size.length!==3 ||
+      !Array.isArray(data.size) || data.size.length!==3 ||
       !data.size.every(valid) || Math.max(...data.size)*data.pitch>6.001 ||
       !Array.isArray(data.boxes) || !data.boxes.length || data.boxes.length>4500)
     throw new Error('体素文件尺寸、精度或盒子数无效');

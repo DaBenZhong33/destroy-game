@@ -72,7 +72,7 @@ dialog.model-open > :not(#model-panel), #model-panel [hidden] { display: none; }
   font: inherit;
   cursor: pointer;
 }
-#model-panel #model-length, #model-panel #model-pitch {
+#model-panel #model-length {
   display: block;
   width: 100%;
   height: 36px;
