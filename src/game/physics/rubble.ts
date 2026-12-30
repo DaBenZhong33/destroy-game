@@ -10,10 +10,15 @@ import {assemblyId, clusters, roadside} from '../destruction/assemblies.ts';
 import {materials} from '../engine/materials.ts';
 import {sourceSlice} from '../world/awning.ts';
 import {bladePart} from '../world/blade.ts';
-import {createMaterialState, fractureByMaterial, materialImpact, materialRule, type MaterialState} from '../destruction/materialRules.ts';
+import {childMaterialState, createMaterialState, fractureByMaterial, materialImpact, materialRule, type MaterialState} from '../destruction/materialRules.ts';
 import type {WorldState} from '../world/state.ts';
 import type {ApartmentPart as Part} from '../world/apartment.ts';
-import type {DebrisSave} from '../persistence/snapshot.ts';
+
+export type DebrisState = {
+  x:number; y:number; z:number; qx:number; qy:number; qz:number; qw:number;
+  level:number; age?:number; damped?:boolean; material?:MaterialState;
+  boxes:{id:string;x:number;y:number;z:number;width:number;height:number;depth:number}[];
+};
 
 export interface Debris {
   serial: number;
@@ -173,7 +178,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     }
   }
 
-  function spawn(boxes: Part[], level: number, velocity: Point, spin: Point, transform?: Matrix4, saved?: DebrisSave,
+  function spawn(boxes: Part[], level: number, velocity: Point, spin: Point, transform?: Matrix4, saved?: DebrisState,
                  sheared=false) {
     const {center, extent} = bounds(boxes);
     const position = center.clone(), q = new Quaternion();
@@ -389,7 +394,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     remove(d);
     for (const boxes of children) {
       const child = spawn(boxes,level,v,w,d.matrix);
-      child.material = d.material;
+      child.material = childMaterialState(d.material,boxes);
       if (wasSliding) slide(child);
       // 每片继承求解后原刚体在新质心处的速度，不施加额外分离冲量。
       child.velocity.copy(w).cross(vector(child.body.worldCom()).sub(center)).add(v);
@@ -649,7 +654,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     for (const d of debris) if (!d.body.isFixed() && !d.body.isSleeping()) return false;
     return true;
   }
-  function save(): DebrisSave[] {
+  function save(): DebrisState[] {
     return Array.from(debris, d => {
       const {x,y,z} = d.body.translation(), q = d.body.rotation();
       return {x,y,z,qx:q.x,qy:q.y,qz:q.z,qw:q.w,level:d.level,age:Math.min(120,d.age),
@@ -657,7 +662,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
         boxes:d.boxes.map(({id,x,y,z,width,height,depth}) => ({id,x,y,z,width,height,depth}))};
     });
   }
-  function reset(saved: DebrisSave[] = []) {
+  function reset(saved: DebrisState[] = []) {
     for (const d of debris) remove(d);
     supports.clear();
     contacts.clear();

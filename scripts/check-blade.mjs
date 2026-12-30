@@ -5,7 +5,6 @@ import {chromium} from 'playwright';
 import {PNG} from 'pngjs';
 import {PerspectiveCamera, Vector3} from 'three/webgpu';
 import {viewport} from '../src/game/core/viewport.ts';
-import {manualBackup} from './manual-backup.mjs';
 
 const url = pathToFileURL('纽约街角-预览.html');
 const backend = process.argv.includes('--webgl') ? 'webgl2' : 'webgpu';
@@ -13,8 +12,7 @@ url.hash = backend === 'webgpu' ? 'check' : 'check&webgl';
 const id = '120/blade', volume = .23*1.96*1.12;
 const mounted = {x:-6.25,y:.15,z:6.77,yaw:Math.PI/2,pitch:Math.atan2(2.17,1.655)};
 const flat = {x:-3.35,y:0,z:2,yaw:Math.PI/2,pitch:-Math.atan2(1.41,1.11)};
-const oldSave = {
-  version:3,scene:'orchard-1',player:flat,cuts:[],damage:[],failed:[],stress:Array(24).fill(0),rubble:[],
+const fixture = {player:flat,
   sign:{detached:true,held:false,sleeping:true,x:-5,y:.115,z:2,qx:0,qy:0,qz:Math.SQRT1_2,qw:Math.SQRT1_2},
 };
 
@@ -27,14 +25,7 @@ async function place(page, fallen) {
   if (!fallen) {
     await page.evaluate(p=>Object.assign(preview.player,p,{grounded:true,vy:0}),mounted);
   } else {
-    // 走真实文件导入，而非直接改显示姿态。旧档中只有独立侧招，没有破坏件或碰撞盒记录。
-    await page.click('#pause');
-    const chooser = page.waitForEvent('filechooser');
-    await page.click('#save-import');
-    await (await chooser).setFiles({name:'旧版灯牌.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(oldSave))});
-    await page.waitForFunction(()=>preview.sign.detached && preview.sign.sleeping);
-    await page.keyboard.press('KeyP');
-    await page.locator('dialog').waitFor({state:'hidden'});
+    await page.evaluate(({player,sign})=>preview.placeSign(player,sign),fixture);
     const tops = await page.evaluate(()=>preview.surfaces.filter(p=>p.id.startsWith('road/') &&
       Math.abs(p.x+5)<p.width/2+.98 && Math.abs(p.z-2)<p.depth/2+.56).map(p=>p.y+p.height/2));
     assert.ok(tops.length && tops.every(y=>Math.abs(y)<1e-6),'应平放在沥青上，不能与人行道相交');
@@ -113,17 +104,11 @@ async function check(page,fallen,touch) {
     log.push({remaining,...inspect(image,fallen,before)});
   }
   if (!touch) {
-    const damaged = await state(page);
-    await manualBackup(page);
-    await page.reload();
-    await page.waitForSelector('canvas[data-ready=true]');
-    await ticks(page,24);
-    assert.deepEqual(await state(page),damaged,'读档改变了侧招材料或挂载状态');
-    inspect(await shot('restored'),fallen,before);
+    const previousCount=await page.evaluate(()=>preview.stats().voxels);
     await page.mouse.click(480,270,{button:'right'});
     await ticks(page,18);
     const chipped = await state(page);
-    assert.equal(await page.evaluate(()=>preview.stats().voxels),1,'读档后精凿应该只移除一格');
+    assert.equal(await page.evaluate(()=>preview.stats().voxels),previousCount+1,'精凿应该只移除一格');
     assert.ok(chipped.fixed+chipped.loose<previous && !chipped.ground.length);
     if (fallen) {
       await page.keyboard.press('Digit2');
@@ -144,7 +129,6 @@ async function check(page,fallen,touch) {
     }
   }
   await page.keyboard.press('KeyR');
-  await page.waitForFunction(()=>document.querySelector('#save-message').textContent.includes('街区已重建'));
   assert.deepEqual(await state(page),{missing:false,fixed:0,loose:0,detached:false,ground:[]});
   await place(page,false);
   inspect(await shot('rebuilt'),false);

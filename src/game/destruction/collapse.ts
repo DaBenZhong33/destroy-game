@@ -65,7 +65,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     changedParts.add(p.id);
     grip.replace(p.id,boxes);
   }
-  function restore(save: SaveSnapshot | null) {
+  function restore(save: SaveSnapshot | null = null) {
     removed.length=0;
     changedGroups.clear();
     changedStructure=false;
@@ -93,7 +93,6 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       }
       for (const i of save.failed) {
         supports.failed.add(i);
-        // 旧档的 failed 表示整跨消失；新档只按真实脱落件恢复。
         if (!save.retained) for (const p of supports.sections[i].members) {
           missing.add(p.id);
           supports.retained.set(p.id,[]);
@@ -111,7 +110,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     grip.restore(save?.sign);
     if (save) {
       rubble.reset(save.rubble);
-      // V2.11 的实楼档可能仍有失托的固定盒。仅重算现存余料，已脱落的部分不再释放。
+      // 旧版实楼档仍可能有失托的固定盒。仅重算现存余料，已脱落的部分不再释放。
       for (const [id,group] of street) if (group[0].role) releaseGroup(id,rest,group);
       if (interior) releaseInterior(new Set([...missing,...remnants.keys()]));
       if (removed.length) rubble.wakeAt(removed);

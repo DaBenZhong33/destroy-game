@@ -104,43 +104,20 @@ async function run({page,ready,press,check,name},touch) {
     console.log(name,label,id,'体积',before.toFixed(5),after.toFixed(5),'变化像素',changed)
     return intact
   }
-  const message=text=>page.waitForFunction(t=>!document.querySelector('#save-backup').disabled &&
-    document.querySelector('#save-message').textContent===t,text)
-  async function backup(layout) {
-    await settled()
-    await press('#pause')
-    await press('#save-backup')
-    await message('已备份当前进度')
-    const download=page.waitForEvent('download')
-    await press('#save-export')
-    const buffer=await readFile(await (await download).path())
-    assert.equal(JSON.parse(buffer.toString('utf8')).scene,layout)
-    await press('#resume')
-    return buffer
-  }
-  async function reject(buffer,expected) {
-    await press('#pause')
-    await page.locator('#save-menu input[type=file]').setInputFiles({name:'other.json',mimeType:'application/json',buffer})
-    await message('存档无效，当前进度未变。')
-    compare(await state(page),expected)
-    await press('#resume')
-  }
   async function switchTo(layout) {
     await press('#pause')
     await press('#sample-toggle')
     await ready(layout)
   }
 
-  // 在同一浏览器上下文先留下非空的原街角二版存档。
   await aim(-6.25,8.4)
   await strike('shell/east/pane/0')
   await ticks(30)
-  const oldFile=await backup('orchard-1'), old=await state(page)
+  const old=await state(page)
   assert(old.cuts.length>0)
   await switchTo(sampleScene)
   const pristine=await state(page)
   assert.equal(pristine.cuts.length,0)
-  assert(await page.locator('#save-restore').isDisabled())
   const materials=await page.evaluate(ids=>ids.map(id=>preview.blueprint.parts.find(p=>p.id===id)?.material),
     [wall,pane,tower+'20',row+'30',rail])
   assert.deepEqual(materials,['brick','glass','glass','glass','metal'])
@@ -185,33 +162,6 @@ async function run({page,ready,press,check,name},touch) {
   assert.equal(fallen.failed.length,0,'立面失托不应触发样板房坍塌')
   await aim(-4.6,10,-.54)
   await shot('失托')
-  const sampleFile=await backup(sampleScene)
-  for(const scene of ['orchard20-1','orchard20-2','orchard20-3','orchard20-3-demo','orchard20-4','orchard20-4-demo']){
-    await reject(Buffer.from(JSON.stringify({...JSON.parse(sampleFile.toString('utf8')),scene})),fallen)
-  }
-  await reject(oldFile,fallen)
-  await switchTo('orchard-1')
-  await message('已恢复上次进度')
-  await reject(sampleFile,old)
-  await switchTo(sampleScene)
-  await message('已恢复上次进度')
-  compare(await state(page),fallen)
-
-  await press('#pause')
-  await press('#rebuild')
-  await message('街区已重建')
-  compare(await state(page),pristine)
-  await press('#resume')
-  await faceWall()
-  assert.equal(await page.evaluate(()=>preview.target()?.id),wall)
-  assert.equal(difference(intact,await shot('重建')),0,'重建后砖墙未恢复')
-  await press('#pause')
-  await press('#save-restore')
-  await message('已恢复进度')
-  compare(await state(page),fallen)
-  await page.reload()
-  await ready()
-  compare(await state(page),fallen)
   await aim(-5.7,18.34)
   assert.equal(await page.evaluate(()=>preview.target()),null,'读档后窗洞重新封闭')
   await faceWall()
@@ -230,8 +180,17 @@ async function run({page,ready,press,check,name},touch) {
   const left=await volume(rail,true)
   assert(left<loose,'恢复后落地残件无法继续拆除')
   console.log(name,'落地饰条续拆',loose.toFixed(5),left.toFixed(5))
+  await page.keyboard.press('KeyR')
+  compare(await state(page),pristine)
+  await faceWall()
+  assert.equal(await page.evaluate(()=>preview.target()?.id),wall)
+  assert.equal(difference(intact,await shot('重建')),0,'重建后砖墙未恢复')
+  await switchTo('orchard-1')
+  assert.equal((await state(page)).cuts.length,0)
+  await switchTo(sampleScene)
+  compare(await state(page),pristine)
   check()
-  console.log(name,'切削',fallen.cuts.length,'件，残骸',fallen.pieces.length,'件，重建、读档续拆及双向隔离通过',folder)
+  console.log(name,'续拆、重建与场景切换通过',folder)
 }
 
 const browser=await launch()

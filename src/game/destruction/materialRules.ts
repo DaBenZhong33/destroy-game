@@ -70,6 +70,17 @@ export function createMaterialState(boxes: readonly Part[]): MaterialState {
   return {response:rule.response, grain:rule.grain, brokenBonds:[], rebar};
 }
 
+export function childMaterialState(parent: MaterialState, boxes: readonly Part[]): MaterialState {
+  const state = createMaterialState(boxes);
+  state.brokenBonds = parent.brokenBonds.filter(bond => boxes.some(box => bond.startsWith(box.id+'/')));
+  state.rebar = state.rebar.map(bar => {
+    const previous = parent.rebar.find(item => item.id === bar.id);
+    return previous ? {...bar, exposed:previous.exposed, broken:previous.broken} : bar;
+  });
+  if (parent.bend && state.response === 'metal-beam') state.bend = {...parent.bend};
+  return state;
+}
+
 export function materialImpact(state: MaterialState, speed: number, point: {x:number;y:number;z:number}, boxes: readonly Part[]) {
   if (state.response === 'brick' && speed > 6.5) {
     for (const box of boxes) state.brokenBonds.push(`${box.id}/mortar/${Math.round(point.y/pitch)}`);

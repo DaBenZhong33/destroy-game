@@ -12,7 +12,6 @@ async function rebuild(page) {
     window.preview.rebuild(),
     new Promise((_, reject) => setTimeout(() => reject(new Error(JSON.stringify({
       sign: window.preview.sign, player: window.preview.player, tick: window.preview.tick,
-      status: document.querySelector('#save-message').textContent,
     }))), 10000)),
   ]));
 }

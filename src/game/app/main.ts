@@ -1,5 +1,5 @@
+import {openWindows} from '../world/windows';
 import {occupancy, interval} from '../engine/occupancy';
-import {sources, ownership, validOwnership} from '../persistence/ownership';
 import {cutGroups} from '../destruction/connectivity';
 import { PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
 import { createTools } from '../rendering/tools';
@@ -20,7 +20,6 @@ import { WorldState } from '../world/state';
 import { controls } from '../ui/controls';
 import { viewport } from '../core/viewport';
 import { initialize } from '../rendering/renderer';
-import { installSaves, type SaveSnapshot } from '../persistence/saves';
 import {walkupSite,landingView} from '../interior/walkup';
 import {createMaterialState, fractureByMaterial, materialAudit, materialImpact} from '../destruction/materialRules';
 
@@ -59,7 +58,7 @@ async function start() {
       document.title='纽约街角 · '+number+' 试装';
       canvas.setAttribute('aria-label',document.title);
       document.querySelector('#area')!.textContent=number+' · '+(floor.level===1?'首层商铺':'一梯两户');
-      document.querySelector('dialog p')!.textContent='住宅试装 · 独立存档';
+      document.querySelector('dialog p')!.textContent='住宅试装';
     }
     Object.assign(sun.shadow.camera,{left:-58,right:58,top:58,bottom:-58,far:158});
     sun.shadow.camera.updateProjectionMatrix();
@@ -107,42 +106,18 @@ async function start() {
   const clock = fixedClock();
   const impacts: (ReturnType<typeof grip.step>['collisions'][number] & {tick:number})[] = [];
   const track:number[][]=[];
-  function apply(snapshot: SaveSnapshot | null) {
-    input.clear(snapshot ? 'restore' : 'rebuild');
+  function rebuild() {
+    input.clear('rebuild');
     impacts.length = 0;
     track.length = 0;
     action.select(0);
-    building.restore(snapshot);
+    building.restore();
     walk.rubble(world.debris);
-    if (!snapshot && floor) Object.assign(player,landingView(floor));
-    if (snapshot) {
-      if (walk.safe(snapshot.player)) {
-        const {x, y, z, pitch, yaw} = snapshot.player;
-        Object.assign(player, {x, y, z, pitch, yaw});
-      }
-    }
+    if (floor) Object.assign(player,landingView(floor));
     view.sync();
     sun.shadow.needsUpdate = true;
   }
-  apply(null);
-  const saves = await installSaves({
-    model:model?.id,layout,
-    stable,
-    validPart: id => view.parts.has(id),
-    validBoxes: save=>validOwnership(view.parts,save),
-    release: action.cancel,
-    capture: () => {
-      const {x, y, z, yaw, pitch} = player;
-      return {version: 3, scene: model ? 'workshop' : layout, model:model?.id, player: {x, y, z, yaw, pitch},
-        cuts: [...world.cuts].flatMap(([id,list])=>list.map(c=>({id,...c}))),
-        stress:[...world.supports.stress],failed:[...world.supports.failed],rubble:rubble.save(),
-        materialStates:[...world.materialStates].map(([id,state])=>({id,state})),
-        retained:[...world.supports.retained].map(([id,boxes])=>({id,
-          boxes:boxes.map(({x,y,z,width,height,depth})=>({x,y,z,width,height,depth}))})),
-        damage: [...world.marks.values()], sign: {...world.sign}};
-    },
-    apply,
-  });
+  rebuild();
   function switchScene(next:'model'|'street'|'sample') {
     options.delete('model');
     options.delete('sample');
@@ -173,7 +148,7 @@ async function start() {
     return false;
   });
   window.addEventListener('keydown', e => {
-    if (e.code === 'KeyR' && !e.repeat && input.enabled(e)) void saves.rebuild();
+    if (e.code === 'KeyR' && !e.repeat && input.enabled(e)) rebuild();
   });
   const inspect = checking && options.has('steps');
   const timings = {physics:0,damage:0,effects:0,render:0};
@@ -184,12 +159,17 @@ async function start() {
     record: undefined as undefined | ((measurement:Record<string,number>)=>void),
   } : undefined;
   if (checking) Object.assign(window, { preview: Object.assign(world, {
+    placeSign(p:typeof player,pose:typeof world.sign) {
+      rebuild();
+      grip.restore(pose);
+      Object.assign(player,p,{grounded:true,vy:0});
+      view.sync();
+    },
     impacts, look, viewAngles:input.view, bench,
     ...(inspect && {
       walk,track,grounding:rubble.roots,
       voxelCheck:{
-        occupancy,interval,sources,claim:()=>ownership(view.parts),apply,
-        capture:saves.capture,valid:saves.valid,
+        occupancy,interval,sources:(p:Parameters<typeof openWindows>[0])=>p.profile??openWindows(p),
         strike(from:number[],aim:number[],single=true) {
           const origin=new Vector3().fromArray(from);
           const ok=building.strike(origin,new Vector3().fromArray(aim).sub(origin).normalize(),false,single);
@@ -198,7 +178,7 @@ async function start() {
           view.sync();
           return ok;
         },
-        // 确定性分裂输入：直接给定断面，后续仍走正式刚体、命中与读档路径。
+        // 确定性分裂输入：直接给定断面，后续仍走正式刚体、命中与重建路径。
         split(id:string,axis:'x'|'y'|'z',plane:number) {
           const part=view.parts.get(id)!;
           const boxes=world.remnants.get(id)??[part];
@@ -241,12 +221,10 @@ async function start() {
         building.step();
         walk.rubble(world.debris);
         view.sync();
-        const snapshot=saves.capture();
-        const valid=saves.valid(snapshot);
-        building.restore(snapshot);
+        rebuild();
         walk.rubble(world.debris);
         view.sync();
-        return {id,hit:true,valid};
+        return {id,hit:true,rebuilt:true};
       },
       aim(from:number[],aim:number[],tool:number) {
         const origin=new Vector3().fromArray(from);
@@ -269,7 +247,7 @@ async function start() {
       const point = hit.point.clone().project(camera);
       return Math.hypot(point.x*innerWidth,point.y*innerHeight)/2;
     },
-    rebuild: saves.rebuild, stats: () => ({bodies: Number(world.sign.detached)+world.debris.size,
+    rebuild, stats: () => ({bodies: Number(world.sign.detached)+world.debris.size,
       meshMs: world.meshMs, ...rubble.stats, secondary:building.secondary, voxels:view.effects.blocks.count(), stable:stable(), held:rubble.held,
       timings, activeVoxels:view.effects.blocks.active(),
       active:Number(!world.sign.sleeping)+[...world.debris].filter(d=>!d.body.isFixed() && !d.body.isSleeping()).length}),
@@ -355,7 +333,6 @@ async function start() {
       view.sync();
       sun.shadow.needsUpdate = true;
     }
-    saves.checkWaiting();
     if (pause.open && stable()) eye = player.y;
     camera.position.set(player.x, eye + 1.64, player.z);
     const angles = input.view();

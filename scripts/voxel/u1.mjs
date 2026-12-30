@@ -105,16 +105,7 @@ function verify(scene) {
     hit(name,t.p.id,t,name==='road'||name==='door'&&!sample?2:1)
     if(name==='window'&&!sample) check(log.hits.at(-1).before===100,'原街角真窗初始占格')
   }
-  const ids=log.hits.map(h=>h.id)
-  function restore(label,ids) {
-    const snapshot=JSON.parse(JSON.stringify(v.capture()))
-    check(v.valid(snapshot)&&!v.valid({...snapshot,version:2}),label+' 档案校验')
-    const before=ids.map(state)
-    timed(label,()=>v.apply(snapshot))
-    for(const [i,id] of ids.entries()) check(state(id).boxes===before[i].boxes,label+' '+id+' 读档差异')
-  }
-  restore('load',ids)
-  timed('reset',()=>v.apply(null))
+  timed('reset',()=>preview.rebuild())
   check(scan()===log.cells,'重建')
   const t=target(p=>(p.grid||/^prop\/car/.test(p.id))&&Math.max(p.width,p.height,p.depth)>.5)
   check(t,'分裂目标')
@@ -131,9 +122,8 @@ function verify(scene) {
     hit(name,id,r)
   }
   rehit('debris')
-  restore('reload',[id])
   rehit('again')
-  v.apply(null)
+  preview.rebuild()
   check(!w.debris.size&&scan()===log.cells,'二次重建')
   return log
 }
@@ -198,8 +188,6 @@ try {
     await page.evaluate(({from,aim,n,pose})=>{
       const v=preview.voxelCheck
       for(let i=0;i<n;i++) v.strike(from,aim)
-      const snap=JSON.parse(JSON.stringify(v.capture()))
-      v.apply(snap)
       Object.assign(preview.player,pose)
       preview.advance(1)
     },probe)

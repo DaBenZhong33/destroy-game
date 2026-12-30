@@ -161,11 +161,6 @@ async function check(page,touch) {
   await lookAt(rest.center);
   const saved = await state(page);
   assert.equal(saved.target?.id,id);
-  await click('#pause');
-  await click('#save-backup');
-  await page.waitForFunction(()=>document.querySelector('#save-message').textContent==='已备份当前进度');
-  await page.reload();
-  await ready(page);
   await ticks(page,20);
   const reopened = await state(page);
   assert.deepEqual(reopened.boxes,saved.boxes);

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import {manualBackup} from './manual-backup.mjs';
 import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
 import {PNG} from 'pngjs';
@@ -76,9 +75,6 @@ async function run(width,height) {
       await wait(12);
       assert.equal(await page.evaluate(()=>preview.stats().voxels),1);
       await shot('single');
-      await manualBackup(page);
-      await page.reload();
-      await ready();
       assert.equal(await page.evaluate(()=>[...preview.cuts.values()][0][0].single),true);
       await page.mouse.down({button:'right'});
       await wait(18);
@@ -108,9 +104,6 @@ async function run(width,height) {
     assert.ok(shallow<0 && shallow>=-.1,'共振首击应只留下浅坑：'+shallow);
     await wait(75);
     changed(street,await shot('shallow'));
-    await manualBackup(page);
-    await page.reload();
-    await ready();
     assert.equal(await ground(),shallow,'重开后路坑深度改变');
     await page.keyboard.press('2');
     let depth = shallow;

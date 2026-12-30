@@ -63,7 +63,7 @@ export function controls(canvas: HTMLCanvasElement, player: Player, reset: () =>
     clear(e.type, e.timeStamp);
     if (document.pointerLockElement === canvas) document.exitPointerLock();
   }
-  // 导览与存档也会直接打开同一个对话框。
+  // 导览与暂停共用同一个对话框。
   pause.addEventListener('beforetoggle', suspend);
   window.addEventListener('blur', e => { focused = false; suspend(e); });
   window.addEventListener('focus', e => { focused = true; since = Math.max(since, e.timeStamp); });

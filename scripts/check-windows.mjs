@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import {manualBackup} from './manual-backup.mjs';
 import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
 import {PNG} from 'pngjs';
@@ -70,9 +69,6 @@ async function check(width,height) {
   assert.ok(!first.lower.blocked,'下窗中心仍有玻璃');
   assert.deepEqual(first.upper,intact.upper);
   assert.deepEqual(first.middle,intact.middle);
-  await manualBackup(page);
-  await page.reload();
-  await ready();
   assert.deepEqual(await state(),first,'重开后玻璃孔洞改变');
   const hole=await shot('hole');
   assert.ok(pixels(before,hole)>400,'重开后没有可见孔洞');
@@ -102,7 +98,6 @@ async function check(width,height) {
   await hammer();
   const final=await state();
   assert.ok(final.upper.cuts.length && !final.upper.blocked && final.upper.volume>0,'上窗未形成局部缺口');
-  await manualBackup(page);
   await ticks(180);
   const settled=await pieces();
   assert.ok(settled.every(b=>b.y>-.01),'残片穿地');
@@ -110,8 +105,6 @@ async function check(width,height) {
   await page.evaluate(()=>{preview.player.pitch=-.65;});
   await ticks(12);
   await shot('debris');
-  await page.reload();
-  await ready();
   assert.deepEqual(await pieces(),settled,'重开后实体残片丢失或落点变化');
   assert.deepEqual(await state(),final,'重开后上下窗和横框的切口不一致');
   assert.ok(await page.evaluate(()=>!preview.surfaces.some(b=>Math.abs(b.x+7.75)<.2 &&

@@ -255,14 +255,14 @@ export function installImporter(activeName: string | undefined, open: (asset: Vo
       leave();
     } catch (error) {
       replace.hidden = true;
-      message(error instanceof Error ? error.message : '生成失败，当前进度未变。', true);
+      message(error instanceof Error ? error.message : '生成失败，当前模型未变。', true);
       update();
       start.focus();
     }
   }
   start.onclick = () => {
     if (!previous) return void build();
-    message('将替换「' + previous + '」及其试拆进度。街区进度不变。', true);
+    message('将替换「' + previous + '」。', true);
     replace.hidden = false;
     update();
     get('cancel').focus();

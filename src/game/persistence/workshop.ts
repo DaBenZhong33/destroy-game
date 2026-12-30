@@ -25,13 +25,12 @@ export async function installModel(asset:VoxelAsset) {
   validateAsset(asset);
   const db = await openDatabase(workshopDb);
   try {
-    // 模型、身份和旧进度一起替换。写满磁盘时仍能回到上一次试拆。
+    // 仅更新资源键，保留旧版进度。
     await new Promise<void>((resolve,reject)=>{
       const tx = db.transaction('saves','readwrite');
       const store = tx.objectStore('saves');
       tx.oncomplete = ()=>resolve();
       tx.onabort = ()=>reject(new Error('模型保存失败，请检查浏览器可用空间'));
-      store.clear();
       store.put(asset,'model');
       store.put(crypto.randomUUID(),'modelId');
     });

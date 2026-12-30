@@ -10,7 +10,6 @@ url.hash = backend === 'webgpu' ? 'check' : 'check&webgl';
 const wall = 'shell/east@11', blade = '120/blade', neighbor = 'shell/window/east/2/lower';
 // 站在东侧人行道，灯牌直立在两扇窗之间的实墙后。墙厚 20 厘米，对应四层。
 const save = {
-  version:3,scene:'orchard-1',cuts:[],damage:[],failed:[],stress:Array(24).fill(0),rubble:[],
   player:{x:-5.35,y:.15,z:15.85,yaw:Math.PI/2,pitch:0},
   sign:{detached:true,held:false,sleeping:true,x:-8.25,y:1.13,z:15.85,qx:0,qy:0,qz:0,qw:1},
 };
@@ -21,13 +20,7 @@ async function ticks(page, n) {
 }
 
 async function load(page) {
-  await page.click('#pause');
-  const generation = await page.evaluate(()=>preview.generation);
-  const chooser = page.waitForEvent('filechooser');
-  await page.click('#save-import');
-  await (await chooser).setFiles({name:'墙后灯牌.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(save))});
-  await page.waitForFunction(old=>preview.generation>old && preview.sign.detached && preview.sign.sleeping,generation);
-  await page.click('#resume');
+  await page.evaluate(({player,sign})=>preview.placeSign(player,sign),save);
   await ticks(page,36);
 }
 

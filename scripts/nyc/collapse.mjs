@@ -5,7 +5,6 @@ import {nextLeg} from './collapse-walk.mjs'
 import {coreShot} from './collapse-core.mjs'
 import {probe} from './collapse-probe.mjs'
 import {evidence} from './collapse-evidence.mjs'
-import {backup,checkRebuild} from './collapse-save.mjs'
 import {checkControls} from './collapse-controls.mjs'
 
 const dir=process.argv.includes('--record')?'docs/nyc/collapse':'checks/collapse'
@@ -154,7 +153,6 @@ async function run({page,check},id,name,shots,hz) {
   const rest=await page.evaluate(state,id)
   const settled=await frame('停稳')
   assert(settled.pixelsChanged>100&&settled.rubble.bodies>0&&!settled.rubble.active)
-  const saved=handling?null:await backup(page,settled)
   const impacts=await page.evaluate(()=>preview.impacts)
   const adjacent=impacts.filter(h=>h.id.startsWith('front/')&&!h.id.startsWith(prefix))
   const untraced=await page.evaluate(prefix=>[...preview.cuts.keys()].filter(k=>k.startsWith('front/')&&
@@ -206,14 +204,14 @@ async function run({page,check},id,name,shots,hz) {
     !k.startsWith(prefix)&&!preview.impacts.some(h=>h.id===k)),prefix)
   assert.deepEqual(spread,[],'复击波及邻楼')
   const track=await page.evaluate(()=>preview.track)
-  const save=await checkRebuild(page,saved,reset)
+  await reset()
   await pose(camera)
   await advance(24)
   const rebuilt=await frame('重建')
   assert.deepEqual(rebuilt.fixed,pristine.fixed)
   assert.equal(rebuilt.rubble.boxes,0)
   check()
-  return finish({hits,track,first,start,rest,peaks,impacts,again:{...again,before,after},save,clean:true})
+  return finish({hits,track,first,start,rest,peaks,impacts,again:{...again,before,after},clean:true})
 }
 
 try {
@@ -231,11 +229,9 @@ try {
     for(const [name,hz] of runs) {
       if(process.argv.includes('--full')&&name==='local')continue
       console.log('实击',id,name)
-      // 每条路线使用独立的临时上下文，前一轮手动备份和重建前进度不能带入下一轮。
       const game=await open()
       const {page}=game
       try {
-        assert(await page.locator('#save-restore').isDisabled()&&await page.locator('#save-undo').isDisabled())
         await page.evaluate('window.nextLeg='+nextLeg.toString())
         await page.evaluate('window.coreShot='+coreShot.toString())
         await page.evaluate('window.findDebris='+probe.toString())

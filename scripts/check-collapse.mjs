@@ -27,7 +27,7 @@ const state = () => page.evaluate(() => {
 const reset = async () => {
   await page.evaluate(()=>window.preview.rebuild());
   const g = await state();
-  assert.equal(g.bodies+g.cuts+g.zones.length+g.retained,0,await page.locator('#save-message').textContent());
+  assert.equal(g.bodies+g.cuts+g.zones.length+g.retained,0);
 };
 async function setup(x,z,yaw,pitch) {
   await page.evaluate(p => Object.assign(window.preview.player,p),{x,y:0,z,yaw,pitch,vy:0,grounded:true});

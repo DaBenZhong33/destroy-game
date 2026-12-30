@@ -62,14 +62,6 @@ async function check(page,width,height) {
   const press = selector=>touch ? page.locator(selector).tap() : page.locator(selector).click();
   const hit = ()=>touch ? press('#use') : page.keyboard.press('KeyF');
   const ready = ()=>page.locator('canvas[data-ready=true]').waitFor({timeout:60000});
-  const message = text=>page.waitForFunction(msg=>!document.querySelector('#save-backup').disabled &&
-    document.querySelector('#save-message').textContent===msg,text);
-  const backup = async()=>{
-    await press('#pause');
-    await press('#save-backup');
-    await message('已备份当前进度');
-    await press('#resume');
-  };
   const shot = async name=>{
     const path = dir+'/'+backend+'-'+width+'-'+name+'.png';
     const png = PNG.sync.read(await page.locator('canvas').screenshot({path}));
@@ -135,49 +127,32 @@ async function check(page,width,height) {
     assert.ok(await page.evaluate(({pane,z})=>!preview.surfaces.some(b=>b.id===pane &&
       Math.abs(b.y-1.79)<=b.height/2 && Math.abs(b.z-z)<=b.depth/2),{pane,z}),'精确缺口未打通');
   }
-  await backup();
-  const chipped = await state(page);
   await collapse(true);
-  await message('街区已重建');
   compare(await state(page),pristine);
-  await press('#pause');
-  await press('#save-undo');
-  await message('已恢复进度');
-  compare(await state(page),chipped);
-  await press('#resume');
   await overview();
   const before = await shot('before');
   await collapse(false);
   await overview();
   await page.waitForFunction(()=>preview.stats().stable,null,{timeout:60000});
-  await backup();
   const fallen = await state(page);
   assert.ok(fallen.pieces.length>1 && fallen.failed.length>0 && fallen.retained.length>0);
-  await page.reload();
-  await ready();
-  await message('已恢复上次进度');
   await ticks(page,12);
   compare(await state(page),fallen);
   const loaded = await shot('loaded');
   const changed = difference(before,loaded);
   assert.ok(changed>.005,'恢复后画面没有明显的破坏痕迹：'+changed);
-  await press('#pause');
   for (let i=0;i<10;i++) {
     const generation = await page.evaluate(()=>preview.generation);
-    await press('#rebuild');
-    await message('街区已重建');
+    await page.keyboard.press('KeyR');
     assert.ok(await page.evaluate(g=>preview.generation>g,generation));
     compare(await state(page),pristine);
-    await press(i===0 ? '#save-restore' : '#save-undo');
-    await message('已恢复进度');
-    compare(await state(page),fallen);
   }
-  await press('#resume');
+  await overview();
   await ticks(page,60);
-  compare(await state(page),fallen);
-  const drift = difference(loaded,await shot('restored'));
+  compare(await state(page),pristine);
+  const drift = difference(before,await shot('rebuilt'));
   assert.ok(drift<.005,'十次重建后画面漂移：'+drift);
-  console.log(backend,width,'坍塌中重建、手动恢复及十次重建通过',
+  console.log(backend,width,'坍塌中重建及十次重建通过',
     {pieces:fallen.pieces.length,cuts:fallen.cuts.length,changed,drift});
 }
 
@@ -195,7 +170,7 @@ try {
       assert.deepEqual(errors,[]);
     } catch (error) {
       console.error(errors,await page.evaluate(()=>({stats:window.preview?.stats(),player:window.preview?.player,
-        message:document.querySelector('#save-message')?.textContent})));
+        tick:preview.tick})));
       throw error;
     } finally { await page.close(); }
   }

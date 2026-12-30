@@ -44,7 +44,7 @@ export function installSampleGuide(plans:ReadonlyMap<string,SamplePlan>|undefine
   const change=button('sample-toggle',plans?'返回原街角':'探索 20 栋实楼',Building2);
   const hint=document.createElement('small');
   hint.id='street-note';
-  hint.textContent='场景独立存档，切换前请手动备份。';
+  hint.textContent='切换场景会重建街区。';
   dialog.querySelector('#home')!.after(change,hint);
   change.onclick=switchStreet;
   if (!plans) return;

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import {manualBackup} from './manual-backup.mjs';
 import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
 import {PNG} from 'pngjs';
@@ -77,9 +76,6 @@ async function check(page, backend) {
   assert.ok(first.depth > 0 && Math.abs(first.x - original.front) < .001);
   assert.ok(Math.abs(first.y - pose.y - 1.64) < .001 && Math.abs(first.z - pose.z) < .001, '落点偏离准星');
   assert.ok(await page.evaluate(() => preview.stats().voxels > 0), '首锤没有产生碎块');
-  await manualBackup(page);
-  await page.reload();
-  await ready();
   await ticks(page, 30);
   assert.deepEqual(await section(page), pit, '重开后凹坑或深度记录改变');
   const dent = await shot('dent');
