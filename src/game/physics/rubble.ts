@@ -36,6 +36,7 @@ export interface Debris {
   age: number;
   span: number;
   material: MaterialState;
+  colliders: {box: Part; collider: R.Collider}[];
 }
 const axes = ['x','y','z'] as const;
 const size = {x:'width',y:'height',z:'depth'} as const;
@@ -155,6 +156,23 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     d.inverse.copy(d.matrix).invert();
   }
 
+  function syncMaterialGeometry(d: Debris) {
+    const bend=d.material.bend;
+    if (d.material.response !== 'metal-beam' || !bend || bend.broken || !bend.yielded) return;
+    const pivot=bend.pivot, q=new Quaternion(), local=new Vector3();
+    for (const {box,collider} of d.colliders) {
+      const side=Math.sign(box.x-pivot);
+      if (!side) continue;
+      q.setFromAxisAngle(new Vector3(0,0,1),-side*bend.angle*.5);
+      local.set(box.x-d.center.x,box.y-d.center.y,box.z-d.center.z);
+      local.x-=pivot-d.center.x;
+      local.applyQuaternion(q);
+      local.x+=pivot-d.center.x;
+      collider.setTranslationWrtParent({x:local.x,y:local.y,z:local.z});
+      collider.setRotationWrtParent({x:q.x,y:q.y,z:q.z,w:q.w});
+    }
+  }
+
   function spawn(boxes: Part[], level: number, velocity: Point, spin: Point, transform?: Matrix4, saved?: DebrisSave,
                  sheared=false) {
     const {center, extent} = bounds(boxes);
@@ -175,7 +193,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       worldCenter: position, radiusSq: extent.lengthSq() * .25 + 1e-9, extent,
       spin: vector(spin), com: new Vector3(), mass: 0,
       velocity: vector(velocity), span: Math.max(extent.x,extent.y,extent.z), quiet: 0, age: 0,
-      anchor:position.clone(),facing:q.clone(),material:saved?.material ?? createMaterialState(boxes)};
+      anchor:position.clone(),facing:q.clone(),material:saved?.material ?? createMaterialState(boxes),colliders:[]};
     for (const b of boxes) {
       const volume = b.width*b.height*b.depth;
       const c = physics.createCollider(R.ColliderDesc.cuboid(b.width*.493,b.height*.493,b.depth*.493)
@@ -184,6 +202,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
           b.grid ? volume*materials[b.material].density : structural(b) ? volume*320 : Math.max(.6,volume*105))
         .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),body);
       owners.set(c.handle, {piece:d,box:b});
+      d.colliders.push({box:b,collider:c});
       if (sheared) c.setFrictionCombineRule(R.CoefficientCombineRule.Min);
     }
     d.mass = body.mass();
@@ -567,6 +586,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
         continue;
       }
       syncedSleep.delete(d);
+      syncMaterialGeometry(d);
       sync(d);
       if (d === held) continue;
       const v = d.body.linvel(linear), w = d.body.angvel(angular);
