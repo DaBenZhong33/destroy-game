@@ -1,3 +1,4 @@
+import {interiorPart} from '../interior/identity.ts';
 import { Box3, Quaternion, Vector3 } from 'three/webgpu';
 import archive from '../../../data/nyc/archive.json' with {type:'json'};
 import source from '../city/orchard.json' with {type:'json'};
@@ -44,7 +45,8 @@ const interiors = archive.buildings.map(({id,pieces}) => ({
   inside:prepare(source.buildings.find(b=>b.id===pieces[0].key)!),
 }));
 function localBounds(id:string, box: Record<string,unknown>, layout:StreetScene, debris?:Record<string,unknown>) {
-  const top = isSample(layout) && id.startsWith('front/') ? sampleTops.get(assemblyId(id)) ?? 16 : 16;
+  const owner = interiorPart(id) ? 'front/'+id.split('/')[1] : id.startsWith('front/') ? assemblyId(id) : undefined;
+  const top = isSample(layout) && owner ? sampleTops.get(owner) ?? 16 : 16;
   // 混合残骸的每个来源都须允许该高度，不能借一片高楼材料绕过限制。
   if (debris && !within(debris.y,-2,Math.max(32,top))) return false;
   // 街边整根装饰条的另一端可伸出可步行区。
@@ -117,6 +119,7 @@ export function validateSnapshot(value: unknown, validPart: (id: string) => bool
         !localBounds(c.id,c,layout)) return false;
     if (c.released !== undefined && c.released !== true) return false;
     if (c.single !== undefined && (c.single !== true || c.depth === undefined)) return false;
+    if (c.slice !== undefined && (!c.single || !Number.isSafeInteger(c.slice) || Number(c.slice)<0)) return false;
     if (c.thin !== undefined && (c.thin !== true || c.depth === undefined || !groundPart({id:c.id}))) return false;
     if (c.axis !== undefined || c.depth !== undefined) {
       if (!within(c.depth,.001,8) || (c.axis !== 'x' && c.axis !== 'y' && c.axis !== 'z')) return false;

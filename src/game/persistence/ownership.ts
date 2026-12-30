@@ -1,3 +1,5 @@
+import {replayFixed} from '../destruction/connectivity.ts';
+import type {Cut} from '../destruction/fracture.ts';
 import type {Part,PartBox} from '../engine/types.ts';
 import {axes,interval} from '../engine/occupancy.ts';
 import {openWindows} from '../world/windows.ts';
@@ -30,7 +32,21 @@ export function ownership(parts:ReadonlyMap<string,Part>) {
 
 export function validOwnership(parts:ReadonlyMap<string,Part>,save:SaveSnapshot) {
   const claim=ownership(parts);
-  for (const {id,boxes} of save.retained??[]) for (const b of boxes) if (!claim(id,b)) return false;
+  const implicit=new Map<string,Cut[]>();
+  for (const r of save.rubble) for (const b of r.boxes) implicit.set(b.id,[]);
+  for (const {id,boxes} of save.retained??[]) {
+    implicit.delete(id);
+    for (const b of boxes) if (!claim(id,b)) return false;
+  }
+  for (const cut of save.cuts??[]) {
+    if (cut.slice!==undefined && !parts.get(cut.id)?.profile?.[cut.slice]) return false;
+    implicit.get(cut.id)?.push(cut);
+  }
+  for (const [id,cuts] of implicit) {
+    const p=parts.get(id);
+    if (!p) return false;
+    for (const b of replayFixed(p,cuts,sources(p))) if (!claim(id,b)) return false;
+  }
   for (const r of save.rubble) for (const b of r.boxes) if (!claim(b.id,b)) return false;
   return true;
 }

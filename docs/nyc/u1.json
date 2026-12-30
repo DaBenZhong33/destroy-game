@@ -45,20 +45,20 @@
         },
         {
           "name": "window",
-          "id": "120/lobby/ceiling",
+          "id": "shell/window/front/0/lower",
           "from": [
-            -15.709999999999997,
-            3.725,
-            9.85
+            -21.24,
+            5.38,
+            7.846
           ],
           "aim": [
-            -15.709999999999997,
-            3.725,
-            9.55
+            -21.24,
+            5.38,
+            7.8
           ],
           "n": 1,
-          "before": 49,
-          "after": 48
+          "before": 100,
+          "after": 99
         },
         {
           "name": "stairs",
@@ -198,23 +198,23 @@
         }
       ],
       "ms": {
-        "scan": 12.8,
-        "wall": 5.1,
-        "door": 2.1,
+        "scan": 14.1,
+        "wall": 5.6,
+        "door": 2,
         "window": 0.8,
         "stairs": 2.4,
         "furniture": 0.5,
         "finish": 0.6,
         "street": 0.7,
-        "car": 1.6,
-        "road": 3.2,
-        "load": 4.6,
-        "reset": 4.8,
-        "split": 1.7,
-        "debris": 2,
-        "reload": 2.5,
-        "again": 0.6,
-        "boot": 747
+        "car": 1.8,
+        "road": 3.9,
+        "load": 4.9,
+        "reset": 5,
+        "split": 1.8,
+        "debris": 3.1,
+        "reload": 3.2,
+        "again": 0.9,
+        "boot": 1068
       },
       "split": {
         "axis": "x",
@@ -244,7 +244,36 @@
         },
         "pixels": 1112
       },
-      "backend": "webgpu"
+      "backend": "webgpu",
+      "recheck": {
+        "car": "prop/car:taxi/0",
+        "rejected": true,
+        "carCounts": [
+          1288,
+          0
+        ],
+        "id": "decor/86",
+        "from": [
+          -7.62,
+          2.21225,
+          6.567
+        ],
+        "aim": [
+          -7.65,
+          2.21225,
+          6.567
+        ],
+        "fixed": [
+          60,
+          59
+        ],
+        "dynamic": [
+          60,
+          59,
+          59,
+          58
+        ]
+      }
     },
     {
       "scene": "sample",
@@ -289,20 +318,20 @@
         },
         {
           "name": "window",
-          "id": "front/106683/3",
+          "id": "front/b1158170-v1/o/4",
           "from": [
-            8.26036162960356,
-            1.5900000000000003,
-            46.895070091770265
+            -11.333283275363947,
+            1.6150000000000002,
+            43.93663509591326
           ],
           "aim": [
-            8.20736162960356,
-            1.5900000000000003,
-            46.895070091770265
+            -11.386283275363947,
+            1.6150000000000002,
+            43.93663509591326
           ],
           "n": 1,
-          "before": 460,
-          "after": 459
+          "before": 352,
+          "after": 351
         },
         {
           "name": "stairs",
@@ -476,25 +505,25 @@
         }
       ],
       "ms": {
-        "scan": 102.6,
-        "wall": 17.7,
-        "door": 14.3,
-        "window": 6.6,
-        "stairs": 42.7,
-        "furniture": 5.7,
-        "finish": 4.8,
-        "street": 5.5,
-        "car": 5.2,
-        "road": 9.7,
-        "print": 6.1,
-        "inside": 40.8,
-        "load": 116.2,
-        "reset": 97.1,
-        "split": 7.1,
-        "debris": 10.4,
-        "reload": 121.3,
-        "again": 7.4,
-        "boot": 2680
+        "scan": 109.6,
+        "wall": 19.9,
+        "door": 16.8,
+        "window": 13.3,
+        "stairs": 47.6,
+        "furniture": 5.2,
+        "finish": 6.4,
+        "street": 6.3,
+        "car": 5.9,
+        "road": 10.3,
+        "print": 5.7,
+        "inside": 43.5,
+        "load": 125.9,
+        "reset": 103.7,
+        "split": 8.1,
+        "debris": 12.7,
+        "reload": 130.2,
+        "again": 11.5,
+        "boot": 3207
       },
       "split": {
         "axis": "z",
@@ -524,7 +553,36 @@
         },
         "pixels": 1024
       },
-      "backend": "webgpu"
+      "backend": "webgpu",
+      "recheck": {
+        "id": "orchard-interior-lab-6/b1158170-v1/6/room/0/wall/0",
+        "from": [
+          -25.0705,
+          16.7792,
+          36.425
+        ],
+        "aim": [
+          -25.0705,
+          16.7792,
+          34.045
+        ],
+        "next": [
+          -25.0705,
+          16.8792,
+          36.425
+        ],
+        "nextAim": [
+          -25.0705,
+          16.8792,
+          34.045
+        ],
+        "counts": [
+          1269,
+          1268,
+          1268,
+          1267
+        ]
+      }
     },
     {
       "scene": "sample&custom",
@@ -569,20 +627,20 @@
         },
         {
           "name": "window",
-          "id": "front/106683/3",
+          "id": "front/b1158170-v1/o/4",
           "from": [
-            8.26036162960356,
-            1.5900000000000003,
-            46.895070091770265
+            -11.333283275363947,
+            1.6150000000000002,
+            43.93663509591326
           ],
           "aim": [
-            8.20736162960356,
-            1.5900000000000003,
-            46.895070091770265
+            -11.386283275363947,
+            1.6150000000000002,
+            43.93663509591326
           ],
           "n": 1,
-          "before": 460,
-          "after": 459
+          "before": 352,
+          "after": 351
         },
         {
           "name": "stairs",
@@ -756,25 +814,25 @@
         }
       ],
       "ms": {
-        "scan": 100.2,
-        "wall": 16.2,
-        "door": 12.9,
-        "window": 7.6,
-        "stairs": 44.6,
-        "furniture": 5.4,
-        "finish": 5.6,
-        "street": 5.7,
-        "car": 5.7,
-        "road": 9.2,
-        "print": 5.3,
-        "inside": 43.1,
-        "load": 120.8,
-        "reset": 99.2,
-        "split": 7.4,
-        "debris": 9.3,
-        "reload": 121.2,
-        "again": 7.8,
-        "boot": 2705
+        "scan": 111.4,
+        "wall": 19,
+        "door": 17.4,
+        "window": 15.6,
+        "stairs": 47.2,
+        "furniture": 7.5,
+        "finish": 6.6,
+        "street": 6.8,
+        "car": 6.9,
+        "road": 11,
+        "print": 6.4,
+        "inside": 43.8,
+        "load": 122.6,
+        "reset": 99.8,
+        "split": 8.1,
+        "debris": 11.2,
+        "reload": 123.6,
+        "again": 8,
+        "boot": 3277
       },
       "split": {
         "axis": "z",
@@ -849,20 +907,20 @@
         },
         {
           "name": "window",
-          "id": "front/106683/3",
+          "id": "front/b1158170-v1/o/4",
           "from": [
-            8.26036162960356,
-            1.5900000000000003,
-            46.895070091770265
+            -11.333283275363947,
+            1.6150000000000002,
+            43.93663509591326
           ],
           "aim": [
-            8.20736162960356,
-            1.5900000000000003,
-            46.895070091770265
+            -11.386283275363947,
+            1.6150000000000002,
+            43.93663509591326
           ],
           "n": 1,
-          "before": 460,
-          "after": 459
+          "before": 352,
+          "after": 351
         },
         {
           "name": "stairs",
@@ -1036,25 +1094,25 @@
         }
       ],
       "ms": {
-        "scan": 124.5,
-        "wall": 21.5,
-        "door": 13.2,
-        "window": 7.7,
-        "stairs": 39.6,
-        "furniture": 5.5,
-        "finish": 5.6,
-        "street": 6.6,
-        "car": 5.7,
-        "road": 10.3,
-        "print": 5.4,
-        "inside": 41.6,
-        "load": 130.3,
-        "reset": 103.8,
-        "split": 8.4,
-        "debris": 13.3,
-        "reload": 134.4,
-        "again": 7.2,
-        "boot": 3183
+        "scan": 134.7,
+        "wall": 20.1,
+        "door": 17.1,
+        "window": 15.5,
+        "stairs": 46,
+        "furniture": 7.6,
+        "finish": 6.2,
+        "street": 8,
+        "car": 7.5,
+        "road": 11.1,
+        "print": 6.8,
+        "inside": 53.1,
+        "load": 150.5,
+        "reset": 117.5,
+        "split": 8.2,
+        "debris": 11.3,
+        "reload": 138.3,
+        "again": 8.9,
+        "boot": 3749
       },
       "split": {
         "axis": "z",
@@ -1146,15 +1204,15 @@
         }
       ],
       "ms": {
-        "scan": 1.3,
-        "model": 2.1,
-        "load": 0.4,
+        "scan": 1.5,
+        "model": 2.6,
+        "load": 0.6,
         "reset": 0.8,
-        "split": 1.2,
+        "split": 1.4,
         "debris": 1.3,
-        "reload": 0.9,
-        "again": 0.2,
-        "boot": 242
+        "reload": 1,
+        "again": 0.6,
+        "boot": 277
       },
       "split": {
         "axis": "x",
@@ -1246,15 +1304,15 @@
         }
       ],
       "ms": {
-        "scan": 0.4,
-        "model": 1.3,
-        "load": 0.3,
-        "reset": 0.2,
-        "split": 1,
-        "debris": 1.1,
-        "reload": 0.3,
-        "again": 0.3,
-        "boot": 234
+        "scan": 0.5,
+        "model": 1.4,
+        "load": 0.5,
+        "reset": 0.1,
+        "split": 1.5,
+        "debris": 1.3,
+        "reload": 0.4,
+        "again": 0.4,
+        "boot": 250
       },
       "split": {
         "axis": "z",

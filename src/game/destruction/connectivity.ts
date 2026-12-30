@@ -2,7 +2,7 @@ import {span} from '../engine/occupancy.ts';
 import {pitch} from '../engine/pitch.ts';
 import type { Part } from '../engine/types.ts';
 import { clusters } from './assemblies.ts';
-import { thicknessAxis } from './fracture.ts';
+import { carve, thicknessAxis, type Cut } from './fracture.ts';
 
 const epsilon = 1e-7;
 
@@ -12,6 +12,11 @@ export function cutGroups(boxes: Part[], axis: 'x'|'y'|'z', plane: number) {
   const pieces: Part[][] = [[],[]];
   for (const b of boxes) {
     const start=b[axis]-b[size]/2, end=start+b[size];
+    // 正端可能只有不足一格的轮廓，先按实际边界判侧，再吸附内部断面。
+    if (plane<=start+epsilon || plane>=end-epsilon) {
+      pieces[b[axis]<plane ? 0 : 1].push(b);
+      continue;
+    }
     const grid=span(b,axis);
     const boundary=grid.surface(Math.max(0,Math.min(grid.count,Math.round((plane-start)/pitch))));
     if (boundary<=start+epsilon || boundary>=end-epsilon) pieces[b[axis]<plane ? 0 : 1].push(b);
@@ -21,6 +26,12 @@ export function cutGroups(boxes: Part[], axis: 'x'|'y'|'z', plane: number) {
     }
   }
   return pieces.flatMap(boxes[0]?.role ? clusters : connected);
+}
+
+// 读档校验和实际恢复必须对同一条失托切口排除相同的脱落件。
+export function replayFixed(part:Part,cuts:readonly Cut[],initial?:readonly Part[]) {
+  const boxes=carve(part,cuts,pitch,undefined,initial);
+  return cuts.some(c=>c.released) ? separate(part,boxes).fixed : boxes;
 }
 
 // 板面四周是连接到原结构的边界。前后两层表皮本身不算支撑。

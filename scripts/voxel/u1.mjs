@@ -1,3 +1,4 @@
+import {recheck} from './u1-recheck.mjs'
 import {chromium} from 'playwright'
 import {PNG} from 'pngjs'
 import {pathToFileURL} from 'node:url'
@@ -48,7 +49,7 @@ function verify(scene) {
   const categories=w.blueprint.yard ? {model:p=>p.grid} : {
     wall:p=>p.kind==='wall'||p.role==='wall',
     door:p=>sample?p.role==='door':p.id.startsWith('shell/threshold'),
-    window:p=>p.material==='glass'&&!p.id.startsWith('prop/'),
+    window:p=>sample?p.role==='window'&&p.material==='glass':p.id==='shell/window/front/0/lower',
     stairs:p=>p.kind==='step',
     furniture:p=>p.kind==='furniture',
     finish:p=>sample?p.flooring:p.kind==='fixture'&&!p.id.startsWith('prop/'),
@@ -102,6 +103,7 @@ function verify(scene) {
     const t=target(test)
     check(t,name+' 无实击目标')
     hit(name,t.p.id,t,name==='road'||name==='door'&&!sample?2:1)
+    if(name==='window'&&!sample) check(log.hits.at(-1).before===100,'原街角真窗初始占格')
   }
   const ids=log.hits.map(h=>h.id)
   function restore(label,ids) {
@@ -211,6 +213,7 @@ try {
     result.visual={...probe,pixels}
     result.ms.boot=boot
     result.backend=await page.locator('canvas').getAttribute('data-backend')
+    if(scene==='corner'||scene==='sample') result.recheck=await recheck(page,scene)
     assert.deepEqual(errors,[])
     report.scenes.push(result)
     console.log(scene,result.parts,result.cells,result.hits.length,boot)

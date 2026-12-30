@@ -1,12 +1,12 @@
 import {assertPitch,pitch} from '../engine/pitch.ts';
-import {occupancy} from '../engine/occupancy.ts';
+import {axes,interval,occupancy} from '../engine/occupancy.ts';
 import type { Part as ApartmentPart } from '../engine/types.ts';
 import {materials} from '../engine/materials.ts';
 import type { Point } from './damage.ts';
 import {groundPart} from './structure.ts';
 
 type Axis = keyof Point;
-export type Cut = Point & { radius: number; depth?: number; axis?: Axis; released?: true; single?: true; thin?: true };
+export type Cut = Point & { radius: number; depth?: number; axis?: Axis; released?: true; single?: true; slice?: number; thin?: true };
 const size = { x: 'width', y: 'height', z: 'depth' } as const;
 const ground = {hardness:7, radius:.075, depth:.072, pulseDepth:.082};
 
@@ -14,6 +14,11 @@ export function thicknessAxis(part: ApartmentPart): Axis {
   if (part.kind === 'step') return 'z';
   if (part.kind === 'floor' || part.height < Math.min(part.width, part.depth)) return 'y';
   return part.width < part.depth ? 'x' : 'z';
+}
+
+function sliceIndex(part:ApartmentPart,box:ApartmentPart) {
+  const exact=part.profile!.indexOf(box);
+  return exact>=0 ? exact : part.profile!.findIndex(b=>axes.every(a=>interval(b,box,a)));
 }
 
 export function chiselCut(part: ApartmentPart, point: Point, dir: Point, single = false, hit = part): Cut {
@@ -32,6 +37,8 @@ export function chiselCut(part: ApartmentPart, point: Point, dir: Point, single 
       return Math.min(hit[a]+r, Math.max(hit[a]-r, point[a]+dir[a]*1e-6));
     };
     const cell: Cut = {x:inside('x'),y:inside('y'),z:inside('z'),radius:.075,axis,depth:pitch,single:true};
+    // 垂布与包边可能搭接，同一坐标不足以标识射线先碰到的那一格。
+    if (part.profile && hit!==part) cell.slice=sliceIndex(part,hit);
     return groundPart(part) ? {...cell,depth:ground.depth,thin:true} : cell;
   }
   return retune(part,{x:point.x,y:point.y,z:point.z,axis,radius:0});
@@ -71,7 +78,14 @@ export function carve(part: ApartmentPart, cuts: readonly Cut[], resolution = pi
   if (part.grid) assertPitch(part.grid.pitch);
   const solids = initial ?? part.profile ?? [part];
   if (!cuts.length || part.protected) return [...solids];
-  return solids.flatMap(b=>carveBox(b,groundPart(part)?'y':thicknessAxis(part.profile?b:part),cuts,removed));
+  return solids.flatMap(b=>{
+    const n=groundPart(part)?'y':thicknessAxis(part.profile?b:part);
+    if (!part.profile) return carveBox(b,n,cuts,removed);
+    const index=sliceIndex(part,b);
+    const local=cuts.filter(c=>c.slice===undefined || c.slice===index);
+    if (!local.length) return [b];
+    return carveBox(b,n,local,local.at(-1)===cuts.at(-1)?removed:undefined);
+  });
 }
 
 function carveBox(part:ApartmentPart,n:Axis,cuts:readonly Cut[],removed?:Emit):ApartmentPart[] {

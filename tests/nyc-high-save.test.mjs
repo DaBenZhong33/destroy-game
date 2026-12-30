@@ -16,6 +16,18 @@ const base={
 }
 const read=(save,layout=save.scene)=>readSnapshot(save,()=>true,undefined,layout)
 
+test('室内切口、余料和残骸使用本栋高度，不借其他场景或高楼的上限',()=>{
+  const id='orchard-interior-lab-6/b1158170-v1/6/room/0/wall/0'
+  const cuts=[{id,x:-25.0705,y:16.7792,z:34.045,axis:'z',radius:.075,depth:.1,single:true}]
+  const save={...base,cuts,retained:[{id,boxes:[box]}],rubble:[{...body,boxes:[{...box,id}]}]}
+  assert.deepEqual(read(save),save)
+  for(const name of ['prop/car:taxi/0','invalid/b1158170-v1/6',id.replace('1158170','127667')]) {
+    assert.equal(read({...base,cuts:[{...cuts[0],id:name,y:47}]}),undefined)
+  }
+  assert.equal(read({...base,scene:'orchard-1',cuts}),undefined)
+  assert.equal(read({...base,cuts:[{...cuts[0],y:55}]}),undefined)
+})
+
 // 固定 537c388 的停稳落脚点；后续实击重录不能覆盖这些历史回归。
 const landings=[
   [1158170,-11.759283,12.631101,35.148966],

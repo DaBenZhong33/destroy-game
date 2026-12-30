@@ -9,7 +9,7 @@ import {damage, type Mark} from './damage.ts';
 import {bladeLocal,resolveTarget} from '../gameplay/target.ts';
 import {bladePart} from '../world/blade.ts';
 import {areaCut, carve, chiselCut, retune, type Cut} from './fracture.ts';
-import {cutGroups,separate} from './connectivity.ts';
+import {cutGroups,replayFixed,separate} from './connectivity.ts';
 import {unsupported} from './bearing.ts';
 import {failure,fractureFrame,recoil,wallBays} from './buckling.ts';
 import {mounts} from './mounts.ts';
@@ -85,8 +85,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       for (const [id,list] of cuts) {
         if (retainedIds.has(id)) continue;
         const part = view.parts.get(id)!;
-        const carved = carve(part,list,.1,undefined,frames.get(part));
-        const boxes = list.some(c=>c.released) ? separate(part,carved).fixed : carved;
+        const boxes = replayFixed(part,list,frames.get(part));
         if (!boxes.length) missing.add(id);
         remnants.set(id,boxes);
       }
