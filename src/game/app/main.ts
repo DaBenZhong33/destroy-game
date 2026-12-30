@@ -224,6 +224,30 @@ async function start() {
         materialImpact(state,speed,point,[part]);
         return {id,material:part.material,response:state.response,groups:fractureByMaterial([part],speed,point).length,state};
       },
+      materialStrike: (id:string) => {
+        const part=view.parts.get(id);
+        if (!part) return;
+        const dimensions={x:'width',y:'height',z:'depth'} as const;
+        let axis:'x'|'y'|'z'='x';
+        for (const candidate of ['y','z'] as const) if (part[dimensions[candidate]]>part[dimensions[axis]]) axis=candidate;
+        const size=dimensions[axis];
+        const from={x:part.x,y:part.y,z:part.z};
+        from[axis]=part[axis]+part[size]/2+.04;
+        const aim={x:part.x,y:part.y,z:part.z};
+        const hit=resolveTarget(world,rubble,new Vector3(from.x,from.y,from.z),
+          new Vector3(aim.x-from.x,aim.y-from.y,aim.z-from.z),0);
+        if (!hit || hit.part.id!==id) return {id,hit:false};
+        building.strike(new Vector3(from.x,from.y,from.z),new Vector3(aim.x-from.x,aim.y-from.y,aim.z-from.z).normalize(),false,true,hit);
+        building.step();
+        walk.rubble(world.debris);
+        view.sync();
+        const snapshot=saves.capture();
+        const valid=saves.valid(snapshot);
+        building.restore(snapshot);
+        walk.rubble(world.debris);
+        view.sync();
+        return {id,hit:true,valid};
+      },
       aim(from:number[],aim:number[],tool:number) {
         const origin=new Vector3().fromArray(from);
         const hit=resolveTarget(world,rubble,origin,new Vector3().fromArray(aim).sub(origin),tool);
