@@ -35,14 +35,15 @@ test('实楼：拒绝旧布局；沿用历史结构损伤样例验证失托恢�
   const original=structuredClone(legacy)
   assert.equal(readSnapshot(legacy,id=>view.parts.has(id),undefined,sampleScene),undefined)
   // 只将未改位的结构损伤作为新布局测试输入，不提供旧布局迁移。
-  const scenario={...structuredClone(legacy),scene:sampleScene}
+  assert.equal(readSnapshot({...legacy,scene:sampleScene},id=>view.parts.has(id),undefined,sampleScene),undefined)
+  const scenario={...structuredClone(legacy),scene:sampleScene,version:3}
   restore(scenario)
   const loose=[...world.debris].flatMap(d=>d.boxes)
   assert.equal(loose.length,9)
-  assert.equal(world.debris.size,3)
+  assert.equal(world.debris.size,4)
   assert.equal(world.buildingLoads.get(id).failed.size,0)
   assert.equal(rubble.stable(),false)
-  for(const [part,count] of [[102,4],[142,4],[144,1]]) {
+  for(const [part,count] of [[19,1],[102,3],[142,4],[144,1]]) {
     const name=id+'/o/'+part
     assert.equal(loose.filter(p=>p.id===name).length,count)
     assert.ok(world.supports.retained.has(name))

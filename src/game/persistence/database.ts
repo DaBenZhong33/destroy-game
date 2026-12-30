@@ -3,7 +3,7 @@ import type { SaveSnapshot } from './snapshot.ts';
 export type Slot = 'auto' | 'manual' | 'before';
 export type Changes = Partial<Record<Slot, SaveSnapshot | null>>;
 
-export function openDatabase(name = 'nyc-orchard-v2') {
+export function openDatabase(name = 'nyc-orchard-v3') {
   return new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(name, 1);
     let blocked = false;

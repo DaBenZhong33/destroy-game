@@ -74,6 +74,17 @@ export function fragments(scene: T.Scene, track?: Track) {
   const batches = new Map<number,ReturnType<typeof batch>>();
   const cache = new WeakMap<Part,T.Matrix4>();
   function add(box: Part, pose?: T.Matrix4) {
+    // 破损挂画只裁剪绘制用色块；碰撞体、命中和存档均只认外层余料盒。
+    if (box.pixels) {
+      for (const p of box.pixels) {
+        const x0=Math.max(p.x-p.width/2,box.x-box.width/2), x1=Math.min(p.x+p.width/2,box.x+box.width/2);
+        const y0=Math.max(p.y-p.height/2,box.y-box.height/2), y1=Math.min(p.y+p.height/2,box.y+box.height/2);
+        const z0=Math.max(p.z-p.depth/2,box.z-box.depth/2), z1=Math.min(p.z+p.depth/2,box.z+box.depth/2);
+        if (Math.min(x1-x0,y1-y0,z1-z0)>1e-7) add({...p,x:(x0+x1)/2,y:(y0+y1)/2,z:(z0+z1)/2,
+          width:x1-x0,height:y1-y0,depth:z1-z0},pose);
+      }
+      return;
+    }
     const glass = box.material === 'glass';
     const leaves = box.material==='fabric' && box.id.startsWith('prop/tree:');
     const key = Number(leaves)*2 + Number(glass);

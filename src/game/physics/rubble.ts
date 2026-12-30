@@ -448,11 +448,11 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       const source = parts.get(b.id)!;
       const cut = b===box ? hitCut : area ? areaCut(source,hitCut) : retune(source,hitCut);
       const worldCut = {...cut, x:point.x,y:point.y,z:point.z};
-      return carve(source,[cut],.1,(x,y,z,cell) => {
+      return carve(source,[cut.single && cut.thin ? {...cut,thin:undefined} : cut],.1,(x,y,z,cell) => {
         changed = true;
         center.set(x,y,z).applyMatrix4(d.matrix);
         emit(source,worldCut,center.x,center.y,center.z,{...cell,matrix:d.matrix});
-      },b.pixelPitch && b.profile ? b.profile : [b]);
+      },[b]);
     });
     if (!changed) return false;
     wakeAround(d);

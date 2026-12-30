@@ -88,7 +88,7 @@ function printMap(p: ApartmentPart) {
   canvas.width=Math.round(Math.max(p.width,p.depth)/pitch);
   canvas.height=Math.round(p.height/pitch);
   const ctx=canvas.getContext('2d')!;
-  for (const b of p.profile!) {
+  for (const b of p.pixels!) {
     const width=Math.round((horizontal?b.width:b.depth)/pitch), height=Math.round(b.height/pitch);
     const x=(horizontal?b.x-p.x:b.z-p.z)/pitch+(canvas.width-width)/2;
     const y=(p.y-b.y)/pitch+(canvas.height-height)/2;

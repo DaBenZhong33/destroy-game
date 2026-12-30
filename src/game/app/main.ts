@@ -1,3 +1,6 @@
+import {occupancy, interval} from '../engine/occupancy';
+import {sources, ownership, validOwnership} from '../persistence/ownership';
+import {cutGroups} from '../destruction/connectivity';
 import { PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
 import { createTools } from '../rendering/tools';
 import { projection } from '../rendering/changes';
@@ -125,10 +128,11 @@ async function start() {
     model:model?.id,layout,
     stable,
     validPart: id => view.parts.has(id),
+    validBoxes: save=>validOwnership(view.parts,save),
     release: action.cancel,
     capture: () => {
       const {x, y, z, yaw, pitch} = player;
-      return {version: 2, scene: model ? 'workshop' : layout, model:model?.id, player: {x, y, z, yaw, pitch},
+      return {version: 3, scene: model ? 'workshop' : layout, model:model?.id, player: {x, y, z, yaw, pitch},
         cuts: [...world.cuts].flatMap(([id,list])=>list.map(c=>({id,...c}))),
         stress:[...world.supports.stress],failed:[...world.supports.failed],rubble:rubble.save(),
         retained:[...world.supports.retained].map(([id,boxes])=>({id,
@@ -181,6 +185,33 @@ async function start() {
     impacts, look, viewAngles:input.view, bench,
     ...(inspect && {
       walk,track,grounding:rubble.roots,
+      voxelCheck:{
+        occupancy,interval,sources,claim:()=>ownership(view.parts),apply,
+        capture:saves.capture,valid:saves.valid,
+        strike(from:number[],aim:number[],single=true) {
+          const origin=new Vector3().fromArray(from);
+          const ok=building.strike(origin,new Vector3().fromArray(aim).sub(origin).normalize(),false,single);
+          building.step();
+          walk.rubble(world.debris);
+          view.sync();
+          return ok;
+        },
+        // 确定性分裂输入：直接给定断面，后续仍走正式刚体、命中与读档路径。
+        split(id:string,axis:'x'|'y'|'z',plane:number) {
+          const part=view.parts.get(id)!;
+          const boxes=world.remnants.get(id)??[part];
+          const groups=cutGroups(boxes,axis,plane);
+          grip.remove(id);
+          world.missing.add(id);
+          world.supports.retained.set(id,[]);
+          world.remnants.set(id,[]);
+          world.refreshSurfaces([id]);
+          for (const group of groups) rubble.spawn(group,0,new Vector3(),new Vector3());
+          walk.rubble(world.debris);
+          view.sync();
+          return groups.length;
+        },
+      },
       staticWalk:locomotion(initial.city,initial.objects,initial.parts,world.missing,initial.yard?.limit,world.surfaceIndex),
       aim(from:number[],aim:number[],tool:number) {
         const origin=new Vector3().fromArray(from);

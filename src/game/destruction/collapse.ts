@@ -1,3 +1,4 @@
+import {pitch} from '../engine/pitch.ts';
 import {Vector3} from 'three/webgpu';
 import type {WorldState} from '../world/state.ts';
 import type {projection} from '../rendering/changes.ts';
@@ -47,7 +48,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     const boxes = openWindows(p);
     if (boxes[0] !== p) frames.set(p,boxes);
   }
-  for (const p of parts) if (p.profile && !p.pixelPitch) frames.set(p,p.profile);
+  for (const p of parts) if (p.profile) frames.set(p,p.profile);
   const lastImpact = new Map<string,number>();
   let secondary = 0;
   let dirty = false;
@@ -84,7 +85,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
       for (const [id,list] of cuts) {
         if (retainedIds.has(id)) continue;
         const part = view.parts.get(id)!;
-        const carved = carve(part,list).flatMap(openWindows);
+        const carved = carve(part,list,.1,undefined,frames.get(part));
         const boxes = list.some(c=>c.released) ? separate(part,carved).fixed : carved;
         if (!boxes.length) missing.add(id);
         remnants.set(id,boxes);
@@ -129,17 +130,23 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     const present = (x:number,y:number,z:number) => (!released && !p.id.startsWith('shell/')) || before.some(b=>
       2*Math.abs(x-b.x) <= b.width+1e-7 && 2*Math.abs(y-b.y) <= b.height+1e-7 && 2*Math.abs(z-b.z) <= b.depth+1e-7);
     let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
-    const carved = carve(p,partial?[cut]:[...list,cut],.1,(x,y,z,cell)=>{
+    const carved = carve(p,partial && !cut.thin?[cut]:[...list,cut],.1,(x,y,z,cell)=>{
       if (!present(x,y,z)) return;
       x0=Math.min(x0,x-cell.width/2); x1=Math.max(x1,x+cell.width/2);
       y0=Math.min(y0,y-cell.height/2); y1=Math.max(y1,y+cell.height/2);
       z0=Math.min(z0,z-cell.depth/2); z1=Math.max(z1,z+cell.depth/2);
       effects.blocks.emit(p,cut,dir,x,y,z,{...cell,eye});
-    },partial?before:undefined).flatMap(openWindows);
+    },partial?before:frames.get(p));
     const {fixed:boxes,loose} = p.grid || interiorPart(p.id) || foundation(p) || roadside(p.id) || road(p.id)
       ? {fixed:carved,loose:[]} : separate(p,carved);
     const loss = volume(before) - volume(boxes);
-    if (loss < 1e-9) return;
+    if (loss < 1e-9) {
+      if (cut.thin && cut.single) {
+        cuts.set(p.id,[...list,cut]);
+        return true;
+      }
+      return;
+    }
     for (const group of loose) {
       const b = group[0];
       if (!present(b.x,b.y,b.z)) continue;
@@ -206,7 +213,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     } else if (!carvePanel(p,cut,dir,from) && !single) {
       carvePanel(p,chiselCut(p,hit.point,dir,true,hit.part),dir,from);
     }
-    if (area || (!single && hit.kind==='fixed')) {
+    if (area || (!cut.single && hit.kind==='fixed')) {
       const group = area ? world.surfaceIndex.nearby(hit.point,2) :
         interiorPart(p.id) ? world.surfaceIndex.nearby(hit.point,.6).filter(b=>interiorPart(b.id)) :
         p.grid ? models.get(p.grid.group)! :
@@ -222,6 +229,8 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
         if (dx*dx+dy*dy+dz*dz > (area ? 3.7 : .35)) continue;
         if (area && dy>.32 && ((b.kind==='floor' && p.kind!=='floor') || (road(b.id) && !road(p.id)))) continue;
         const neighbor = area ? areaCut(b,hit.point) : retune(b,cut);
+        // 跨到相邻轮廓时要求至少覆盖半格，避免擦到包边就撤下整条布面。
+        if (!area && b.profile && Math.sqrt(dx*dx+dy*dy+dz*dz)>neighbor.radius-pitch/2) continue;
         if (dx*dx+dy*dy+dz*dz <= neighbor.radius**2*1.3) carvePanel(b,neighbor,dir,from);
       }
     }

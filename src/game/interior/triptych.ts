@@ -66,8 +66,8 @@ export function triptych(id:string,x:number,y:number,z:number,horizontal:boolean
     const panel:Part={id:id+'/print/'+i,kind:'fixture',material:'wood',color:trim,pixelPitch,
       x:x+(horizontal?(i-1)*.39:0),y,z:z+(horizontal?0:(i-1)*.39),
       width:horizontal?cols*pitch:.01,height:rows*pitch,depth:horizontal?.01:cols*pitch};
-    // 同一挂画沿用一个命中编号。外盒只给布局定位，彩色实体才是切削和显示的来源。
-    panel.profile=boxes.map(b=>{
+    // 同一挂画沿用一个命中编号。彩格只提供贴图。
+    panel.pixels=boxes.map(b=>{
       const offset=(b.x+(b.w-cols)/2)*pitch;
       return {...panel,color:b.color===colors[0]?trim:b.color,
         x:panel.x+(horizontal?offset:0),y:y+(b.y+(b.h-rows)/2)*pitch,z:panel.z+(horizontal?0:offset),

@@ -10,7 +10,7 @@ const tower='front/b1158170-v1/roof/0'
 const box={x:-20,y:47.14,z:35,width:.2,height:.1,depth:.4}
 const body={...rotation,level:0,x:-20,y:46.5,z:35,boxes:[{...box,id:tower}]}
 const base={
-  scene:sampleScene,version:2,player:{x:0,y:0,z:0,yaw:0,pitch:0},
+  scene:sampleScene,version:3,player:{x:0,y:0,z:0,yaw:0,pitch:0},
   stress:Array(24).fill(0),failed:[],cuts:[],damage:[],rubble:[],
   sign:{...rotation,detached:false,held:false,sleeping:true,x:-8.02,y:4.5,z:6.77},
 }

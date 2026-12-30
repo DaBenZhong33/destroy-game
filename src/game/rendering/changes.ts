@@ -137,7 +137,8 @@ export function projection(scene: T.Scene, world: WorldState, facade?: ReturnTyp
     for (const d of world.debris) for (const box of d.boxes) {
       if (box.grid) continue;
       // 未破损的整幅挂画沿用彩格贴图，首次切开后才拆分为彩色余料。
-      if (box.pixelPitch && box.profile) {
+      if (box.pixelPitch && box.width===parts.get(box.id)!.width &&
+          box.height===parts.get(box.id)!.height && box.depth===parts.get(box.id)!.depth) {
         moving.set(box.id,[{box,matrix:d.matrix}]);
         continue;
       }

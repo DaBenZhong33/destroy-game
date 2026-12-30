@@ -62,8 +62,8 @@ test('六种材料首击直接崩出小方块，锤击与共振的缺口都随�
   }
 });
 
-test('侧击金属没有格心落入凿坑时，保底掉一格',()=>{
-  assert.equal(strikeFixture('metal',false,true).count,1);
+test('侧击金属命中交界处，只掉相邻四格',()=>{
+  assert.equal(strikeFixture('metal',false,true).count,4);
 });
 
 test('真实东墙切断后失托件从静止释放，保留部分不随时间扩散，重开不重复生成',()=>{

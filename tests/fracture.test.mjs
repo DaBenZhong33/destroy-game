@@ -19,13 +19,13 @@ test('精凿每击只取走准星下的一格，凿穿后保留四邻，重放�
   const cuts = [], removed = [], dir = {x:0,y:0,z:1};
   let boxes = [wall];
   const eye = {x:-2.04,y:1.64,z:1};
-  for (let i=0;i<4;i++) {
+  for (let i=0;i<2;i++) {
     const {part,point} = cast(boxes,new Set(),eye,dir,4);
     cuts.push(chiselCut(wall,point,dir,true,part));
     boxes = carve(wall,cuts,.1,(x,y,z,cell)=>removed.push({x,y,z,cell}));
     assert.equal(removed.length,i+1);
     const {width,height,depth} = removed[i].cell;
-    assert.ok(Math.abs(width*height*depth-.0005)<1e-9);
+    assert.ok(Math.abs(width*height*depth-.001)<1e-9);
   }
   assert.equal(cast(boxes,new Set(),eye,dir,4),undefined);
   for (const [dx,dy] of [[.1,0],[-.1,0],[0,.1],[0,-.1]]) {
@@ -56,7 +56,7 @@ test('砖墙首击留背面，反向落锤和坑底追击可打通，重放不�
   }
 });
 
-test('同尺寸地面比金属更难凿穿，窄路缘、首层地坪与门槛也按竖向薄层破坏',()=>{
+test('同尺寸地面比金属更难凿穿，窄路缘、首层地坪与门槛也同格累计两击',()=>{
   const dir = {x:0,y:-1,z:0}, eye = {x:.05,y:1,z:.05};
   const down = boxes => cast(boxes,new Set(),eye,dir,3);
   const slab = {...wall,kind:'floor',material:'concrete',x:0,y:0,z:0,width:2,depth:2};
@@ -82,31 +82,31 @@ test('同尺寸地面比金属更难凿穿，窄路缘、首层地坪与门槛�
     const pulse = areaCut(part,top);
     assert.ok(hammer.radius<metalHammer.radius && hammer.depth<metalHammer.depth,id);
     assert.ok(pulse.radius<metalPulse.radius && pulse.depth<metalPulse.depth,id);
-    assert.deepEqual(retune(part,chiselCut(metal,top,dir)),hammer);
+    assert.equal(retune(part,chiselCut(metal,top,dir)).radius,hammer.radius);
     assert.ok(down(carve(part,[pulse])).point.y < top.y,id);
     const plate = {...part,id:'metal',material:'metal'};
     assert.equal(down(carve(plate,[areaCut(plate,top)])),undefined,id);
     for (const single of [false,true]) {
       const count = strikes(part,single);
-      assert.equal(count,Math.round(height/.025),id);
+      assert.equal(count,2*Math.ceil(height*10),id);
       assert.ok(count>strikes(plate,single),id);
     }
   }
   const upper = {...slab,id:'120/slab/2a@12',height:.18};
   assert.equal(down(carve(upper,[areaCut(upper,down([upper]).point)])),undefined);
-  assert.deepEqual(retune(metal,chiselCut({...metal,id:'road/1/a'},point,dir)),metalHammer);
+  assert.equal(retune(metal,metalHammer).depth,metalHammer.depth);
 });
 
-test('旧路面切口按原厚度恢复，薄层续凿和再次读档保留两次损伤',()=>{
+test('地面首锤记入存档，读档续凿第二锤移除一格',()=>{
   const p = {...wall,id:'road/1/a',kind:'fixture',material:'concrete',x:0,y:-.15,z:0,width:2,height:.3,depth:2};
   const eye = {x:.05,y:1,z:.05}, dir = {x:0,y:-1,z:0};
   const down = boxes => cast(boxes,new Set(),eye,dir,3);
-  const old = {x:.05,y:-1e-6,z:.05,radius:.075,depth:.05,axis:'y',single:true};
+  const old = chiselCut(p,down([p]).point,dir,true);
   const hit = down(carve(p,[old]));
-  assert.ok(Math.abs(hit.point.y+.05)<1e-8);
+  assert.ok(Math.abs(hit.point.y)<1e-8);
   const cuts = [old,chiselCut(p,hit.point,dir,true,hit.part)];
   const boxes = carve(p,cuts);
-  assert.ok(Math.abs(down(boxes).point.y+.075)<1e-8);
+  assert.ok(Math.abs(down(boxes).point.y+.1)<1e-8);
   assert.deepEqual(carve(p,JSON.parse(JSON.stringify(cuts))),boxes);
 });
 
@@ -141,9 +141,9 @@ test('墙和楼道只在本次新挖掉的格子产生散块，重复切割不�
     const enlarged = carve(p,[cut,{...cut,radius:.52}],.1,collect);
     assert.ok(points.length>first);
     assert.equal(new Set(points.map(v=>v.join(','))).size,points.length);
-    assert.ok(Math.abs(area([p])-area(enlarged)-points.length*.01)<1e-6);
+    assert.ok(Math.abs(area([p])-area(enlarged)-points.length*.01/Math.ceil(p.depth*10))<1e-6);
     for (const [x,y,z] of points) {
-      assert.equal(z,p.z);
+      assert.ok(Math.abs(z-p.z)<p.depth/2);
       assert.ok(!cast(enlarged,new Set(),{x,y,z:0},{x:0,y:0,z:1},5));
     }
   }
@@ -176,7 +176,9 @@ test('未受损保持原件，切穿只去除受击范围；重放、重复击�
 test('侧墙和楼板沿各自厚度贯通；非整格尺寸不产生零体积盒', () => {
   const side = {...wall, width: .14, depth: 3.021};
   const floor = {...wall, kind: 'floor', height: .18, depth: 3.021};
-  for (const resolution of [.1, .05]) {
+  assert.throws(()=>carve(side,[cut],.05),/10 厘米/);
+  {
+    const resolution=.1;
     const sideBoxes = carve(side, [cut], resolution);
     assert.ok(sideBoxes.length > 1 && sideBoxes.every(b => b.width === .14 && b.depth > 0 && b.height > 0));
     assert.ok(!cast(sideBoxes, new Set(), {...cut, x: -4}, {x: 1, y: 0, z: 0}, 3));

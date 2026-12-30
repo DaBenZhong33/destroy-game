@@ -168,7 +168,7 @@ export function fractureFrame(boxes:Part[]) {
     // 以梁板开间分裂。跨层焊死的背墙会把整块楼板夹在原高。
     const bay=(v:number)=>Math.floor(v/5);
     if(kind==='side' && p.role==='wall' && p.y-p.height/2<.2 && p.height>2) {
-      joints.push([{...p,y:p.y-p.height/4,height:p.height/2}],[{...p,y:p.y+p.height/4,height:p.height/2}]);
+      joints.push(...cutGroups([p],'y',p.y));
       continue;
     }
     const key=p.role==='column' || p.role==='beam' ? p.id :

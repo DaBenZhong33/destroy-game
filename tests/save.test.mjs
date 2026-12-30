@@ -5,7 +5,7 @@ import { WorldState, blueprint } from '../src/game/world/state.ts';
 import { collapse } from '../src/game/destruction/collapse.ts';
 
 const sample = {
-  version: 2, scene: 'orchard-1',
+  version:3, scene: 'orchard-1',
   player: { x: -11.4, y: .15, z: 7.1, yaw: -4.6, pitch: .21 },
   damage: [{ id: '120/window', amount: .5, point: [-12.2, 1.72, 7.71] }],
   cuts: [{id: '120/window', x: -12.2, y: 1.72, z: 7.71, radius: .57}],
@@ -119,7 +119,7 @@ test('二版存档可往返侧招、损伤、分区状态和同一原件切出�
 
 test('不接受异版、缺字段、无效坐标、空中或姿态损坏的侧招', () => {
   for (const change of [
-    { version: 1 }, { version: 3 }, { scene: 'orchard-2' }, { player: null }, { damage: {} }, { sign: [] },
+    { version: 1 }, { version: 2 }, { version: 4 }, { scene: 'orchard-2' }, { player: null }, { damage: {} }, { sign: [] },
     ...[{ pitch: 7 }, { x: 45 }, { z: Infinity }, { yaw: NaN }, { y: null }].map(p => ({ player: { ...sample.player, ...p } })),
     ...[{ x: 0 }, { held: true }, { sleeping: false }, { detached: true, qw: 0 }, { qx: NaN },
       { detached: true, x: 30, z: 30 }, { detached: true, y: '0' }].map(s => ({ sign: { ...sample.sign, ...s } })),

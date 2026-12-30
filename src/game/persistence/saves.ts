@@ -14,6 +14,7 @@ export interface SaveHooks {
   release(): void;
   stable(): boolean;
   validPart(id: string): boolean;
+  validBoxes(snapshot:SaveSnapshot):boolean;
 }
 
 function menu() {
@@ -79,7 +80,7 @@ export async function installSaves(hooks: SaveHooks) {
   const transient = '本地存储不可用，仅本次有效，请导出文件。';
   const failed = '写入失败，已保留原存档。可导出文件。';
   if (hooks.model) ui.reset.lastChild!.textContent = '重建模型';
-  const valid = (value: unknown) => validateSnapshot(value, hooks.validPart, hooks.model, hooks.layout);
+  const valid = (value: unknown) => validateSnapshot(value, hooks.validPart, hooks.model, hooks.layout) && hooks.validBoxes(value);
   function buttons() {
     ui.restore.disabled = busy || !slots.manual;
     ui.undo.disabled = busy || !slots.before;
@@ -89,12 +90,12 @@ export async function installSaves(hooks: SaveHooks) {
   }
   buttons();
   try {
-    db = await openDatabase(hooks.model ? workshopDb : isSample(hooks.layout) ? 'nyc-'+hooks.layout : undefined);
+    db = await openDatabase(hooks.model ? workshopDb : isSample(hooks.layout) ? 'nyc-v3-'+hooks.layout : undefined);
     const data = await readSlots(db);
     for (const key of ['manual', 'before', 'auto'] as const) {
       if (data[key] === undefined) continue;
       const snapshot = readSnapshot(data[key], hooks.validPart, hooks.model, hooks.layout);
-      if (snapshot) slots[key] = snapshot;
+      if (snapshot && hooks.validBoxes(snapshot)) slots[key] = snapshot;
       else ui.notify('存档版本不符或数据损坏，已跳过。');
     }
   } catch {
@@ -205,5 +206,5 @@ export async function installSaves(hooks: SaveHooks) {
       ui.notify('存档无效，当前进度未变。');
     }
   };
-  return { checkWaiting, rebuild };
+  return { checkWaiting, rebuild, capture:hooks.capture, valid };
 }

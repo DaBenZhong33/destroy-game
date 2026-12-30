@@ -14,7 +14,7 @@ const id = '120/blade', volume = .23*1.96*1.12;
 const mounted = {x:-6.25,y:.15,z:6.77,yaw:Math.PI/2,pitch:Math.atan2(2.17,1.655)};
 const flat = {x:-3.35,y:0,z:2,yaw:Math.PI/2,pitch:-Math.atan2(1.41,1.11)};
 const oldSave = {
-  version:2,scene:'orchard-1',player:flat,cuts:[],damage:[],failed:[],stress:Array(24).fill(0),rubble:[],
+  version:3,scene:'orchard-1',player:flat,cuts:[],damage:[],failed:[],stress:Array(24).fill(0),rubble:[],
   sign:{detached:true,held:false,sleeping:true,x:-5,y:.115,z:2,qx:0,qy:0,qz:Math.SQRT1_2,qw:Math.SQRT1_2},
 };
 

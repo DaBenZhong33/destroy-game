@@ -18,7 +18,7 @@ export type DebrisSave = Pose & {
 };
 
 export type SaveSnapshot = {
-  version: 2;
+  version: 3;
   scene: StreetScene | 'workshop';
   model?: string;
   player: { x: number; y: number; z: number; yaw: number; pitch: number };
@@ -93,7 +93,7 @@ export function readSnapshot(value: unknown, validPart: (id: string) => boolean,
 export function validateSnapshot(value: unknown, validPart: (id: string) => boolean, model?:string,
                                  layout:StreetScene='orchard-1'): value is SaveSnapshot {
   const sample = isSample(layout);
-  if (!record(value) || value.version !== 2 || value.scene !== (model ? 'workshop' : layout) ||
+  if (!record(value) || value.version !== 3 || value.scene !== (model ? 'workshop' : layout) ||
       value.model !== model || (model && sample) || (!sample && layout!=='orchard-1')) return false;
   const {limit} = streetArea(layout);
   const { player: p, damage, cuts, failed, stress, rubble, sign: s, retained } = value;

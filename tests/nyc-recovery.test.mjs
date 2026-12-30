@@ -8,7 +8,7 @@ const box={x:0,y:1,z:0,width:.1,height:.2,depth:.1}
 const rotation={qx:0,qy:0,qz:0,qw:1}
 const piece={...rotation,level:0,x:0,y:1,z:0,boxes:[{id,...box}]}
 const base={
-  scene:sampleScene,version:2,player:{x:0,y:0,z:0,yaw:0,pitch:0},
+  scene:sampleScene,version:3,player:{x:0,y:0,z:0,yaw:0,pitch:0},
   stress:Array(24).fill(0),failed:[],cuts:[],damage:[],rubble:[],
   sign:{...rotation,detached:false,held:false,sleeping:true,x:-8.02,y:4.5,z:6.77},
 }

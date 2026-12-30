@@ -49,7 +49,8 @@ export interface Part extends MeshRule {
   profile?: Part[];
   // 门洞独立于已侧开的门扇，入口定位不再取门扇的实际占地。
   doorway?: PartBox;
-  // 密铺彩格在完好时共用一个实心碰撞盒，切开后按原色格保留实体。
+  // 仅用于挂画贴图，不参与占格与碰撞。
+  pixels?: Part[];
   pixelPitch?: number;
   flooring?: 'plank' | 'tile' | 'terrazzo' | 'parquet';
   slope?: {axis:'x'|'z'; rotation:number};

@@ -40,9 +40,9 @@ try {
     const sum=boxes=>boxes.reduce((v,b)=>v+b.width*b.height*b.depth,0)
     const original=preview.blueprint.parts.find(p=>p.id===id)
     const pieces=preview.remnants.get(id)
-    return {lost:sum(original.profile)-sum(pieces),colors:new Set(pieces.map(b=>b.color)).size}
+    return {lost:sum([original])-sum(pieces),colors:new Set(pieces.flatMap(p=>p.pixels.map(b=>b.color))).size}
   },print)
-  assert(Math.abs(loss.lost-.02*.02*.01)<1e-9 && loss.colors>6)
+  assert(Math.abs(loss.lost-.1*.1*.01)<1e-9 && loss.colors>6)
   await fire()
   assert(await page.evaluate(id=>preview.cuts.has(id),room+'wall/2'))
   console.log(name,'挂画单格穿透、后墙实击',loss)

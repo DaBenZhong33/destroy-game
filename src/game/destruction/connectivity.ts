@@ -1,3 +1,5 @@
+import {span} from '../engine/occupancy.ts';
+import {pitch} from '../engine/pitch.ts';
 import type { Part } from '../engine/types.ts';
 import { clusters } from './assemblies.ts';
 import { thicknessAxis } from './fracture.ts';
@@ -10,10 +12,12 @@ export function cutGroups(boxes: Part[], axis: 'x'|'y'|'z', plane: number) {
   const pieces: Part[][] = [[],[]];
   for (const b of boxes) {
     const start=b[axis]-b[size]/2, end=start+b[size];
-    if (plane<=start+.002 || plane>=end-.002) pieces[b[axis]<plane ? 0 : 1].push(b);
+    const grid=span(b,axis);
+    const boundary=grid.surface(Math.max(0,Math.min(grid.count,Math.round((plane-start)/pitch))));
+    if (boundary<=start+epsilon || boundary>=end-epsilon) pieces[b[axis]<plane ? 0 : 1].push(b);
     else {
-      pieces[0].push({...b,[axis]:(start+plane)/2,[size]:plane-start});
-      pieces[1].push({...b,[axis]:(plane+end)/2,[size]:end-plane});
+      pieces[0].push({...b,[axis]:(start+boundary)/2,[size]:boundary-start});
+      pieces[1].push({...b,[axis]:(boundary+end)/2,[size]:end-boundary});
     }
   }
   return pieces.flatMap(boxes[0]?.role ? clusters : connected);

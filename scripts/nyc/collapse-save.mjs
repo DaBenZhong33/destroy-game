@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises'
 // 直接查询该离线测试上下文的已提交槽，不调用恢复接口、不读取或改动用户的库。
 function slots(page) {
   return page.evaluate(async()=>{
-    const request=indexedDB.open('nyc-'+document.querySelector('canvas').dataset.layout)
+    const request=indexedDB.open('nyc-v3-'+document.querySelector('canvas').dataset.layout)
     const db=await new Promise((resolve,reject)=>{
       request.onsuccess=()=>resolve(request.result)
       request.onerror=()=>reject(request.error)
@@ -55,7 +55,7 @@ export async function backup(page,settled) {
   const bytes=await readFile(await download.path())
   const exported=JSON.parse(bytes.toString('utf8'))
   assert.equal(exported.scene,await page.locator('canvas').getAttribute('data-layout'))
-  assert.equal(exported.version,2)
+  assert.equal(exported.version,3)
   const sha256=createHash('sha256').update(bytes).digest('hex')
   const {manual,auto,before}=await slots(page)
   assert.equal(before,undefined)

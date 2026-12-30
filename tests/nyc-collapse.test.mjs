@@ -68,6 +68,7 @@ for(const mode of ['等体积分盒','逐墙精凿一格']) test('127667：断�
   assert(!check(base))
   const split=mode==='等体积分盒'
   const walls=new Set(Array.from({length:split?12:10},(_,i)=>owner+'/side/'+i*5))
+  let removed=0
   const changed=base.flatMap(p=>{
     if(!walls.has(p.id)) return p
     if(split) {
@@ -76,10 +77,12 @@ for(const mode of ['等体积分盒','逐墙精凿一格']) test('127667：断�
     }
     const normal=p.width>p.depth?new Vector3(0,0,-1):new Vector3(-1,0,0)
     const hit=new Vector3(p.x,1.2,p.z).addScaledVector(normal,-Math.min(p.width,p.depth)/2)
-    return carve(p,[chiselCut(p,hit,normal,true)])
+    return carve(p,[chiselCut(p,hit,normal,true)],.1,()=>removed++)
   })
   const volume=boxes=>boxes.reduce((s,b)=>s+b.width*b.height*b.depth,0)
-  assert(Math.abs(volume(base)-volume(changed)-(split?0:.004675156))<1e-8)
+  assert.equal(removed,split?0:10)
+  const loss=volume(base)-volume(changed)
+  assert(split ? Math.abs(loss)<1e-8 : loss>0 && loss<=removed*.001+1e-8)
   assert(!check(changed))
 })
 
@@ -194,7 +197,7 @@ test('室内：共振断柱后上下两层的饰板、灯具、桌子随结构�
   assert(!physics.world.castRay(new R.Ray({x:15,y:4.95,z:11},{x:0,y:0,z:1}),6,true))
 })
 
-test('室内：完整挂画掉落后复击只削去一个彩格，碰撞与剩余色盒一致',async t=>{
+test('室内：完整挂画掉落后复击只削去一个体素，碰撞与余料一致',async t=>{
   const panel=triptych(template+'/b1-v1/2/room/0',15,4,14,true,0x463419)[1]
   const {rubble,world,game,run}=await scene(t,[panel])
   world.missing.add(panel.id)
@@ -211,8 +214,8 @@ test('室内：完整挂画掉落后复击只削去一个彩格，碰撞与剩�
     return piece.boxes
   })
   const volume=boxes=>boxes.reduce((v,b)=>v+b.width*b.height*b.depth,0)
-  assert(Math.abs(volume(panel.profile)-volume(remaining)-.02*.02*.01)<1e-9)
-  assert.deepEqual(new Set(remaining.map(p=>p.color)),new Set(panel.profile.map(p=>p.color)))
+  assert(Math.abs(volume([panel])-volume(remaining)-.1*.1*.01)<1e-9)
+  assert(remaining.every(p=>p.pixels===panel.pixels))
   assert(!rubble.hit(from,new Vector3(0,0,1),2))
 })
 

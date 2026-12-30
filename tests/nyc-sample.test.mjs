@@ -234,7 +234,7 @@ test('实楼场景：向最远临街面、退界处和原门槛铺设独立路�
 })
 
 test('实楼场景：存档要求版本和部件同时匹配，旧档迁移、侧招和样板区应力不得串入',()=>{
-  const save={scene:sampleScene,version:2,player:{x:53,y:0,z:2,yaw:0,pitch:0},
+  const save={scene:sampleScene,version:3,player:{x:53,y:0,z:2,yaw:0,pitch:0},
     stress:Array(24).fill(0),failed:[],rubble:[],damage:[],
     cuts:[{id:'road/1/1:2',x:53,y:0,z:2,radius:.1}],
     sign:{detached:false,held:false,sleeping:true,x:-8.02,y:4.5,z:6.77,qx:0,qy:0,qz:0,qw:1}}

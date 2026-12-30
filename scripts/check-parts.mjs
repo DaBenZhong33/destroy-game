@@ -1,3 +1,4 @@
+import {occupancy,interval} from '../src/game/engine/occupancy.ts';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
@@ -82,10 +83,15 @@ for (const [id,list] of boxes) {
   assert.ok(hit,id+' 无法命中');
   const cut = chiselCut(p,hit.point,dir,true,hit.part);
   const removed = [];
-  const left = carve(p,[cut],.1,(_x,_y,_z,cell)=>removed.push(cell),[hit.part]);
+  const left = carve(p,cut.thin?[cut,cut]:[cut],.1,(_x,_y,_z,cell)=>removed.push(cell),[hit.part]);
   const loss = volume(hit.part)-left.reduce((sum,b)=>sum+volume(b),0);
   assert.equal(removed.length,p.protected?0:1,id+' 单格精凿数量异常');
-  assert.ok(Math.abs(loss-(p.protected?0:volume(removed[0])))<1e-7,id+' 材料体积不守恒');
+  assert.equal(occupancy(hit.part).count-left.reduce((sum,b)=>sum+occupancy(b).count,0),removed.length,id+' 占格不守恒');
+  assert.ok(left.every(b=>Object.keys(size).every(a=>interval(hit.part,b,a))),id+' 断面未沿原网格');
+  if (!p.protected) {
+    assert.ok(Math.abs(volume(removed[0])-.001)<1e-9,id+' 体素体积错误');
+    assert.ok(loss>0&&loss<=.00100001,id+' 原轮廓损失异常');
+  }
   counts[p.material] = (counts[p.material] ?? 0)+1;
 }
 console.log(sample?'实楼部件':'街区部件',parts.size,'实体盒',data.surfaces.length,'各材质件数',counts);

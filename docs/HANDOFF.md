@@ -1,11 +1,11 @@
 # 开发交接
 
-**继续 [U1 全场景体素统一](modules/teardown-destruction.md#u1-全场景体素统一)。** 工坊入口已固定 10 厘米，原库保留。接续切削、分裂、挂画和旧档隔离，再核查全场景归属和输入耗时。
+**[U1 已完成](nyc/u1.md)，本次止于 U1。** 已留存六场景编号、射线、断面和耗时；复跑 `node scripts/voxel/u1.mjs`，核对 `checks/u1.json` 与 `docs/nyc/u1.json`。正式试玩使用版本 3 新库，旧库保留，不改版本号导入。
 
 - 接着做 [U2 全场景材质检查与实验规则接入](modules/teardown-destruction.md#u2-全场景材质检查与实验规则接入)，提交材质修正清单、实击及读档续拆证据。与 U1 同输入复测材质接入带来的耗时变化。
 - U2 通过后才开始 [P1 物理求解优化](milestones/V2.14.md#性能专项验收)。用接入后的正式试玩建立各材质与混合材质基线，分项测量碰撞与求解、材质损伤判定、连通分组、碰撞体重建和轨迹记录。旧实验的 8.73 秒仅作历史对照。
 - 独立回归：运行 `node scripts/voxel/six.mjs --lab --measure` 复测七档落差和对照组。去掉 `--measure` 生成 `checks/drop.html`，只生成默认组可用 `--lab --build-only`。用 `node scripts/voxel/check-drop.mjs` 检查双视口。默认页读取内置回放，测求解时间需直接调用 `drop`。
-- [D-12](modules/teardown-destruction.md#统一基础体素尺寸) 固定 10 厘米格距，目前隔离实验及工坊入口完成迁移。保留简化配筋、材料试件和金属梁弯折。M6 钢筋悬挂已撤回。20 厘米实验数据仅作历史记录。
+- [D-12](modules/teardown-destruction.md#统一基础体素尺寸) 固定 10 厘米格距，正式场景及隔离实验已完成迁移。保留简化配筋、材料试件和金属梁弯折。M6 钢筋悬挂已撤回。20 厘米实验数据仅作历史记录。
 - P2 排查低落差反弹、偏心碰撞、穿地及重算。P3 验证物理与渲染并行，再进入 [T0 规则隔离](modules/teardown-destruction.md#t0-规则隔离)。保留原承重路径作对照，完成 T6 并由用户确认坍塌录像后再讨论是否接入承重计算。
 
 **追加：[带室内坍塌专项](nyc/frame-settle.md)。** 运行 `node scripts/nyc/frame-settle.mjs` 检查 20 栋或追加楼号。统一撤柱全部通过；街景按 I-13 排查两块近地件的向下接触、睡眠与唤醒，不强制锁死。旧步行实击路线仍需按当前布局复核。未验收带室内存档和多楼负载。
@@ -25,7 +25,7 @@
 - [上层窗专项](nyc/upper-windows.md)：`node scripts/check-upper-windows.mjs` 及 `--webgl` 核对普通二层、玻璃立面二层与十四层的双向透视、窗内实击、窗后家具命中、余料及重建；已列入日常回归。窗外高位仅作检查机位，不证明角色可悬空通行。
 - 本轮附加 `node scripts/check-sample-damage.mjs` 与 `node examples/interior/walkup-check.mjs` 均通过。前者完整保留外墙读档续拆和场景隔离断言，透明宽窗机位横移以包含真实破口边缘，未放宽画面阈值；后者确认桌面、移动指定楼层进入布局 7。
 - [独立查看器](nyc/interior-lab.md#独立查看)与[漫游](nyc/interior-lab.md#第一人称漫游)：分别运行 `node examples/interior/build.mjs`、`node examples/interior/walk-build.mjs`，生成物不入库。
-- [室内实击](nyc/interior-integration.md#nyc-039-室内破坏与碰撞)：`node scripts/check-interior-strike.mjs` 及 `--webgl` 复测 127667；`tests/nyc-collapse.test.mjs` 另验断柱撤碰撞和整幅挂画落下后按 2 厘米彩格复击。
+- [室内实击](nyc/interior-integration.md#nyc-039-室内破坏与碰撞)：`node scripts/check-interior-strike.mjs` 及 `--webgl` 复测 127667；`tests/nyc-collapse.test.mjs` 另验断柱撤碰撞和整幅挂画落下后按 10 厘米格复击。
 
 - [逐栋恢复](nyc/recovery/0fa7d6ad679c/README.md)：原候选参数 40/40，另验双楼归属、兼容与场景隔离。复算 `node scripts/nyc/recovery-report.mjs`。变更预览后须按新哈希取证，不沿用旧版结果。
 - [物理专项](nyc/slide-recheck.md)：保留撞走底座后上层唤醒、无根件滑移和接地后恢复摩擦。509883 用 `node scripts/nyc/recovery.mjs --full 509883 --trace-source=o/109`，默认 1.6 米，不能换用 1.8 米补测。
