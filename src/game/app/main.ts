@@ -22,6 +22,7 @@ import { viewport } from '../core/viewport';
 import { initialize } from '../rendering/renderer';
 import { installSaves, type SaveSnapshot } from '../persistence/saves';
 import {walkupSite,landingView} from '../interior/walkup';
+import {createMaterialState, fractureByMaterial, materialAudit, materialImpact} from '../destruction/materialRules';
 
 const status = document.querySelector('output')!;
 const canvas = document.querySelector('canvas')!;
@@ -213,6 +214,15 @@ async function start() {
         },
       },
       staticWalk:locomotion(initial.city,initial.objects,initial.parts,world.missing,initial.yard?.limit,world.surfaceIndex),
+      materialAudit: () => materialAudit(initial.parts),
+      materialProbe: (id:string, speed:number) => {
+        const part = view.parts.get(id);
+        if (!part) return;
+        const state = createMaterialState([part]);
+        const point = {x:part.x,y:part.y,z:part.z};
+        materialImpact(state,speed,point,[part]);
+        return {id,material:part.material,response:state.response,groups:fractureByMaterial([part],speed,point).length,state};
+      },
       aim(from:number[],aim:number[],tool:number) {
         const origin=new Vector3().fromArray(from);
         const hit=resolveTarget(world,rubble,origin,new Vector3().fromArray(aim).sub(origin),tool);

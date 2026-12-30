@@ -245,15 +245,18 @@ test('失托玻璃着地时接触处崩出小体素，余料存档后仍有碰�
     rubble.after();
   }
   assert.equal(rubble.stats.splits,1);
-  assert.ok(rubble.stable() && debris.size && chips.length > 1);
-  rubble.reset(rubble.save());
+  assert.ok(rubble.stable() && debris.size > 1 && chips.length === 0);
+  const saved = rubble.save();
+  assert.ok(saved.every(entry=>entry.material?.response==='glass'));
+  rubble.reset(saved);
   const volume = b => b.width*b.height*b.depth;
-  const all = [...chips.map(c=>({...c,height:glass.height})),...[...debris].flatMap(d=>d.boxes)];
+  const all = [...debris].flatMap(d=>d.boxes);
   assert.ok(Math.abs(all.reduce((sum,b)=>sum+volume(b),0)-volume(glass)) < 1e-6);
   for (const piece of debris) {
     assert.equal(piece.body.numColliders(),piece.boxes.length);
     assert.equal(piece.level,1);
     assert.ok(piece.worldCenter.y > 0 && piece.worldCenter.y < .06);
+    assert.equal(piece.material.response,'glass');
   }
 });
 

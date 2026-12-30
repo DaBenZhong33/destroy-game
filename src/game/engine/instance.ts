@@ -20,7 +20,7 @@ export function instantiate(asset:VoxelAsset, origin:Placement):Part[] {
     for (let start=0; start<b.d; start+=30) {
       const depth = Math.min(b.d-start,30);
       parts.push({
-        id:`${origin.id}/${i}:${start}`, grid, kind:'voxel', material:b.material, color:b.color,
+        id:`${origin.id}/${i}:${start}`, grid, kind:'voxel', material:b.material, materialSource:b.materialSource, color:b.color,
         anchor:!!b.anchor, protected:!!b.protected,
         x:origin.x+(b.x+(b.w-size[0])/2)*pitch, y:origin.y+(b.y+b.h/2)*pitch,
         z:origin.z+(b.z+start+(depth-size[2])/2)*pitch,

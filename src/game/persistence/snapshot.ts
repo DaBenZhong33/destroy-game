@@ -6,6 +6,7 @@ import { inStreet, prepare, streetArea } from '../gameplay/walk.ts';
 import { playerRadius } from '../world/surfaces.ts';
 import { isSample, type StreetScene } from '../city/types.ts';
 import type { Cut } from '../destruction/fracture.ts';
+import type { MaterialState } from '../destruction/materialRules.ts';
 import { assemblyId, bedrock } from '../destruction/assemblies.ts';
 import { groundPart } from '../destruction/structure.ts';
 
@@ -15,6 +16,7 @@ export type DebrisSave = Pose & {
   level: number;
   age?: number;
   damped?: true;
+  material?: MaterialState;
   boxes: {id: string; x: number; y: number; z: number; width: number; height: number; depth: number}[];
 };
 
@@ -36,6 +38,19 @@ const record = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const within = (v: unknown, min: number, max: number): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+function validMaterialState(value: unknown): value is MaterialState {
+  if (!record(value) || typeof value.response !== 'string' || !Array.isArray(value.brokenBonds) ||
+      !Array.isArray(value.rebar)) return false;
+  if (!value.brokenBonds.every(id => typeof id === 'string' && id.length < 256)) return false;
+  if (!value.rebar.every(bar => record(bar) && typeof bar.id === 'string' &&
+      (bar.axis === 'x' || bar.axis === 'y' || bar.axis === 'z') &&
+      typeof bar.exposed === 'boolean' && typeof bar.broken === 'boolean')) return false;
+  if (value.bend !== undefined && (!record(value.bend) ||
+      typeof value.bend.yielded !== 'boolean' || typeof value.bend.broken !== 'boolean' ||
+      !within(value.bend.angle,0,Math.PI/3) || !within(value.bend.pivot,-100,100) ||
+      !Number.isInteger(value.bend.segments) || !within(value.bend.segments,1,2))) return false;
+  return true;
+}
 // 实楼按本栋档案高度给屋顶周围的共振落点留两米余量，其他场景沿用原限高。
 const sampleTops = new Map(archive.buildings.map(b => ['front/'+b.id, b.height.value+2]));
 const sampleCeiling = Math.max(...sampleTops.values());
@@ -154,6 +169,7 @@ export function validateSnapshot(value: unknown, validPart: (id: string) => bool
         !Array.isArray(r.boxes) || !r.boxes.length) return false;
     if (r.age !== undefined && (!Number.isSafeInteger(r.age) || !within(r.age, 0, 120))) return false;
     if (r.damped !== undefined && (r.damped !== true || r.age !== 120)) return false;
+    if (r.material !== undefined && !validMaterialState(r.material)) return false;
     count += r.boxes.length;
     if (count > 12000) return false;
     for (const b of r.boxes) {
