@@ -62,6 +62,13 @@ export function playerMotion({step, ledge, canClimb}: Movement) {
     const speed = distance / dt;
     // 地面全速起步 100 ms，松开后最多四个固定步刹停；空中只有限度地修正惯性。
     const steering = strength > 0;
+    // 地面换向立即消除与输入相反的速度，保留沿墙滑动的切向分量。
+    const along = vx * intent.x + vz * intent.z;
+    if (grounded && !takeoff && along < 0) {
+      const reverse = along / (strength * strength);
+      vx -= reverse * intent.x;
+      vz -= reverse * intent.z;
+    }
     if (steering) brake = Math.max(speed, Math.hypot(vx, vz)) * 15;
     const rate = grounded ? (steering ? speed * 10 : brake) : (steering ? 10 : 2.5);
     // 贴墙时只保留少量向内试探，给沿墙的方向保留加速度。

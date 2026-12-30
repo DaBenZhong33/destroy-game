@@ -65,6 +65,17 @@ test('真人步行和冲刺六步提速、四步停下，斜向不增速，取�
   }
 });
 
+test('地面反向首步即后退，冲刺切步行和摇杆半推都不沿旧方向滑行', () => {
+  for (const speed of [3.5,6]) for (const tilt of [.5,1]) {
+    const walk = street(), p = origin();
+    p.yaw = 2.43;
+    run(walk,p,12,-1,0,speed);
+    const {x,z} = p;
+    run(walk,p,1,tilt,0,3.5);
+    close((p.x-x)*Math.cos(p.yaw)-(p.z-z)*Math.sin(p.yaw),3.5*dt/6);
+  }
+});
+
 test('斜推贴墙保留切向速度，转离墙面不会积攒法向速度', () => {
   const walk = street([{...ledge(3, .1), width: 20}]), p = origin();
   run(walk, p, 36, 1, 1);
