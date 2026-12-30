@@ -271,7 +271,7 @@ export function collapse(world: WorldState, view: ReturnType<typeof projection>,
     for (const {boxes} of falling) rubble.spawn(boxes,0,rest,rest);
   }
   function dropAttachments() {
-    for (const p of detached(missing,remnants)) {
+    for (const p of detached(missing,remnants,changedParts)) {
       remove(p);
       supports.retained.set(p.id,[]);
       rubble.spawn(remnants.get(p.id) ?? [p],0,rest,rest);

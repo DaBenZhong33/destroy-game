@@ -54,7 +54,10 @@ export function mounts(parts:readonly Part[]) {
     const anchors=parts.filter(matches);
     return {part:p,anchors,matches};
   });
-  function detached(missing:ReadonlySet<string>,remnants:ReadonlyMap<string,Part[]>) {
+  const anchors = new Set(nodes.flatMap(n=>n.anchors.map(p=>p.id)));
+  function detached(missing:ReadonlySet<string>,remnants:ReadonlyMap<string,Part[]>,changedIds?:ReadonlySet<string>) {
+    // 仅削掉装饰件自身、没有改变任何挂点时，装配链保持不变。
+    if (changedIds && !Array.from(changedIds).some(id=>anchors.has(id))) return [];
     // 只认仍然接在固定实体上的装配链，脱离墙面的整扇窗不能靠框条互相支撑。
     const pending=new Set(nodes.filter(n=>n.anchors.length && !missing.has(n.part.id)));
     const fixed=new Set<Part>();

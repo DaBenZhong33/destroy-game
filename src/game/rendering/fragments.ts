@@ -43,6 +43,9 @@ function batch(scene: T.Scene, glass: boolean, leaves: boolean, track?: Track) {
     let mesh = pages[page];
     if (!mesh) {
       mesh = new T.InstancedMesh(geometry, material, capacity);
+      // 残件换槽时矩阵和颜色必须同帧上传，否则新槽会短暂显示默认白色。
+      mesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(capacity*3),3)
+        .setUsage(T.DynamicDrawUsage);
       mesh.name = '体素残件';
       mesh.frustumCulled = false;
       mesh.castShadow = mesh.receiveShadow = !glass;
