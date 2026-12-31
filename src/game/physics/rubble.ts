@@ -42,6 +42,7 @@ export interface Debris {
   span: number;
   material: MaterialState;
   colliders: {box: Part; collider: R.Collider}[];
+  reporting: boolean;
 }
 const axes = ['x','y','z'] as const;
 const size = {x:'width',y:'height',z:'depth'} as const;
@@ -181,14 +182,14 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       worldCenter: position, radiusSq: extent.lengthSq() * .25 + 1e-9, extent,
       spin: vector(spin), com: new Vector3(), mass: 0,
       velocity: vector(velocity), span: Math.max(extent.x,extent.y,extent.z), quiet: 0, age: 0,
-      anchor:position.clone(),facing:q.clone(),material:saved?.material ?? createMaterialState(boxes),colliders:[]};
+      anchor:position.clone(),facing:q.clone(),material:saved?.material ?? createMaterialState(boxes),colliders:[],
+      reporting:false};
     for (const b of boxes) {
       const volume = b.width*b.height*b.depth;
       const c = physics.createCollider(R.ColliderDesc.cuboid(b.width*.493,b.height*.493,b.depth*.493)
         .setTranslation(b.x-center.x,b.y-center.y,b.z-center.z)
         .setFriction(sheared ? .035 : .65).setMass(b.id===bladePart.id ? volume*bladeDensity :
-          b.grid ? volume*materials[b.material].density : structural(b) ? volume*320 : Math.max(.6,volume*105))
-        .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),body);
+          b.grid ? volume*materials[b.material].density : structural(b) ? volume*320 : Math.max(.6,volume*105)),body);
       owners.set(c.handle, {piece:d,box:b});
       d.colliders.push({box:b,collider:c});
       if (sheared) c.setFrictionCombineRule(R.CoefficientCombineRule.Min);
@@ -495,6 +496,18 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
   }
   const buildingBoxes = new Map<string,number>();
   const heavyLoad = 220, denseBodies = 300;
+  // Rapier 任一方订阅即上报。两边的速度上界都不足半阈值时，只保留物理解算。
+  function reportContacts(d: Debris) {
+    const half = minSpeed / 2;
+    const speedSq = d.velocity.lengthSq();
+    const active = speedSq >= half * half ||
+      Math.sqrt(speedSq) + 2 * Math.sqrt(d.radiusSq * d.spin.lengthSq()) >= half;
+    if (d.reporting === active) return;
+    d.reporting = active;
+    for (const {collider} of d.colliders) {
+      collider.setActiveEvents(active ? R.ActiveEvents.COLLISION_EVENTS : R.ActiveEvents.NONE);
+    }
+  }
   function before(target?: Vector3, prepare?:(center:Point,velocity:Point,radius:number)=>void) {
     let active = 0, activeBoxes = 0;
     let heavyBuildings = 0;
@@ -525,6 +538,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       d.body.linvel(d.velocity);
       d.body.angvel(d.spin);
       d.body.worldCom(d.com);
+      reportContacts(d);
       // 复合体质心可偏离包围盒中心，旋转时最远点距质心不超过整条对角线。
       prepare?.(d.com,d.velocity,2*Math.sqrt(d.radiusSq));
     }

@@ -6,6 +6,7 @@ import {drop} from './drop.mjs'
 import {preset} from './replay.mjs'
 import {createRubble} from '../../src/game/physics/rubble.ts'
 import {createSignPhysics} from '../../src/game/physics/sign.ts'
+import {pitch} from './pitch.mjs'
 
 const zero=new Vector3(),one=new Vector3(1,1,1)
 function pose(body){
@@ -121,15 +122,19 @@ async function fragments(group){
   }finally{sim.dispose()}
 }
 
-export async function measure(cells,p){
+export async function measure(cells,p=pitch){
   const report={cpu:cpus()[0].model,node:process.version,pitch:p,runs:[]}
-  const cases={low:null,offset:null,stack:null,one:{height:1},short:{height:2.6},
-    full:{},plain:{rebar:false},ground:{mutual:false},bothOff:{rebar:false,mutual:false}}
+  const cases={low:null,offset:null,stack:null}
+  if(cells)Object.assign(cases,{one:{height:1},short:{height:2.6},
+    full:{},plain:{rebar:false},ground:{mutual:false},bothOff:{rebar:false,mutual:false}})
+  const output=cells?'checks/p2.json':'checks/p2-fragments.json'
   await mkdir('checks',{recursive:true})
   for(let round=1;round<=3;round++)for(const [group,opts] of Object.entries(cases)){
     const run=opts?await building(cells,p,{...preset,...opts}):await fragments(group)
     console.log(round,group,JSON.stringify(run))
     report.runs.push({round,group,...run})
-    await writeFile('checks/p2.json',JSON.stringify(report,(_,v)=>typeof v==='number'?+v.toFixed(6):v,2)+'\n')
+    await writeFile(output,JSON.stringify(report,(_,v)=>typeof v==='number'?+v.toFixed(6):v,2)+'\n')
   }
 }
+
+if(import.meta.main)await measure()
