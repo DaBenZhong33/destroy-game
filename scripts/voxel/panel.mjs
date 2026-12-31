@@ -25,7 +25,8 @@ header,form,footer{position:absolute;left:24px;right:24px;display:flex;align-ite
 header{top:22px;justify-content:space-between;pointer-events:none}
 b{font-size:21px}small{display:block;margin-top:4px;color:#43605e}
 form,footer{background:#102f30f5;color:white;padding:12px 16px;border-radius:7px}
-form{top:100px;right:auto;width:248px;display:grid;max-height:calc(100dvh - 200px);overflow:auto}
+form{top:88px;right:auto;width:248px;flex-direction:column;align-items:stretch;max-height:calc(100dvh - 168px)}
+form>label,form>section{flex:none}
 label,section{display:flex;justify-content:space-between;align-items:center;gap:8px}
 input{accent-color:#66dfaf;min-width:0;margin:0}input[type=range]{width:100%}
 output{color:#90ebcb}button,select{cursor:pointer;border:none;font:inherit;border-radius:5px;padding:7px}
@@ -34,14 +35,15 @@ button:hover{color:#81edc0}button:disabled{opacity:.6}
 #run{background:#89e8bc;color:#123a31;font-weight:bold;flex:1}
 footer{bottom:20px;margin:auto;max-width:640px;padding:6px 12px}
 time{white-space:nowrap}svg{width:20px;height:20px}
-#more{display:grid;gap:10px;padding-block:5px}
+#more{display:grid;gap:clamp(5px,6dvh - 38px,10px);padding-block:5px;overflow-y:auto;overscroll-behavior:contain}
 #settings{display:none}
 @media(max-width:860px),(max-height:650px){
 header,form,footer{left:12px;right:12px}header{top:14px}b{font-size:17px}
 form{width:auto;top:auto;bottom:70px;max-height:calc(100dvh - 148px);gap:6px;padding:8px 12px}
-#settings{display:grid}#more{display:none}form.open #more{display:grid}
+#settings{display:grid}#more{display:none;gap:10px}form.open #more{display:grid}
 footer{bottom:12px}header{flex-wrap:wrap;gap:4px}
 }
+@media(max-width:540px){form{max-height:calc(100dvh - 182px)}}
 </style>
 <header><div><b>六层楼 · 落地实验</b><small>15298 / ${sample.p*100} 厘米网格</small></div><div id="stats"></div></header>
 <form><label>实验对象<select id="scene"><option value="building">六层楼</option><option value="glass">单窗</option><option value="wood">木板</option><option value="brick">砖墙</option><option value="concrete">混凝土</option><option value="rebarConcrete">钢筋混凝土</option><option value="metal">金属梁</option></select></label>

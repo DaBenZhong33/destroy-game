@@ -41,6 +41,22 @@ try{
     assert.ok(wall>width*height*.025,'六层楼外墙未显示')
     await page.waitForTimeout(150)
     assert.equal(await page.evaluate(()=>window.triangles),initial.triangles)
+    if(width===1200){
+      for(const [w,h] of [[1200,800],[1280,720],[1024,680],[390,844],[360,740],[844,390]]){
+        await page.setViewportSize({width:w,height:h})
+        if(w<=860)await page.click('#settings')
+        const fits=await page.evaluate(()=>{
+          const bounds=s=>document.querySelector(s).getBoundingClientRect()
+          const form=bounds('form'),params=bounds('#more'),run=bounds('#run')
+          return bounds('header').bottom<=form.top&&form.bottom<=bounds('footer').top&&
+            params.height>0&&params.bottom<=run.top&&run.bottom<=form.bottom&&
+            form.left>=0&&form.right<=innerWidth&&document.elementFromPoint(run.x+5,run.y+5)?.id==='run'
+        })
+        assert(fits,w+'×'+h+' 参数或重新模拟按钮被遮挡')
+        if(w<=860)await page.click('#settings')
+      }
+      await page.setViewportSize({width,height})
+    }
     await page.click('#play')
     await page.waitForFunction(()=>Number(document.querySelector('#seek').value)>10)
     await page.locator('#seek').press('End')
