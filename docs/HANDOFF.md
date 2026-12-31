@@ -1,6 +1,8 @@
 # 当前交接
 
-**V2.14 P3 已完成，[T0 规则隔离](milestones/V2.14.md#任务表)未启动。** 正式预览默认按 60 Hz 在物理线程实时求解。保留现有承重和 10 厘米格距。类型检查、387 项单测、日常与完整发布回归、六场景、碰撞专项及七档样楼均通过。[复测与限制](nyc/p3.md#修复后复测)记录了首显变慢、长帧和输入确认延迟。当前数据限于实楼混合破坏与残骸互撞两组。
+**V2.14 T0 规则隔离进行中。** [试架](nyc/t0.md)用 `ruleLab()` 和 `ruleLab('legacy')` 对照。运行 `node --test tests/rule-lab.test.mjs` 核对初始、脱离、碰撞、重建和跨线程记录。下一步接入离线试玩，验证切换与实击。普通场景沿用 P3 承重。
+
+P3 正式预览默认按 60 Hz 在物理线程实时求解。[复测与限制](nyc/p3.md#修复后复测)记录了首显变慢、长帧和输入确认延迟。当前数据限于实楼混合破坏与残骸互撞两组。
 
 正式预览运行 `node scripts/voxel/p3-live.mjs` 和 `node scripts/voxel/p3-scenes.mjs` 检查线程隔离及实击。先用 `node scripts/build-preview.mjs --p3` 构建测试页，再分别运行 `node scripts/voxel/p3.mjs checks/p3.json` 和 `node scripts/voxel/p3-stall.mjs` 核对三轮计时与阻塞时的求解。浏览器检查串行运行。`#check&steps`、`#check&sync` 和 `#check&bench` 使用同步路径。固定件仅改动材质或凹痕时也要登记变更编号。
 

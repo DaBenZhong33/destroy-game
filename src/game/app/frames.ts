@@ -4,20 +4,27 @@ import type { VisibleDebris } from '../physics/rubble.ts';
 import type { Part } from '../engine/types.ts';
 import type { Cut } from '../destruction/fracture.ts';
 import type { MaterialState } from '../destruction/materialRules.ts';
+import type { CutRecord } from '../destruction/cutRecord.ts';
 
 type Fixed = {id:string;missing:boolean;boxes?:Part[];cuts?:Cut[];retained:boolean;material?:MaterialState};
 type Shape = Pick<VisibleDebris,'serial'|'boxes'|'radiusSq'|'level'|'span'|'material'> & {center:number[]};
-type Geometry = {fixed:Fixed[];added:Shape[];removed:number[];poses:Float64Array};
+type Geometry = {fixed:Fixed[];added:Shape[];removed:number[];poses:Float64Array;records?:CutRecord[]};
 const stride=20; // 编号、质心和原始矩阵。保留双精度，避免远端小盒的射线偏差。
 
 // 每次发包都以最后发出的集合为基准。跳过中间显示帧时仍可完整恢复最终的盒归属。
 export function encodeGeometry(world:WorldState) {
   const seen = new Map<number,number>();
+  let reported=0;
   const changed = new Set([...world.remnants.keys(),...world.missing,...world.cuts.keys(),
     ...world.materialStates.keys(),...world.supports.retained.keys()]);
   world.fixedChanges=changed;
   return () => {
     const packet:Geometry={fixed:[],added:[],removed:[],poses:new Float64Array(world.debris.size*stride)};
+    // 合帧保留每次切削，暂停恢复或重建换用新编码器时补全本轮记录。
+    if (world.cutLog && world.cutLog.length>reported) {
+      packet.records=world.cutLog.slice(reported);
+      reported=world.cutLog.length;
+    }
     for (const id of changed) {
       packet.fixed.push({id,boxes:world.remnants.get(id),missing:world.missing.has(id),cuts:world.cuts.get(id),
         retained:world.supports.retained.has(id),material:world.materialStates.get(id)});
@@ -51,8 +58,12 @@ export function decodeGeometry(world:VisibleWorld,parts:ReadonlyMap<string,Part>
     pieces.clear();
     world.debris.clear();
   }
-  function apply({fixed,added,removed,poses}:Geometry,full:boolean) {
+  function apply({fixed,added,removed,poses,records}:Geometry,full:boolean) {
     if (full) clear();
+    if (world.cutLog) {
+      if (full) world.cutLog.length=0;
+      if (records) world.cutLog.push(...records);
+    }
     for (const {id,missing,boxes,cuts,retained,material} of fixed) {
       if (missing) world.missing.add(id);
       if (boxes) {

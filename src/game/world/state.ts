@@ -10,9 +10,12 @@ import type { Debris, VisibleDebris } from '../physics/rubble.ts';
 import { roadside, road, bedrock, assemblies, traceBuilding } from '../destruction/assemblies.ts';
 import {SurfaceIndex} from './surfaces.ts';
 import type {MaterialState} from '../destruction/materialRules.ts';
+import type {CutRecord} from '../destruction/cutRecord.ts';
 
 export type EntityId = `${'building' | 'sidewalk' | 'curb' | 'street'}:${string}`;
+export type ExperimentRule = 'teardown' | 'legacy';
 export interface WorldBlueprint {
+  readonly experiment?: ExperimentRule;
   readonly yard?: {limit:number;home:Player};
   readonly city: City;
   readonly objects: Obstacle[];
@@ -29,7 +32,8 @@ function freeze<T>(node: T): T {
   return node;
 }
 
-export function blueprint(city: City, objects: Obstacle[], parts: ApartmentPart[] = [], yard?:WorldBlueprint['yard']): WorldBlueprint {
+export function blueprint(city: City, objects: Obstacle[], parts: ApartmentPart[] = [], yard?:WorldBlueprint['yard'],
+                          experiment?:ExperimentRule): WorldBlueprint {
   const entities: EntityId[] = [];
   for (const b of city.buildings) entities.push(`building:${b.id}`);
   for (const s of city.sidewalks) entities.push(`sidewalk:${s.id}`);
@@ -37,8 +41,9 @@ export function blueprint(city: City, objects: Obstacle[], parts: ApartmentPart[
   for (const o of objects) entities.push(`street:${o.id}`);
   if (new Set(entities).size !== entities.length) throw new Error('重复场景编号');
   if (new Set(parts.map(p => p.id)).size !== parts.length) throw new Error('重复部件编号');
-  const building = parts.filter(p=>!p.grid && !roadside(p.id) && !road(p.id));
-  return freeze({ city, objects, parts, yard, sections: connections(building), entities: entities.sort() });
+  const sections = experiment==='teardown' ? [] :
+    connections(parts.filter(p=>!p.grid && !roadside(p.id) && !road(p.id)));
+  return freeze({ city, objects, parts, yard, sections, entities: entities.sort(), experiment });
 }
 
 export type VisibleWorld = WorldState<VisibleDebris>;
@@ -53,6 +58,7 @@ export class WorldState<D extends VisibleDebris = Debris> {
   readonly buildingLoads = new Map<string,ReturnType<typeof traceBuilding>>();
   readonly debris = new Set<D>();
   readonly materialStates = new Map<string,MaterialState>();
+  readonly cutLog?: CutRecord[];
   // 仅跨线程投影订阅。合并多个物理步时，每个固定件只需发送最终状态。
   fixedChanges?: Set<string>;
   surfaces: readonly ApartmentPart[];
@@ -68,11 +74,12 @@ export class WorldState<D extends VisibleDebris = Debris> {
 
   constructor(initial: WorldBlueprint,withLoads=true) {
     this.blueprint = initial;
+    if (initial.experiment) this.cutLog = [];
     this.home();
     this.supports = new Supports(initial.sections);
     this.surfaces = initial.parts;
     this.surfaceIndex = new SurfaceIndex(initial.parts,this.missing,this.remnants);
-    if (withLoads) this.rebuildLoads();
+    if (withLoads && initial.experiment!=='teardown') this.rebuildLoads();
     for (const p of initial.parts) {
       if (!road(p.id) && p.kind!=='floor' && p.kind!=='step' && !p.id.startsWith('shell/threshold')) continue;
       for (let i=Math.floor(p.x-p.width/2);i<=p.x+p.width/2;i++) {
@@ -143,6 +150,7 @@ export class WorldState<D extends VisibleDebris = Debris> {
   }
   reset(withLoads=true) {
     this.fixedChanges?.clear();
+    if (this.cutLog) this.cutLog.length=0;
     this.surfaceIndex.invalidate(this.missing);
     this.surfaceIndex.invalidate(this.remnants.keys());
     this.marks.clear();
@@ -151,7 +159,7 @@ export class WorldState<D extends VisibleDebris = Debris> {
     this.cuts.clear();
     this.remnants.clear();
     this.supports.reset();
-    if (withLoads) this.rebuildLoads();
+    if (withLoads && this.blueprint.experiment!=='teardown') this.rebuildLoads();
     this.surfaces = this.blueprint.parts;
     this.generation++;
     this.tick = 0;

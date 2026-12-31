@@ -4,6 +4,7 @@ import {Box3, Matrix4, Quaternion, Vector3} from 'three/webgpu';
 import {cast, type Point} from '../destruction/damage.ts';
 import {areaCut, carve, chiselCut, retune, type Cut} from '../destruction/fracture.ts';
 import {connected,cutGroups} from '../destruction/connectivity.ts';
+import {beginCut} from '../destruction/cutRecord.ts';
 import {structural} from '../destruction/structure.ts';
 import {bearingMember} from '../city/structureRecord.ts';
 import {assemblyId, clusters, roadside} from '../destruction/assemblies.ts';
@@ -155,6 +156,7 @@ export function debrisRay<D extends VisibleDebris>(debris:Iterable<D>) {
 export function createRubble(world: WorldState, physics: R.World, impact: Impact, scatter?: Scatter,
                              fixedId?:(handle:number)=>string|undefined) {
   const {debris} = world;
+  const teardown=world.blueprint.experiment==='teardown';
   const sample=world.blueprint.parts.some(p=>p.role);
   const roots=()=>grounding(physics,debris,fixedId);
   const sliding=new Map<Debris,Slide>();
@@ -172,7 +174,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
   const fragments=new Map<string,number>();
   const fragmentLimit=240;
   function countFragment(d:Debris,delta:number) {
-    if (!d.level || !d.boxes.some(bearingMember)) return;
+    if (teardown || !d.level || !d.boxes.some(bearingMember)) return;
     const key=assemblyId(d.boxes[0].id);
     fragments.set(key,(fragments.get(key)??0)+delta);
   }
@@ -414,7 +416,6 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
   }
   function split(d: Debris, box: Part, point: Vector3, speed: number, energy: number) {
     if (box.protected) return false;
-    const frame=d.boxes.find(bearingMember);
     const rule = materialRule(d.boxes);
     const local = point.clone().applyMatrix4(d.inverse);
     if (rule.pure && speed > rule.threshold &&
@@ -438,7 +439,9 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
         return true;
       }
     }
-    if (rule.response === 'metal-beam') return false;
+    // 保留材料接触响应，连通实验不走结构件的长轴劈裂和数量预算。
+    if (teardown || rule.response === 'metal-beam') return false;
+    const frame=d.boxes.find(bearingMember);
     if (!frame && (!structural(box) || box.grid)) {
       const threshold = {glass:6, wood:95, fabric:160, metal:350, concrete:220, brick:150}[box.material];
       if (d.level > 0 || energy < threshold) return false;
@@ -499,8 +502,10 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       },[b]);
     });
     if (!changed) return false;
+    const finish=world.cutLog && beginCut(world,d.serial);
     wakeAround(d);
-    replace(d,roadside(box.id) ? clusters(boxes) : connected(boxes),level);
+    replace(d,!teardown && roadside(box.id) ? clusters(boxes) : connected(boxes),level);
+    finish?.();
     return true;
   }
   const buildingBoxes = new Map<string,number>();
@@ -653,7 +658,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
         }
         // 复合件可能横卡在两堵墙之间。滑移仍不能释放时按原断裂规则解开，
         // 不把纯侧向夹持视作向下支承，也不删除残材。
-        if (sliding.has(d) && d.span>.4 && d.level<5 && !d.boxes.some(b=>b.protected)) {
+        if (!teardown && sliding.has(d) && d.span>.4 && d.level<5 && !d.boxes.some(b=>b.protected)) {
           const pieces=cleave(d.boxes,d.center);
           if (pieces.length>1) {
             replace(d,pieces,d.level+1);

@@ -21,6 +21,7 @@ import {instances, unsupportedComponents} from '../engine/instance.ts';
 import {interiorPart} from '../interior/identity.ts';
 import {interiorSupport} from '../interior/support.ts';
 import {createMaterialState, materialImpact} from './materialRules.ts';
+import {beginCut} from './cutRecord.ts';
 
 const volume = (parts: Part[]) => parts.reduce((v,p) => v+p.width*p.height*p.depth,0);
 type Projection = ReturnType<typeof projection>;
@@ -36,14 +37,17 @@ export function collapse(world: WorldState, view: View, grip: Awaited<ReturnType
   const {rubble} = grip;
   const {effects} = view;
   const rest = new Vector3();
+  const teardown = world.blueprint.experiment==='teardown';
+  let finishCut:ReturnType<typeof beginCut>;
   const models = instances(parts);
-  const house = parts.filter(p=>!p.grid && !roadside(p.id) && !road(p.id) && !interiorPart(p.id));
+  if (teardown && (models.size!==1 || parts.some(p=>!p.grid))) throw new Error('连通实验需要单一共格试件');
+  const house = teardown ? [] : parts.filter(p=>!p.grid && !roadside(p.id) && !road(p.id) && !interiorPart(p.id));
   const checkSupport = house.some(foundation);
-  const detached = mounts(house);
-  const interior = parts.some(p=>interiorPart(p.id)) ? interiorSupport(parts) : undefined;
+  const detached = teardown ? undefined : mounts(house);
+  const interior = !teardown && parts.some(p=>interiorPart(p.id)) ? interiorSupport(parts) : undefined;
   const buckled=new Map<string,Vector3>();
-  const street = assemblies(parts);
-  const terrain = parts.filter(p=>road(p.id));
+  const street = teardown ? new Map<string,Part[]>() : assemblies(parts);
+  const terrain = teardown ? [] : parts.filter(p=>road(p.id));
   const bases = [...street].filter(([id])=>id.startsWith('prop/')).map(([id,group])=>({
     id, feet:group.filter(b=>b.y-b.height/2<=.19),
   }));
@@ -73,6 +77,8 @@ export function collapse(world: WorldState, view: View, grip: Awaited<ReturnType
     grip.replace(p.id,boxes);
   }
   function restore(save: SaveSnapshot | null = null) {
+    if (save && world.blueprint.experiment) throw new Error('规则实验仅支持运行时重建');
+    finishCut=undefined;
     removed.length=0;
     changedGroups.clear();
     changedStructure=false;
@@ -121,7 +127,10 @@ export function collapse(world: WorldState, view: View, grip: Awaited<ReturnType
       for (const [id,group] of street) if (group[0].role) releaseGroup(id,rest,group);
       if (interior) releaseInterior(new Set([...missing,...remnants.keys()]));
       if (removed.length) rubble.wakeAt(removed);
-    } else for (const [id,group] of models) releaseGroup(id,rest,group);
+    } else for (const [id,group] of models) {
+      if (teardown) releaseConnected(group);
+      else releaseGroup(id,rest,group);
+    }
     removed.length=0;
     changedParts.clear();
     world.refreshSurfaces([...missing,...remnants.keys()]);
@@ -132,7 +141,7 @@ export function collapse(world: WorldState, view: View, grip: Awaited<ReturnType
     const list = cuts.get(p.id) ?? [];
     const before = remnants.get(p.id) ?? [p];
     // 旧切口重放会再次包含已脱落的岛。只对上一帧仍在墙上的材料发射、生成刚体。
-    const partial = supports.retained.has(p.id);
+    const partial = teardown || supports.retained.has(p.id);
     const released = partial || list.some(c=>c.released);
     const present = (x:number,y:number,z:number) => (!released && !p.id.startsWith('shell/')) || before.some(b=>
       2*Math.abs(x-b.x) <= b.width+1e-7 && 2*Math.abs(y-b.y) <= b.height+1e-7 && 2*Math.abs(z-b.z) <= b.depth+1e-7);
@@ -155,6 +164,7 @@ export function collapse(world: WorldState, view: View, grip: Awaited<ReturnType
       }
       return;
     }
+    if (world.cutLog) finishCut ??= beginCut(world,'fixed');
     for (const group of loose) {
       const b = group[0];
       if (!present(b.x,b.y,b.z)) continue;
@@ -167,13 +177,15 @@ export function collapse(world: WorldState, view: View, grip: Awaited<ReturnType
     }
     cuts.set(p.id,[...list,loose.length ? {...cut,released:true} : cut]);
     remnants.set(p.id,boxes);
-    if (partial) supports.retained.set(p.id,boxes);
-    if (!p.role && !interiorPart(p.id) && structural(p)) changedStructure = true;
     if (p.grid) changedGroups.set(p.grid.group,dir);
-    if (roadside(p.id)) changedGroups.set(assemblyId(p.id),dir);
-    if (road(p.id)) for (const {id,feet} of bases) {
-      if (feet.some(b=>Math.abs(b.x-cut.x)<b.width/2+cut.radius*1.15 &&
-          Math.abs(b.z-cut.z)<b.depth/2+cut.radius*1.15)) changedGroups.set(id,dir);
+    if (!teardown) {
+      if (partial) supports.retained.set(p.id,boxes);
+      if (!p.role && !interiorPart(p.id) && structural(p)) changedStructure = true;
+      if (roadside(p.id)) changedGroups.set(assemblyId(p.id),dir);
+      if (road(p.id)) for (const {id,feet} of bases) {
+        if (feet.some(b=>Math.abs(b.x-cut.x)<b.width/2+cut.radius*1.15 &&
+            Math.abs(b.z-cut.z)<b.depth/2+cut.radius*1.15)) changedGroups.set(id,dir);
+      }
     }
     // 大面板只唤醒切口和失托岛周围的堆叠。整件消失时 remove 会登记完整范围。
     if (boxes.length && x0<=x1) removed.push({...p,x:(x0+x1)/2,y:(y0+y1)/2,z:(z0+z1)/2,
@@ -280,6 +292,7 @@ export function collapse(world: WorldState, view: View, grip: Awaited<ReturnType
     for (const {boxes} of falling) rubble.spawn(boxes,0,rest,rest);
   }
   function dropAttachments() {
+    if (!detached) return;
     for (const p of detached(missing,remnants,changedParts)) {
       remove(p);
       supports.retained.set(p.id,[]);
@@ -291,6 +304,27 @@ export function collapse(world: WorldState, view: View, grip: Awaited<ReturnType
           [3.71,5.3].some(y=>Math.abs(b.y-y)<=b.height/2+.04)));
       if (!held) grip.unmount();
     }
+  }
+  function takeLoose(members:Part[],loose:Set<Part>) {
+    for (const p of members) {
+      if (missing.has(p.id)) continue;
+      const before = remnants.get(p.id) ?? [p];
+      const keep = before.filter(b=>!loose.has(b));
+      if (keep.length === before.length) continue;
+      if (!teardown) supports.retained.set(p.id,keep);
+      remnants.set(p.id,keep);
+      replace(p,keep);
+    }
+  }
+  function releaseConnected(members:Part[]) {
+    // 同一格系的余料只认共面连接和显式锚点。整组撤出静态碰撞后原位释放。
+    const current=members.flatMap(p=>missing.has(p.id)?[]:remnants.get(p.id)??[p]);
+    const groups=unsupportedComponents(current);
+    if (!groups.length) return;
+    const loose=new Set(groups.flat());
+    removed.push(...loose);
+    takeLoose(members,loose);
+    for (const boxes of groups) rubble.spawn(boxes,0,rest,rest);
   }
   function releaseGroup(id: string,dir:Vector3,members:Part[]) {
     const building=members[0].role!==undefined;
@@ -309,15 +343,7 @@ export function collapse(world: WorldState, view: View, grip: Awaited<ReturnType
     if (instability && instability.sway.lengthSq()) buckled.set(id,instability.sway);
     const loose = new Set(instability?.loose ?? (building ? current : groups.flat()));
     if (building) removed.push(...loose);
-    for (const p of members) {
-      if (missing.has(p.id)) continue;
-      const before = remnants.get(p.id) ?? [p];
-      const keep = before.filter(b=>!loose.has(b));
-      if (keep.length === before.length) continue;
-      supports.retained.set(p.id,keep);
-      remnants.set(p.id,keep);
-      replace(p,keep);
-    }
+    takeLoose(members,loose);
     // 先撤掉所有静态碰撞体，再按连通组创建刚体，保留每块的材质和局部位置。
     for (const boxes of groups) {
       if (instability) {
@@ -365,15 +391,21 @@ export function collapse(world: WorldState, view: View, grip: Awaited<ReturnType
   }
   function step() {
     if (!dirty) return false;
-    if (checkSupport && changedStructure) release();
-    if (removed.some(p=>!p.grid && !roadside(p.id) && !road(p.id) && !interiorPart(p.id))) dropAttachments();
-    for (const [id,dir] of changedGroups) releaseGroup(id,dir,models.get(id) ?? street.get(id)!);
-    releaseInterior(changedParts);
+    if (teardown) {
+      for (const id of changedGroups.keys()) releaseConnected(models.get(id)!);
+    } else {
+      if (checkSupport && changedStructure) release();
+      if (removed.some(p=>!p.grid && !roadside(p.id) && !road(p.id) && !interiorPart(p.id))) dropAttachments();
+      for (const [id,dir] of changedGroups) releaseGroup(id,dir,models.get(id) ?? street.get(id)!);
+      releaseInterior(changedParts);
+    }
     changedGroups.clear();
     changedStructure = false;
     if (removed.length && world.debris.size) rubble.wakeAt(removed);
     removed.length=0;
     if (changedParts.size) world.refreshSurfaces(changedParts);
+    finishCut?.();
+    finishCut=undefined;
     changedParts.clear();
     dirty = false;
     return true;
