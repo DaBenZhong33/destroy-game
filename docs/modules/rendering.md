@@ -17,3 +17,7 @@
 验证桌面与竖屏、初始与破坏后画面、背面遮挡和重建。入口：[预览](../../scripts/check-preview.mjs)、[后端回退](../../scripts/check-fallback.mjs)。性能用 `npm.cmd run benchmark`，按[验收矩阵](../../TESTING.md)逐轮判断，短测不替代全测。浏览器堆峰不等于显存或进程总占用。
 
 [基准脚本](../../scripts/bench-preview.mjs)默认测原街角。`npm.cmd run benchmark -- --sample` 测 [20 栋实楼](../nyc/performance.md)，核查布局及实楼数，还要求两个破坏场景的后半程有新的实楼部件受损。报告按场景分开，记录预览 SHA-256、实际后端、机型标识、各轮耗时及受损面。与其他浏览器用例串行运行。
+
+## 规划中的共享材质
+
+[MAT1](../nyc/block.md#mat1-共享材质外观) 将对照[落地实验](../../scripts/voxel/panel.mjs)的木纹、骨料和砖缝，复核[墙体](../../src/game/rendering/masonry.ts)、[室内](../../src/game/rendering/rooms.ts)与[模型](../../src/game/rendering/models.ts)已有的纹理和批次。目标是让固定件与残骸共用外观定义，在原部件局部坐标中区分饰面与断面。验收覆盖混材和旋转后复击，保留双后端对照和性能数据。
