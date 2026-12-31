@@ -246,11 +246,13 @@ U1 和 U2 均从正式游戏入口验收：原街角、20 栋实楼（默认、�
 
 ### T0 规则隔离
 
-[双柱试架](../nyc/t0.md)通过 `WorldBlueprint.experiment` 选择规则。仅 `teardown` 走共面分组与静态锚点，`legacy` 沿用承重。两者均启用逐次切削记录。普通场景不设该字段，保持现有求解且不收集实验记录。
+[双柱试架](../nyc/t0.md)通过 `WorldBlueprint.experiment` 选择规则。离线试玩 `#t0` 默认选择 `teardown`，`#t0&rule=legacy` 沿用旧承重。[切换规则](../../src/game/ui/ruleLab.ts)时重新装配同一试架。普通场景保持现有求解，不收集实验记录。
 
-- 新增 Teardown 模式开关，默认实验场景使用它。
-- 旧承重路径不在新模式调用。
-- 记录每次 Shape 删除前后的体素数、分量数、Body 数和静态脱离结果。
+- [试架蓝图](../../src/game/world/ruleLab.ts)使用单一局部格系，格面对齐且互不重叠。[初始化与重建](../../src/game/world/state.ts)在连通模式下跳过承重分区和楼体荷载。
+- [固定件切削](../../src/game/destruction/collapse.ts)只对仍在原位的格子操作。`releaseConnected` 按实心合并盒的共面关系找出脱离锚点的分量，撤下固定碰撞后从静止释放。[动态复击](../../src/game/physics/rubble.ts)沿用面连接，不按开间或长轴预切。
+- 两种模式都在 [cutLog](../../src/game/destruction/cutRecord.ts) 记录每次切削前后的格数、分量数、刚体数和静态脱离结果，区分命中对象和全场。[线程帧](../../src/game/app/frames.ts)增量传送记录，重建清空。
+
+当前隔离验证只适用于该试架。尚未把正式实楼部件转为统一的局部 Shape 网格。
 
 ### T1 局部体素网格
 

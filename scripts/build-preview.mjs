@@ -10,7 +10,7 @@ const { outputFiles } = await build({
   minify: true, charset: 'utf8', legalComments: 'inline',
 });
 const html = await readFile('src/game/index.html', 'utf8');
-const css = (await Promise.all(['ui/game', 'ui/tools','ui/importer','ui/sampleGuide'].map(name =>
+const css = (await Promise.all(['ui/game', 'ui/tools','ui/importer','ui/sampleGuide','ui/ruleLab'].map(name =>
   readFile(`src/game/${name}.css`, 'utf8')))).join('\n');
 const js = outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 if (p3) await mkdir('checks',{recursive:true});

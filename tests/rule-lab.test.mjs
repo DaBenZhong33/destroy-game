@@ -75,6 +75,7 @@ test('连通试架逐击记录删格与原位脱离，细连接保留、复击�
   assert.equal(world.debris.size,1)
   const [body]=world.debris
   const detached=cells(body.boxes)
+  assert.equal(detached,1067)
   assert.deepEqual(log[1].before,log[0].after)
   assert.deepEqual(log[1].after,{voxels:total-2,fixed:total-2-detached,components:2,bodies:2})
   assert.deepEqual(log[1].detached,[{serial:body.serial,voxels:detached}])
@@ -84,8 +85,16 @@ test('连通试架逐击记录删格与原位脱离，细连接保留、复击�
   assert(strike(0,3.15))
   assert.equal(log[2].source,body.serial)
   assert.equal(log[2].removed,1)
+  assert.deepEqual(log[2].shape.before,{voxels:1067,fixed:0,components:1,bodies:1})
+  assert.deepEqual(log[2].shape.after,{voxels:1066,fixed:0,components:1,bodies:1})
   assert.deepEqual(log[2].detached,[])
   assert.equal(all(world),total-3)
+  assert(strike(-.9,1.55))
+  assert.equal(log[3].source,'fixed')
+  assert.deepEqual(log[3].edits,[{id:'front/b0-v1/left/pin',before:2,after:1}])
+  assert.equal(log[3].shape.before.voxels,1522)
+  assert.equal(log[3].shape.after.voxels,1521)
+  assert.equal(log[3].after.voxels,total-4)
   run(6)
   assert([...world.debris].every(d=>d.worldCenter.y<d.center.y))
   game.restore()
@@ -108,6 +117,7 @@ test('共振跨多个原件只结算一次静态脱离，后续切削保持总�
   for(const row of world.cutLog) {
     assert.equal(row.before.voxels,remaining)
     assert(row.removed>0)
+    assert.equal(row.removed,row.shape.before.voxels-row.shape.after.voxels)
     assert.equal(row.removed,row.edits.reduce((n,p)=>n+p.before-p.after,0))
     remaining-=row.removed
     assert.equal(row.after.voxels,remaining)

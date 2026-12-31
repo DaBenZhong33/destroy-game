@@ -12,6 +12,9 @@ import { physicsThread } from './thread';
 import { debrisRay } from '../physics/rubble';
 import { daylight } from '../rendering/daylight';
 import { orchard, sampleStreet, workshop } from '../world/scenes';
+import { ruleLab } from '../world/ruleLab';
+import { yard } from '../world/yard';
+import { installRuleLab } from '../ui/ruleLab';
 import { installSampleGuide } from '../ui/sampleGuide';
 import { recentModel, installModel } from '../persistence/workshop';
 import { installImporter } from '../ui/importer';
@@ -38,19 +41,23 @@ async function play(source:string) {
   const camera = new PerspectiveCamera(66, 1, .04, 300);
   const sun = daylight(scene, renderer);
   if (low) renderer.shadowMap.enabled = false;
-  const recent = await recentModel().catch(()=>undefined);
+  const lab = options.has('t0') ? ruleLab(options.get('rule')==='legacy'?'legacy':'teardown') : undefined;
+  const recent = lab ? undefined : await recentModel().catch(()=>undefined);
   const model = options.has('model') ? recent : undefined;
   const {aspect,fov} = viewport(innerWidth,innerHeight,devicePixelRatio);
   const trial=options.has('walkup') && !options.has('custom');
-  const sample = !model && options.has('sample') ? sampleStreet(scene,options.has('custom'),trial) : undefined;
+  const sample = !lab && !model && options.has('sample') ? sampleStreet(scene,options.has('custom'),trial) : undefined;
   const trialFloors=trial && sample ? sample.interior.floors : [];
   const site=trialFloors.find(p=>p.building===options.get('building'))?.building??walkupSite;
   const levels=trialFloors.filter(p=>p.building===site);
   const requested=Math.trunc(Number(options.get('walkup')))||2;
   const floor=levels.find(p=>p.level===Math.max(1,Math.min(levels.length,requested)));
-  const {initial,facade} = model ? workshop(scene,model.asset,aspect,fov) : sample ?? orchard(scene);
+  if (lab) yard(scene);
+  const {initial,facade} = lab ? {initial:lab,facade:undefined} :
+    model ? workshop(scene,model.asset,aspect,fov) : sample ?? orchard(scene);
   const layout = initial.city.layout ?? 'orchard-1';
-  canvas.dataset.layout = model ? 'workshop' : layout;
+  canvas.dataset.layout = lab ? 't0' : model ? 'workshop' : layout;
+  if (lab) canvas.dataset.rule=lab.experiment;
   if (sample) {
     document.title = '纽约街角 · 20 栋实楼';
     canvas.setAttribute('aria-label',document.title);
@@ -72,6 +79,8 @@ async function play(source:string) {
     document.querySelector('#area')!.textContent = '模型工坊';
     document.querySelector('dialog p')!.textContent = model.asset.name;
     document.querySelector('#home')!.lastChild!.textContent = '返回起点';
+  }
+  if (model || lab) {
     sun.position.set(9,16,10);
     Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10,far:42});
     sun.shadow.camera.updateProjectionMatrix();
@@ -154,22 +163,25 @@ async function play(source:string) {
   }
   if (local) rebuild();
   else view.sync();
-  function switchScene(next:'model'|'street'|'sample') {
+  function reload() {
     remote?.dispose();
+    location.hash = options.toString();
+    location.reload();
+  }
+  function switchScene(next:'model'|'street'|'sample') {
     options.delete('model');
     options.delete('sample');
     options.delete('custom');
     options.delete('walkup');
     options.delete('building');
     if (next!=='street') options.set(next,'');
-    location.hash = options.toString();
-    location.reload();
+    reload();
   }
-  installImporter(model?.asset.name,async asset=>{
+  if (!lab) installImporter(model?.asset.name,async asset=>{
     if (asset) await installModel(asset);
     switchScene(asset?'model':'street');
   },recent && {name:recent.asset.name,resume:()=>switchScene('model')});
-  installSampleGuide(sample?.plans,()=>switchScene(sample?'street':'sample'),runs=>{
+  if (!lab) installSampleGuide(sample?.plans,()=>switchScene(sample?'street':'sample'),runs=>{
     const walk=local?.walk ?? locomotion(initial.city,initial.objects,initial.parts,world.missing,
       initial.yard?.limit,world.surfaceIndex);
     if (remote) walk.rubble(world.debris);
@@ -188,6 +200,14 @@ async function play(source:string) {
     }
     return false;
   });
+  const updateLab=installRuleLab(world,rule=>{
+    // 保留来源场景和画质选项，换规则重开物理线程，退出时恢复原入口。
+    if (rule) options.set('t0','');
+    else options.delete('t0');
+    if (rule==='legacy') options.set('rule',rule);
+    else options.delete('rule');
+    reload();
+  },()=>rebuild());
   window.addEventListener('keydown', e => {
     if (e.code === 'KeyR' && !e.repeat && input.enabled(e)) rebuild();
   });
@@ -303,7 +323,8 @@ async function play(source:string) {
   function resize() {
     const {aspect, fov, scale} = viewport(innerWidth, innerHeight, devicePixelRatio);
     camera.aspect = aspect;
-    camera.fov = fov;
+    // 试架在近距离精凿射程内，竖屏也要能看到远端的第二根木销。
+    camera.fov = lab ? Math.max(86,Math.atan(.82/aspect)*360/Math.PI) : fov;
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(low ? Math.min(1, scale) : scale);
     renderer.setSize(innerWidth, innerHeight, false);
@@ -334,6 +355,7 @@ async function play(source:string) {
       view.sync();
       sun.shadow.needsUpdate = true;
     }
+    updateLab?.();
     sign?.sync(world.sign,world.sign.detached || (!world.missing.has(bladePart.id) && !world.remnants.has(bladePart.id)));
     camera.position.set(player.x, sim.eye + 1.64, player.z);
     const angles = input.view();

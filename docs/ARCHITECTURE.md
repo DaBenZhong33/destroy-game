@@ -6,7 +6,7 @@
 
 | 编号 | 系统 | 现状和边界 |
 | --- | --- | --- |
-| SYS-01 | [破坏与体素](modules/destruction.md) · [Teardown 式流程](modules/teardown-destruction.md) | 现行为含街区分区承重，Teardown 基线按局部体素连通性和静态脱离处理 |
+| SYS-01 | [破坏与体素](modules/destruction.md) · [Teardown 式流程](modules/teardown-destruction.md) | 普通场景沿用现有规则。[双柱试架](nyc/t0.md)可切换体素连通与旧承重，记录切削和静态脱离 |
 | SYS-02 | [物理](modules/physics.md) | 灯牌、残骸、抓取与接触 |
 | SYS-03 | [渲染](modules/rendering.md) | Three.js，WebGPU / WebGL 2 |
 | SYS-04 | [地理数据](modules/city-data.md) | 单路口离线快照 |

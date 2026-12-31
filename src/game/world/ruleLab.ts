@@ -24,6 +24,6 @@ export function ruleLab(rule:ExperimentRule='teardown') {
   }
   block('beam','beam','metal',0x206c73,0,28,29,3,5);
   block('deck','roof','concrete',0xe0dcd0,0,31,31,2,7);
-  const home={x:0,y:0,z:2.7,yaw:Math.atan2(.9,2.7),pitch:0,vy:0,grounded:true};
+  const home={x:0,y:0,z:2.77,yaw:0,pitch:0,vy:0,grounded:true};
   return blueprint({buildings:[],curbs:[],sidewalks:[]},[],parts,{limit:8.6,home},rule);
 }
