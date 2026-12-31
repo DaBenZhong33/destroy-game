@@ -27,6 +27,15 @@ export default {name:'p1',setup(build){
       }
       visit(ts.createSourceFile(path,contents,ts.ScriptTarget.Latest,true))
       for(const [i,s] of edits.sort((a,b)=>b[0]-a[0])) contents=contents.slice(0,i)+s+contents.slice(i)
+    }else if(process.argv.includes('--p3')){
+      const before='const before = world.sign;'
+      const after='world.tick++;'
+      const render='if (!inspect) requestAnimationFrame(frame);'
+      if(![before,after,render].every(s=>contents.includes(s)))throw Error('缺少实时采样位置')
+      contents=`import '../../../scripts/voxel/p3-probe.mjs';\n`+contents
+        .replace(before,`if(globalThis.p3.before(world,grip,building,view.parts,walk)) redraw=true;\n`+before)
+        .replace(after,after+'globalThis.p3.after(world,grip);')
+        .replace(render,'globalThis.p3Frame?.(now,world.tick,timings.render);'+render)
     }else if(contents.includes('materialStrike:')){
       contents=contents.replace('materialStrike: (id:string)',`
         release(id:string,x:number,y:number,z:number,speed:number){
