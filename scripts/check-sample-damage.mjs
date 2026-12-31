@@ -196,7 +196,7 @@ async function run({page,ready,press,check,name},touch) {
 const browser=await launch()
 try {
   for(const [width,height] of [[1280,720],[390,844]]) {
-    const game=await streetPage(browser,{width,height,low:true,sample:false,webgl:process.argv.includes('--webgl')})
+    const game=await streetPage(browser,{sync:true,width,height,low:true,sample:false,webgl:process.argv.includes('--webgl')})
     try {await run(game,width<height)} finally {await game.page.close()}
   }
 } finally {await browser.close()}

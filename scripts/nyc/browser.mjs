@@ -5,7 +5,7 @@ import {sampleScene,walkupScene} from '../../src/game/city/types.ts'
 
 export const launch=()=>chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome'})
 
-export async function streetPage(browser,{webgl=false,width=1280,height=720,sample=true,low=false,steps=false,walkup=false}={}) {
+export async function streetPage(browser,{webgl=false,width=1280,height=720,sample=true,low=false,steps=false,sync=false,walkup=false}={}) {
   const touch=width<height
   const page=await browser.newPage({viewport:{width,height},hasTouch:touch,offline:true})
   const errors=[]
@@ -13,7 +13,7 @@ export async function streetPage(browser,{webgl=false,width=1280,height=720,samp
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
   page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push(r.url())})
   const url=pathToFileURL('纽约街角-预览.html')
-  url.hash='check'+(sample?'&sample':'')+(webgl?'&webgl':'')+(low?'&low':'')+(steps?'&steps':'')
+  url.hash='check'+(sample?'&sample':'')+(webgl?'&webgl':'')+(low?'&low':'')+(steps?'&steps':'')+(sync?'&sync':'')
   if(walkup)url.hash+='&walkup=2'
   const backend=webgl?'webgl2':'webgpu'
   const check=()=>assert.deepEqual(errors,[])

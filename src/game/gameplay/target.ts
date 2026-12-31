@@ -1,27 +1,27 @@
 import {Quaternion,Vector3} from 'three/webgpu';
 import {cast} from '../destruction/damage.ts';
 import type {Part} from '../engine/types.ts';
-import type {createRubble, Debris} from '../physics/rubble.ts';
-import type {WorldState} from '../world/state.ts';
+import type {debrisRay, VisibleDebris} from '../physics/rubble.ts';
+import type {VisibleWorld} from '../world/state.ts';
 import {bladePart} from '../world/blade.ts';
 
-type Target = {
+type Target<D extends VisibleDebris> = {
   part: Part; point: Vector3; distance: number; canGrab: boolean; canDamage: boolean; allowed: boolean;
-} & ({kind:'fixed'} | {kind:'blade'} | {kind:'debris'; piece: Debris});
+} & ({kind:'fixed'} | {kind:'blade'} | {kind:'debris'; piece: D});
 
 const ranges = [3,8,6];
 const none = new Set<string>();
 
 // 和残骸一样在局部空间投射，避免渲染网格的背面剔除或插值影响物理步。
-export function bladeLocal(world: WorldState, p: Vector3) {
+export function bladeLocal(world: VisibleWorld, p: Vector3) {
   const s = world.sign;
   const inverse = new Quaternion(s.qx,s.qy,s.qz,s.qw).normalize().invert();
   const point = p.clone().sub(s).applyQuaternion(inverse).add(bladePart);
   return {point,inverse};
 }
 
-export function resolveTarget(world: WorldState, rubble: Pick<ReturnType<typeof createRubble>,'hit'>,
-                              origin: Vector3, direction: Vector3, tool: number): Target | undefined {
+export function resolveTarget<D extends VisibleDebris>(world: VisibleWorld, rubble: {hit:ReturnType<typeof debrisRay<D>>},
+                              origin: Vector3, direction: Vector3, tool: number): Target<D> | undefined {
   const range = ranges[tool];
   const dir = direction.clone().normalize();
   if (!range || !dir.lengthSq()) return;

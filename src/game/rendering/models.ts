@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu';
 import { attribute, normalGeometry, positionGeometry, texture, varying, vec2 } from 'three/tsl';
 import type { Part } from '../engine/types';
-import type { WorldState } from '../world/state';
+import type { VisibleWorld } from '../world/state';
 import type {Track} from './motion';
 
 type Finish = 'matte' | 'metal' | 'glass';
@@ -98,7 +98,7 @@ function page(scene: T.Scene, style: Finish, material: T.Material) {
   return {write,flush,dispose};
 }
 
-export function modelView(scene: T.Scene, world: WorldState): (track?:Track) => void {
+export function modelView(scene: T.Scene, world: VisibleWorld): (track?:Track) => void {
   const origins = new Map<string,T.Vector3>();
   for (const p of world.blueprint.parts) if (p.grid && !origins.has(p.grid.group)) {
     origins.set(p.grid.group,new T.Vector3(p.x-p.width/2,p.y-p.height/2,p.z-p.depth/2));

@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 
 const url = pathToFileURL('纽约街角-预览.html');
-url.hash = process.argv.includes('--webgl') ? 'check&low&webgl' : 'check&low';
+url.hash = process.argv.includes('--webgl') ? 'check&sync&low&webgl' : 'check&sync&low';
 const temp = await realpath(tmpdir());
 const profile = await mkdtemp(join(temp, 'orchard-rubble-'));
 

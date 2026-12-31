@@ -214,7 +214,7 @@ async function opening() {
 
 try {
   if (film) await prepare(page);
-  await page.goto(pathToFileURL('纽约街角-预览.html').href+'#check&low'+(compat?'&webgl':''));
+  await page.goto(pathToFileURL('纽约街角-预览.html').href+'#check&sync&low'+(compat?'&webgl':''));
   await page.waitForSelector('canvas[data-ready=true]');
   const canvas=await page.locator('canvas').evaluate(c=>({...c.dataset,width:c.width,height:c.height}));
   console.log(canvas);

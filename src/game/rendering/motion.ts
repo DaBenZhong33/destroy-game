@@ -1,5 +1,5 @@
 import type { Matrix4 } from 'three/webgpu';
-import type { WorldState } from '../world/state.ts';
+import type { VisibleWorld } from '../world/state.ts';
 
 export type Track = (pose: Matrix4, update: () => void) => void;
 
@@ -8,7 +8,7 @@ export function motionBindings() {
   const poses = new Map<Matrix4,{last:Matrix4; boxes:object; writes:(()=>void)[]}>();
   let revision = -1, generation = -1;
   const track: Track = (pose,update) => poses.get(pose)!.writes.push(update);
-  function move(world: Pick<WorldState,'surfaceRevision'|'generation'|'debris'>) {
+  function move(world: Pick<VisibleWorld,'surfaceRevision'|'generation'|'debris'>) {
     let same = world.surfaceRevision === revision && world.generation === generation &&
       poses.size === world.debris.size;
     if (same) for (const d of world.debris) {

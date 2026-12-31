@@ -165,6 +165,8 @@ export function createTools(renderer: T.WebGPURenderer, canvas: HTMLCanvasElemen
   key.position.set(-2, 4, 3);
   const { tools, fingers, glow } = models();
   scene.add(new T.HemisphereLight(0xecfaff, 0xd2c6b2, 1.9), key, ...tools);
+  // 在物理线程准备期间编译三件工具，避免首切共振器时临时编译发光材质。
+  const ready = renderer.compileAsync(scene,camera);
   const updateHud = hud();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const contact = new T.Euler(-.1, -1.22, .6, 'ZXY');
@@ -254,5 +256,5 @@ export function createTools(renderer: T.WebGPURenderer, canvas: HTMLCanvasElemen
       Object.assign(renderer, { autoClear, autoClearColor, autoClearDepth, autoClearStencil });
     }
   }
-  return { draw, start, swing, reset };
+  return { ready, draw, start, swing, reset };
 }

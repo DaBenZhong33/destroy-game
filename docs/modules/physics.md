@@ -14,7 +14,13 @@
 
 [模拟步](../../src/game/app/simulation.ts)按输入、移动、夹取、碰撞、撞击破坏、落锤和二次破坏的顺序更新。侧招的刚体变换直接取物理姿态。打开暂停菜单时冻结物理步，包括下落中的残片。
 
-[固定步时钟](../../src/game/app/clock.ts)驱动[夹取与物理步](../../src/game/gameplay/grab.ts)。Rapier 中[侧灯牌](../../src/game/physics/sign.ts)有独立姿态，[残骸](../../src/game/physics/rubble.ts)管理断裂后的实体。主循环把接触结果反馈给破坏系统。 累计求解耗时达到一帧（1000/60 毫秒）即绘制，积压留在时钟内，仍按原顺序补步并保留六步上限。
+[正式试玩](../nyc/p3.md)默认从离线单文件创建独立 [Worker](../../src/game/app/physicsWorker.ts)。蓝图只在初始化时传入一次。物理线程独占 Rapier、承重、行走碰撞和切削状态。[实时钟](../../src/game/app/realtime.ts)使用与页面对齐的毫秒时间，按 60 Hz 推进，每批最多六步，单批计算达到一帧时交还事件循环。前台积压保留，暂停、页面隐藏和重建清除积压。恢复后从新时刻起算。
+
+[线程通信](../../src/game/app/thread.ts)给每次暂停、恢复和重建分配新编号。只接收当前编号中序号递增的帧。暂停立即冻结显示，恢复补发当前几何，重建清空残骸、特效和命中记录，换场时终止旧线程。前一份显示数据待确认时仍可求解，合并姿态更新，按顺序保留各步特效。渲染进程只持有显示盒与姿态，不跨线程使用 Rapier 句柄。
+
+手动步进 `#check&steps`、读取碰撞句柄或冻结送帧的 `#check&sync`、逐步注入旧负载路线的 `#check&bench` 以及无法启动 Worker 的浏览器共用[主线程时钟](../../src/game/app/clock.ts)。其余 `#check` 同正式试玩。用画布的 `data-physics` 区分 `worker` 和 `main`，P3 专项只接受前者。
+
+两条路径都驱动[夹取与物理步](../../src/game/gameplay/grab.ts)。Rapier 中[侧灯牌](../../src/game/physics/sign.ts)有独立姿态，[残骸](../../src/game/physics/rubble.ts)管理断裂后的实体。模拟步把接触结果反馈给破坏系统。主线程兼容时钟保留原六步积压上限。
 
 Rapier 0.21 纯刚体、无关节时直接调用相同的 PhysicsPipeline.step，保留 CCD 和事件，只省去 World.step 末尾对全部实体的自动创建/销毁映射扫描。所有刚体和碰撞盒仍由 World 显式增删。有软体或关节时回退 World.step；升级 Rapier 时必须复核其步进包装并跑[对照测试](../../tests/nyc-rigid-step.test.mjs)。
 

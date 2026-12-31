@@ -6,7 +6,7 @@ import {PNG} from 'pngjs';
 
 const url = pathToFileURL('纽约街角-预览.html');
 const webgl = process.argv.includes('--webgl');
-url.hash = webgl ? 'check&low&webgl' : 'check&low';
+url.hash = webgl ? 'check&sync&low&webgl' : 'check&sync&low';
 const backend = webgl ? 'webgl2' : 'webgpu';
 await mkdir('checks',{recursive:true});
 const dir = await mkdtemp('checks/endurance-');

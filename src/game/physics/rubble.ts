@@ -43,6 +43,7 @@ export interface Debris {
   material: MaterialState;
   colliders: {box: Part; collider: R.Collider}[];
   reporting: boolean;
+  materialRevision: number;
 }
 const axes = ['x','y','z'] as const;
 const size = {x:'width',y:'height',z:'depth'} as const;
@@ -124,6 +125,33 @@ type Slide = {path?:SupportLink; steps:number; retry:number};
 const minSpeed = 2.65;
 const quietSteps = 42;
 const supportRetrySteps = 7;
+export type VisibleDebris = Pick<Debris,'serial'|'boxes'|'matrix'|'inverse'|'worldCenter'|'center'|'radiusSq'|'span'|'level'|'material'>;
+
+// 主线程指示器与物理步命中使用相同的局部盒和同距排序。
+export function debrisRay<D extends VisibleDebris>(debris:Iterable<D>) {
+  const ray = new Vector3(), delta = new Vector3(), origin = new Vector3(), direction = new Vector3();
+  return function hit(from: Vector3, dir: Vector3, range: number) {
+    let nearest: D | undefined, box: Part | undefined;
+    ray.copy(dir).normalize();
+    for (const d of debris) {
+      // 取有限射线到包围球心的最近点，球半径用半对角线，保留斜向角点命中。
+      delta.subVectors(d.worldCenter,from);
+      const along = Math.max(0,Math.min(range,delta.dot(ray)));
+      if (delta.addScaledVector(ray,-along).lengthSq() > d.radiusSq) continue;
+      origin.copy(from).applyMatrix4(d.inverse);
+      direction.copy(ray).transformDirection(d.inverse);
+      const result = cast(d.boxes,none,origin,direction,range);
+      if (result && (!nearest || result.distance < range || (result.distance === range &&
+          (result.part.id < box!.id || (result.part.id === box!.id && d.serial < nearest.serial))))) {
+        nearest = d;
+        box = result.part;
+        range = result.distance;
+      }
+    }
+    if (nearest && box) return {piece: nearest, box, distance: range, point: from.clone().addScaledVector(ray,range)};
+  }
+}
+
 export function createRubble(world: WorldState, physics: R.World, impact: Impact, scatter?: Scatter,
                              fixedId?:(handle:number)=>string|undefined) {
   const {debris} = world;
@@ -150,7 +178,6 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
   }
   const origin = new Vector3(), direction = new Vector3(), rotation = new Quaternion();
   const linear = new Vector3(), angular = new Vector3();
-  const ray = new Vector3(), delta = new Vector3();
   const parts = new Map(world.blueprint.parts.map(p => [p.id,p]));
 
   function sync(d: Debris) {
@@ -183,7 +210,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       spin: vector(spin), com: new Vector3(), mass: 0,
       velocity: vector(velocity), span: Math.max(extent.x,extent.y,extent.z), quiet: 0, age: 0,
       anchor:position.clone(),facing:q.clone(),material:saved?.material ?? createMaterialState(boxes),colliders:[],
-      reporting:false};
+      reporting:false,materialRevision:0};
     for (const b of boxes) {
       const volume = b.width*b.height*b.depth;
       const c = physics.createCollider(R.ColliderDesc.cuboid(b.width*.493,b.height*.493,b.depth*.493)
@@ -394,6 +421,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
         ['glass','wood','brick','concrete','rebar','metal-beam'].includes(rule.response)) {
       const previousAngle=d.material.bend?.angle??0;
       materialImpact(d.material,speed,local,d.boxes);
+      d.materialRevision++;
       const bend=d.material.bend;
       if (bend && !bend.broken && bend.angle>previousAngle) {
         const delta=2*Math.atan(Math.tan(bend.angle/2)-Math.tan(previousAngle/2));
@@ -437,26 +465,7 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
     return true;
   }
 
-  function hit(from: Vector3, dir: Vector3, range: number) {
-    let nearest: Debris | undefined, box: Part | undefined;
-    ray.copy(dir).normalize();
-    for (const d of debris) {
-      // 取有限射线到包围球心的最近点，球半径用半对角线，保留斜向角点命中。
-      delta.subVectors(d.worldCenter,from);
-      const along = Math.max(0,Math.min(range,delta.dot(ray)));
-      if (delta.addScaledVector(ray,-along).lengthSq() > d.radiusSq) continue;
-      origin.copy(from).applyMatrix4(d.inverse);
-      direction.copy(ray).transformDirection(d.inverse);
-      const result = cast(d.boxes,none,origin,direction,range);
-      if (result && (!nearest || result.distance < range || (result.distance === range &&
-          (result.part.id < box!.id || (result.part.id === box!.id && d.serial < nearest.serial))))) {
-        nearest = d;
-        box = result.part;
-        range = result.distance;
-      }
-    }
-    if (nearest && box) return {piece: nearest, box, distance: range, point: from.clone().addScaledVector(ray,range)};
-  }
+  const hit = debrisRay(debris);
   function chisel({piece: d, point, box}: NonNullable<ReturnType<typeof hit>>, dir: Vector3, area: boolean,
                   emit: Emit, single = false) {
     const original = parts.get(box.id)!;

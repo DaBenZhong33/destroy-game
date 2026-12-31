@@ -2,7 +2,7 @@ import {exposedBars} from '../destruction/materialRules';
 import * as T from 'three/webgpu';
 import type { Point } from '../destruction/damage';
 import {baseId, structural} from '../destruction/structure';
-import type { WorldState } from '../world/state';
+import type { VisibleWorld } from '../world/state';
 import type { ApartmentPart as Part } from '../world/apartment';
 import { createImpacts } from '../effects/impacts';
 import { masonry } from './masonry';
@@ -19,7 +19,7 @@ function distance(point: Point, p: Part) {
     Math.max(0, Math.abs(point.y-p.y)-p.height/2)**2 + Math.max(0, Math.abs(point.z-p.z)-p.depth/2)**2;
 }
 
-export function projection(scene: T.Scene, world: WorldState, facade?: ReturnType<typeof buildFacades>) {
+export function projection(scene: T.Scene, world: VisibleWorld, facade?: ReturnType<typeof buildFacades>) {
   const parts = new Map(world.blueprint.parts.map(p => [p.id, p]));
   const frontageParts = new Set(facade?.fronts.map(p=>p.id));
   const motion = motionBindings();
@@ -159,7 +159,7 @@ export function projection(scene: T.Scene, world: WorldState, facade?: ReturnTyp
     }
     for (const matrix of supports) motion.track(matrix,flagFacade);
     walls?.sync(structure.flatMap(p=>world.missing.has(p.id) ? [] : world.remnants.get(p.id) ?? [p]),
-      world.debris,motion.track);
+      world.debris,motion.track,world.generation);
     models?.(motion.track);
     pieces.flush();
     for (const update of attachments) update();

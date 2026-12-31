@@ -8,7 +8,7 @@ import {bladePart} from '../src/game/world/blade.ts';
 
 const backend = process.argv.includes('--webgl') ? 'webgl2' : 'webgpu';
 const url = pathToFileURL('纽约街角-预览.html');
-url.hash = backend==='webgpu' ? 'check' : 'check&webgl';
+url.hash = backend==='webgpu' ? 'check&sync' : 'check&sync&webgl';
 const {id} = bladePart;
 const volume = b=>b.width*b.height*b.depth;
 const ticks = async (page,n)=>page.waitForFunction(t=>preview.tick>=t,await page.evaluate(()=>preview.tick)+n);

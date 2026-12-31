@@ -3,7 +3,7 @@ import { Attachments, Blocks, Front } from '../assets/facadeGeometry.ts';
 import { tileBounds } from '../assets/facadeTextures.ts';
 import { streetHalfWidth, streetLimit } from '../gameplay/walk.ts';
 import type { ApartmentPart as Part } from './apartment.ts';
-import type { WorldState } from './state.ts';
+import type { VisibleWorld } from './state.ts';
 import type { Track } from '../rendering/motion.ts';
 import {awningProfile} from './awning.ts';
 
@@ -71,7 +71,7 @@ export function frontage() {
       }
     }
     let last = new Map<string, Part[] | undefined>();
-    function syncFronts(world: WorldState, moving?: {walls: ReadonlyMap<Part,T.Matrix4>; track: Track}) {
+    function syncFronts(world: VisibleWorld, moving?: {walls: ReadonlyMap<Part,T.Matrix4>; track: Track}) {
       if (moving) syncWalls(moving.walls,moving.track);
       const current = new Map<string, Part[] | undefined>();
       for (const [id, boxes] of world.remnants) if (writers.has(id) && !profiles.has(boxes)) current.set(id, boxes);

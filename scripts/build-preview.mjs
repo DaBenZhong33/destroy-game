@@ -5,7 +5,7 @@ const p3 = process.argv.includes('--p3');
 const p1 = process.argv.includes('--p1');
 const { outputFiles } = await build({
   plugins: p1 || p3 ? [(await import('./voxel/p1-meter.mjs')).default] : [],
-  entryPoints: ['src/game/app/main.ts'],
+  entryPoints: ['src/game/app/entry.ts'],
   bundle: true, platform: 'browser', target: 'es2022', write: false,
   minify: true, charset: 'utf8', legalComments: 'inline',
 });

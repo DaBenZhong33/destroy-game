@@ -24,13 +24,20 @@ export async function simulation(world:WorldState,view:SimulationView,tools:Tool
   const {rubble} = grip;
   const stable = () => world.sign.sleeping && rubble.stable() && player.grounded && walk.safe(player);
   const camera = new PerspectiveCamera(), dir = new Vector3();
+  const strike:{lastSwing?:{tick:number;yaw:number;pitch:number};lastStrike?:{
+    tick:number;kind:string;id:string;point:Vector3;distance:number;allowed:boolean;local:Vector3;
+  }|null}={};
   const stroke = strokes(tools.start, (area,single) => {
     const hit = resolveTarget(world,rubble,camera.position,dir,area?1:0);
-    if (checking) Object.assign(world,{lastSwing:{tick:world.tick,yaw:player.yaw,pitch:player.pitch},lastStrike:hit ? {
-      tick:world.tick,kind:hit.kind,id:hit.part.id,point:hit.point,distance:hit.distance,allowed:hit.allowed,
-      local:hit.kind==='blade' ? bladeLocal(world,hit.point).point :
-        hit.kind==='debris' ? hit.point.clone().applyMatrix4(hit.piece.inverse) : hit.point,
-    } : null});
+    if (checking) {
+      strike.lastSwing={tick:world.tick,yaw:player.yaw,pitch:player.pitch};
+      strike.lastStrike=hit ? {
+        tick:world.tick,kind:hit.kind,id:hit.part.id,point:hit.point,distance:hit.distance,allowed:hit.allowed,
+        local:hit.kind==='blade' ? bladeLocal(world,hit.point).point :
+          hit.kind==='debris' ? hit.point.clone().applyMatrix4(hit.piece.inverse) : hit.point,
+      } : null;
+      Object.assign(world,strike);
+    }
     tools.swing(!!hit && building.strike(camera.position,dir,area,single,hit));
   });
   const input = motionCommands(player, trace, turned);
@@ -45,12 +52,17 @@ export async function simulation(world:WorldState,view:SimulationView,tools:Tool
     record: undefined as undefined | ((measurement:Record<string,number>)=>void),
   };
   let eye = player.y;
-  function cancel(reason:string,time:number) {
+  function cancel(reason:string,time:number,selected?:number) {
     input.clear(reason,time);
     action.cancel();
+    if (selected!==undefined) buttons.tool=selected;
     walk.cancel();
   }
   function rebuild(landing?:Partial<typeof player>) {
+    if (checking) {
+      strike.lastSwing=strike.lastStrike=undefined;
+      Object.assign(world,strike);
+    }
     impacts.length = 0;
     track.length = 0;
     action.select(0);
@@ -61,6 +73,7 @@ export async function simulation(world:WorldState,view:SimulationView,tools:Tool
   }
   function simulate(dt:number,time:number,axis?:[number,number],inspect=false) {
     let redraw = false;
+    const revision=world.surfaceRevision;
     if (inspect && !track.length) track.push([player.x,player.y,player.z]);
     if (axis) walk(player,axis[0],axis[1],6*dt,false,dt);
     else input.step(dt, walk.control, time);
@@ -95,7 +108,7 @@ export async function simulation(world:WorldState,view:SimulationView,tools:Tool
     const impacted = building.step();
     stroke.update(world.tick,buttons);
     const changed = building.step() || impacted;
-    if (changed || moving) {
+    if (changed || moving || revision!==world.surfaceRevision) {
       walk.rubble(world.debris);
       if (orchard) world.change('building:120');
       redraw = true;
@@ -118,6 +131,6 @@ export async function simulation(world:WorldState,view:SimulationView,tools:Tool
       secondary:building.secondary,stable:stable(),held:rubble.held,
       active:Number(!world.sign.sleeping)+[...world.debris].filter(d=>!d.body.isFixed() && !d.body.isSleeping()).length};
   }
-  return {walk,grip,building,buttons,impacts,track,timings,bench,cancel,rebuild,simulate,stats,
-    control:input.push,action:action.push,get eye(){return eye;}};
+  return {walk,grip,building,buttons,strike,impacts,track,timings,bench,cancel,rebuild,simulate,stats,
+    control:input.push,action:action.push,get eye(){return eye;},get held(){return rubble.held;}};
 }

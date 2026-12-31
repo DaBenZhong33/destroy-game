@@ -26,7 +26,7 @@ try {
       const [r,g,b] = timing ? [] : ctx.getImageData(0,0,1,1).data;
       const id = strike!==hit && strike?.id;
       if (id) count++;
-      window.samples.push({r,g,b,id,ms:Math.round(now-last)});
+      window.samples.push({r,g,b,id,tick:strike?.tick,ms:Math.round(now-last)});
       last = now;
       hit = strike;
       if (count<3) requestAnimationFrame(sample);
@@ -41,6 +41,7 @@ try {
   const hits = samples.filter(s=>s.id);
   console.log(hits);
   assert.deepEqual(hits.map(s=>s.id),Array(3).fill('decor/76'));
+  assert.equal(new Set(hits.map(s=>s.tick)).size,3,'重复统计了同一步的落锤');
   if (!timing) for (const s of samples) assert.ok(s.g>s.r+15 && s.g>s.b && s.r<80,JSON.stringify(s));
 } finally {
   await browser.close();

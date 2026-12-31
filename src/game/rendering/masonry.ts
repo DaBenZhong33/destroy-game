@@ -1,3 +1,4 @@
+import {stableSlots} from './stableSlots';
 import * as T from 'three/webgpu';
 import { attribute, materialColor, mix, texture } from 'three/tsl';
 import { brickTexture } from '../assets/facadeTextures';
@@ -158,12 +159,12 @@ export function masonry(scene: T.Scene, parts: readonly Part[]) {
   const maps = {brick: brickTexture(), ...roomSurfaces(), plain: null};
   const core = texture(coreTexture());
   const originals = new Map(parts.filter(structural).map(box => [box.id, box]));
-  const batches = new Map<Finish, {material: T.Material; pages: ReturnType<typeof page>[]; count: number}>();
-  function add(box: Part, matrix: T.Matrix4, track?: Track) {
-    if (!structural(box)) return;
-    const original = originals.get(box.id) ?? box;
-    const style = finish(original);
-    let batch = batches.get(style);
+  const batches = new Map<Finish, {
+    material:T.Material; pages:ReturnType<typeof page>[]; count:number; fixed:ReturnType<typeof stableSlots<Part>>;
+  }>();
+  function group(box:Part) {
+    const style=finish(originals.get(box.id) ?? box);
+    let batch=batches.get(style);
     if (!batch) {
       // 楼板边缘和街侧砖皮共面，外皮优先；分离后仍能看见完整的楼板断面。
       const material = new T.MeshLambertNodeMaterial({
@@ -171,17 +172,26 @@ export function masonry(scene: T.Scene, parts: readonly Part[]) {
         polygonOffset: style === 'brick', polygonOffsetUnits: -3,
       });
       material.colorNode = mix(materialColor, core, attribute('broken', 'float'));
-      batch = {material, pages: [], count: 0};
-      batches.set(style, batch);
+      batch = {material,pages:[],count:0,fixed:stableSlots<Part>()};
+      batches.set(style,batch);
     }
+    return batch;
+  }
+  function add(batch:ReturnType<typeof group>, box:Part, matrix:T.Matrix4, track?:Track) {
+    const original=originals.get(box.id) ?? box;
     const slot = batch.count++, index = Math.floor(slot / capacity);
-    const target = batch.pages[index] ??= page(scene, batch.material, style);
-    target.write(slot % capacity, box, original, matrix);
+    const target = batch.pages[index] ??= page(scene,batch.material,finish(original));
+    target.write(slot % capacity,box,original,matrix);
     track?.(matrix,()=>target.write(slot % capacity,box,original,matrix));
   }
-  function sync(fixed: readonly Part[], moving: Iterable<Moving>, track?: Track) {
-    for (const box of fixed) add(box, identity);
-    for (const body of moving) for (const box of body.boxes) add(box, body.matrix,track);
+  let generation=-1;
+  function sync(fixed:readonly Part[],moving:Iterable<Moving>,track?:Track,current=0) {
+    for (const box of fixed) if (structural(box)) group(box).fixed.next.add(box);
+    for (const batch of batches.values()) {
+      for (const box of batch.fixed.pack(generation!==current)) add(batch,box,identity);
+    }
+    generation=current;
+    for (const body of moving) for (const box of body.boxes) if (structural(box)) add(group(box),box,body.matrix,track);
     for (const batch of batches.values()) {
       for (const target of batch.pages) {
         const count = Math.min(capacity, batch.count);

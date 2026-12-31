@@ -22,7 +22,7 @@
 ## 运行链路
 
 1. [启动和主循环](../src/game/app/main.ts)选择原街角、[实楼样本](nyc/scene.md)或工坊。[场景装配](../src/game/world/scenes.ts)创建显示对象与初始蓝图，[世界状态](../src/game/world/state.ts)保存切口、承重、表面索引和残骸。
-2. [操作输入](../src/game/ui/actions.ts)经[落锤时序](../src/game/gameplay/stroke.ts)在命中时查询目标，破坏与物理改变世界状态，渲染层同步变化。
+2. [操作输入](../src/game/ui/actions.ts)按事件时间送入[物理线程](../src/game/app/physicsWorker.ts)，在[固定步](../src/game/app/simulation.ts)内经[落锤时序](../src/game/gameplay/stroke.ts)查询目标。主线程按[显示数据](../src/game/app/frames.ts)更新场景，处理视角预览和工具反馈。同步检查入口及回退见[物理](modules/physics.md)。
 3. 存档按部件标识恢复状态。改动生成器时联查编号、支撑、显示、命中和读档，不能只比较截图。
 
 开发验证入口：[测试矩阵](../TESTING.md)、[命令定义](../package.json)。

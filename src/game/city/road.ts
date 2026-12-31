@@ -2,7 +2,7 @@ import * as T from 'three/webgpu';
 import archive from '../../../data/nyc/archive.json' with {type:'json'};
 import type { City } from './types.ts';
 import type { ApartmentPart as Part } from '../world/apartment.ts';
-import type { WorldState } from '../world/state.ts';
+import type { VisibleWorld } from '../world/state.ts';
 import { streetArea } from '../gameplay/walk.ts';
 import { isSample } from './types.ts';
 
@@ -114,7 +114,7 @@ function batch(scene: T.Scene, map: T.Texture | null, name: string) {
   return {quad,flush};
 }
 
-export function roadView(scene: T.Scene, world: WorldState) {
+export function roadView(scene: T.Scene, world: VisibleWorld) {
   const textures = roads.get(scene);
   if (!textures) return () => {};
   const {asphalt,concrete,paint,cover,stamps} = textures;

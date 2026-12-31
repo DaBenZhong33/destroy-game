@@ -3,7 +3,7 @@ import {Surfaces, type SignFace} from '../assets/facadeGeometry.ts';
 import {tileBounds} from '../assets/facadeTextures.ts';
 import type {ApartmentPart as Part} from '../world/apartment.ts';
 import {bladePart} from '../world/blade.ts';
-import type {WorldState} from '../world/state.ts';
+import type {VisibleWorld} from '../world/state.ts';
 import type {Track} from './motion';
 
 const white = new T.Color(0xffffff);
@@ -38,7 +38,7 @@ function clip(batch:Surfaces, face:SignFace, original:Part, box:Part) {
     b,t-b,white,undefined,[u(l),v(b),u(r),v(t)]);
 }
 
-export function shopSigns(scene:T.Scene, world:WorldState, parts:ReadonlyMap<string,Part>,
+export function shopSigns(scene:T.Scene, world:VisibleWorld, parts:ReadonlyMap<string,Part>,
                           signs:ReadonlyMap<string,SignFace>, frontSigns:ReadonlyMap<string,SignFace>, atlas:T.Texture) {
   const faces = new Map<string,SignFace[]>();
   for (const [id,face] of [...signs,...frontSigns]) faces.set(id,[face]);

@@ -4,7 +4,7 @@ import {sampleScene,customScene} from '../src/game/city/types.ts'
 
 const browser=await launch()
 try {
-  const {page,ready,press,check,name}=await streetPage(browser,{low:true,webgl:process.argv.includes('--webgl')})
+  const {page,ready,press,check,name}=await streetPage(browser,{sync:true,low:true,webgl:process.argv.includes('--webgl')})
   const ticks=async n=>page.waitForFunction(t=>preview.tick>=t,await page.evaluate(()=>preview.tick)+n)
   const stable=()=>page.waitForFunction(()=>preview.stats().stable)
   const state=()=>page.evaluate(()=>{

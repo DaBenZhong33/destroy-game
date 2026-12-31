@@ -6,7 +6,7 @@ import type { SignPose } from '../physics/sign.ts';
 import type { ApartmentPart } from './apartment.ts';
 import { connections, Supports, type Sections } from '../destruction/structure.ts';
 import type { Cut } from '../destruction/fracture.ts';
-import type { Debris } from '../physics/rubble.ts';
+import type { Debris, VisibleDebris } from '../physics/rubble.ts';
 import { roadside, road, bedrock, assemblies, traceBuilding } from '../destruction/assemblies.ts';
 import {SurfaceIndex} from './surfaces.ts';
 import type {MaterialState} from '../destruction/materialRules.ts';
@@ -41,7 +41,9 @@ export function blueprint(city: City, objects: Obstacle[], parts: ApartmentPart[
   return freeze({ city, objects, parts, yard, sections: connections(building), entities: entities.sort() });
 }
 
-export class WorldState {
+export type VisibleWorld = WorldState<VisibleDebris>;
+
+export class WorldState<D extends VisibleDebris = Debris> {
   sign!: SignPose;
   readonly marks = new Map<string, Mark>();
   readonly missing = new Set<string>();
@@ -49,7 +51,7 @@ export class WorldState {
   readonly remnants = new Map<string, ApartmentPart[]>();
   readonly supports: Supports;
   readonly buildingLoads = new Map<string,ReturnType<typeof traceBuilding>>();
-  readonly debris = new Set<Debris>();
+  readonly debris = new Set<D>();
   readonly materialStates = new Map<string,MaterialState>();
   surfaces: readonly ApartmentPart[];
   readonly surfaceIndex: SurfaceIndex;
@@ -62,13 +64,13 @@ export class WorldState {
   private readonly terrain = new Map<number,ApartmentPart[]>();
   private readonly revisions = new Map<EntityId, number>();
 
-  constructor(initial: WorldBlueprint) {
+  constructor(initial: WorldBlueprint,withLoads=true) {
     this.blueprint = initial;
     this.home();
     this.supports = new Supports(initial.sections);
     this.surfaces = initial.parts;
     this.surfaceIndex = new SurfaceIndex(initial.parts,this.missing,this.remnants);
-    this.rebuildLoads();
+    if (withLoads) this.rebuildLoads();
     for (const p of initial.parts) {
       if (!road(p.id) && p.kind!=='floor' && p.kind!=='step' && !p.id.startsWith('shell/threshold')) continue;
       for (let i=Math.floor(p.x-p.width/2);i<=p.x+p.width/2;i++) {
@@ -133,7 +135,7 @@ export class WorldState {
     this.surfaceIndex.invalidate(ids);
     this.surfaces=this.surfaceIndex.snapshot();
   }
-  reset() {
+  reset(withLoads=true) {
     this.surfaceIndex.invalidate(this.missing);
     this.surfaceIndex.invalidate(this.remnants.keys());
     this.marks.clear();
@@ -142,7 +144,7 @@ export class WorldState {
     this.cuts.clear();
     this.remnants.clear();
     this.supports.reset();
-    this.rebuildLoads();
+    if (withLoads) this.rebuildLoads();
     this.surfaces = this.blueprint.parts;
     this.generation++;
     this.tick = 0;

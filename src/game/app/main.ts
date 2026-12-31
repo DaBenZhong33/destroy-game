@@ -5,8 +5,11 @@ import { PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
 import { createTools } from '../rendering/tools';
 import { projection } from '../rendering/changes';
 import { actions } from '../ui/actions';
+import { toolCommands } from '../gameplay/commands';
 import { resolveTarget } from '../gameplay/target';
-import { simulation } from './simulation';
+import { simulation, type Simulation } from './simulation';
+import { physicsThread } from './thread';
+import { debrisRay } from '../physics/rubble';
 import { daylight } from '../rendering/daylight';
 import { orchard, sampleStreet, workshop } from '../world/scenes';
 import { installSampleGuide } from '../ui/sampleGuide';
@@ -26,7 +29,7 @@ import {createMaterialState, fractureByMaterial, materialAudit, materialImpact} 
 const status = document.querySelector('output')!;
 const canvas = document.querySelector('canvas')!;
 
-async function start() {
+async function play(source:string) {
   const options = new URLSearchParams(location.hash.slice(1));
   const low = options.has('low');
   canvas.dataset.quality = low ? 'low' : 'normal';
@@ -73,36 +76,86 @@ async function start() {
     Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10,far:42});
     sun.shadow.camera.updateProjectionMatrix();
   }
-  const world = new WorldState(initial);
-  const view = projection(scene, world, facade);
-  const tools = createTools(renderer, canvas);
-  const sign = initial.parts.some(p=>p.id===bladePart.id) ? createBlade(scene) : undefined;
-  const dir = new Vector3();
   const checking = options.has('check');
   const inspect = checking && options.has('steps');
-  const look:object[] = [];
+  // 冻结送帧、读取 Rapier 句柄和手动单步的专项必须同步运行。
+  const localOnly = inspect || (checking && (options.has('sync') || options.has('bench')));
+  const threaded = !localOnly && typeof Worker!=='undefined';
+  const world = new WorldState(initial,!threaded);
+  const view = projection(scene, world, facade);
+  const tools = createTools(renderer,canvas);
+  const sign = initial.parts.some(p=>p.id===bladePart.id) ? createBlade(scene) : undefined;
+  const dir = new Vector3();
+  const look:{time?:number;since?:number}[] = [];
   let frameMs = 0;
   const {player} = world;
   const trace = checking ? (sample:object) => {
     if (look.length >= 512) look.splice(0,128);
-    look.push({tick:world.tick,frameMs,...sample});
+    // 物理步可能晚于锁定或解锁消息回传，按原始事件时间保留观测顺序。
+    const entry:{time?:number;since?:number;tick:number;frameMs:number}={tick:world.tick,frameMs,...sample};
+    let i=look.length;
+    const time=entry.time ?? entry.since ?? performance.now();
+    while (i && (look[i-1].time ?? look[i-1].since ?? 0)>time) i--;
+    look.splice(i,0,entry);
   } : undefined;
-  const sim = await simulation(world,view,tools,checking,trace,id=>input.turned(id));
-  const {walk,grip,building,buttons,track,impacts,timings} = sim;
-  const {rubble} = grip;
-  const input = controls(canvas,player,()=>{grip.release();world.home();},
-    (reason,time)=>{resetWheel();sim.cancel(reason,time);},sim.control,trace);
-  const resetWheel = actions(canvas,sim.action,input.enabled);
+  const landing = floor && landingView(floor);
+  const turned=(id:number)=>input.turned(id);
+  let remote:Awaited<ReturnType<typeof physicsThread>>|undefined;
+  if (threaded) {
+    try {
+      remote=await physicsThread(source,world,view,tools,landing,trace,turned,failed);
+    } catch (error) {
+      console.warn('独立物理线程不可用，改用主线程求解',error);
+    }
+  }
+  const local=remote ? undefined : await simulation(world,view,tools,checking,trace,turned);
+  await tools.ready;
+  canvas.dataset.physics=remote?'worker':'main';
+  const sim=remote ?? local!;
+  const {impacts,timings}=sim;
+  // 主线程立即显示换挡和按压。实际出锤、命中和夹取只由物理步消费原始命令。
+  const feedback=remote && toolCommands(tools.reset);
+  const buttons=feedback?.state ?? sim.buttons;
+  const rubble=local?.grip.rubble ?? {hit:debrisRay(world.debris)};
+  const input = controls(canvas,player,()=>{local?.grip.release();world.home();remote?.place();},
+    (reason,time)=>{
+      resetWheel();
+      feedback?.cancel();
+      sim.cancel(reason,time,buttons.tool);
+    },sim.control,trace);
+  const resetWheel = actions(canvas,(time,event)=>{
+    feedback?.push(time,event);
+    sim.action(time,event);
+  },input.enabled);
   const pause = document.querySelector('dialog')!;
-  const clock = fixedClock();
-  function rebuild() {
+  let paused = pause.open || document.hidden;
+  let clock = fixedClock();
+  function suspend(stop:boolean) {
+    if (paused===stop) return;
+    paused=stop;
+    clock=fixedClock();
+    remote?.pause(stop);
+  }
+  pause.addEventListener('beforetoggle',e=>suspend((e as ToggleEvent).newState==='open' || document.hidden));
+  document.addEventListener('visibilitychange',()=>suspend(pause.open || document.hidden));
+  window.addEventListener('pagehide',e=>{if(e.persisted)suspend(true);else remote?.dispose();});
+  window.addEventListener('pageshow',()=>suspend(pause.open || document.hidden));
+  function rebuild(p?:typeof player,pose?:typeof world.sign) {
     input.clear('rebuild');
-    sim.rebuild(floor && landingView(floor));
+    feedback?.select(0);
+    if (remote) remote.rebuild(p,pose);
+    if (local) {
+      local.rebuild(landing);
+      if (pose) local.grip.restore(pose);
+      if (p) Object.assign(player,p);
+    }
     view.sync();
     sun.shadow.needsUpdate = true;
   }
-  rebuild();
+  if (local) rebuild();
+  else view.sync();
   function switchScene(next:'model'|'street'|'sample') {
+    remote?.dispose();
     options.delete('model');
     options.delete('sample');
     options.delete('custom');
@@ -117,6 +170,9 @@ async function start() {
     switchScene(asset?'model':'street');
   },recent && {name:recent.asset.name,resume:()=>switchScene('model')});
   installSampleGuide(sample?.plans,()=>switchScene(sample?'street':'sample'),runs=>{
+    const walk=local?.walk ?? locomotion(initial.city,initial.objects,initial.parts,world.missing,
+      initial.yard?.limit,world.surfaceIndex);
+    if (remote) walk.rubble(world.debris);
     const [a,b]=runs[0].start, [c,d]=runs[runs.length-1].end;
     const mx=(a+c)/2, mz=(b+d)/2, len=Math.hypot(c-a,d-b);
     const nx=(b-d)/len, nz=(c-a)/len;
@@ -125,8 +181,9 @@ async function start() {
       const x=mx+distance*nx+offset*nz, z=mz+distance*nz-offset*nx;
       const y=world.ground(x,z);
       if (!walk.safe({x,y,z})) continue;
-      grip.release();
+      local?.grip.release();
       Object.assign(player,{x,y,z,yaw:Math.atan2(x-mx,z-mz),pitch:.418,vy:0,grounded:true});
+      remote?.place();
       return true;
     }
     return false;
@@ -134,16 +191,9 @@ async function start() {
   window.addEventListener('keydown', e => {
     if (e.code === 'KeyR' && !e.repeat && input.enabled(e)) rebuild();
   });
-  const bench = checking && sample && !inspect && options.has('bench') ? sim.bench : undefined;
-  if (checking) Object.assign(window, { preview: Object.assign(world, {
-    placeSign(p:typeof player,pose:typeof world.sign) {
-      rebuild();
-      grip.restore(pose);
-      Object.assign(player,p,{grounded:true,vy:0});
-      view.sync();
-    },
-    impacts, look, viewAngles:input.view, bench,
-    ...(inspect && {
+  function inspector({grip,building,walk,track}:Simulation) {
+    const {rubble}=grip;
+    return {
       walk,track,grounding:rubble.roots,
       voxelCheck:{
         occupancy,interval,sources:(p:Parameters<typeof openWindows>[0])=>p.profile??openWindows(p),
@@ -213,7 +263,16 @@ async function start() {
       advance(steps:number,axes?:[number,number][],endTime?:number) {
         frame(last+steps*1000/60,steps,axes,endTime);
       },
-    }),
+    };
+  }
+  if (checking) {
+    const preview=Object.assign(world, {
+    placeSign(p:typeof player,pose:typeof world.sign) {
+      rebuild({...p,grounded:true,vy:0},pose);
+    },
+    impacts, look, viewAngles:input.view, thread:remote?.state,
+    bench:sample && !inspect && options.has('bench') ? local?.bench : undefined,
+    ...(inspect && inspector(local!)),
     target(tool = buttons.tool) {
       const hit = resolveTarget(world,rubble,camera.position,dir,tool);
       return hit ? {kind:hit.kind,id:hit.part.id,point:hit.point,distance:hit.distance,allowed:hit.allowed} : null;
@@ -224,9 +283,22 @@ async function start() {
       const point = hit.point.clone().project(camera);
       return Math.hypot(point.x*innerWidth,point.y*innerHeight)/2;
     },
-    rebuild, stats: () => ({...sim.stats(),meshMs:world.meshMs,voxels:view.effects.blocks.count(),
+    rebuild:()=>rebuild(), stats: () => ({...sim.stats(),meshMs:world.meshMs,voxels:view.effects.blocks.count(),
       timings,activeVoxels:view.effects.blocks.active()}),
-  }) });
+    });
+    // 测试脚本直接改写机位。把同一任务内的多字段赋值合为一条命令。
+    let placing=false;
+    const checkedPlayer = new Proxy(player,{set(target,key,value){
+      if (!placing) {
+        placing=true;
+        queueMicrotask(()=>{placing=false;remote?.place();});
+      }
+      return Reflect.set(target,key,value);
+    }});
+    Object.assign(window,{preview:remote ? new Proxy(preview,{
+      get:(target,key)=>key==='player' ? checkedPlayer : Reflect.get(target,key),
+    }):preview});
+  }
 
   function resize() {
     const {aspect, fov, scale} = viewport(innerWidth, innerHeight, devicePixelRatio);
@@ -243,10 +315,13 @@ async function start() {
     const elapsed = (now - last) / 1000;
     frameMs = elapsed * 1000;
     last = now;
-    let redraw = false;
-    if (checking) timings.physics=timings.damage=timings.effects=0;
+    feedback?.step(performance.now());
+    const pending=remote?.consume();
+    let redraw = !!pending?.redraw;
+    if (pending?.shadow) sun.shadow.needsUpdate=true;
+    if (checking && local) timings.physics=timings.damage=timings.effects=0;
     function simulate(dt:number,time:number,axis?:[number,number]) {
-      const result=sim.simulate(dt,time,axis,inspect);
+      const result=local!.simulate(dt,time,axis,inspect);
       if (result.shadow) sun.shadow.needsUpdate = true;
       redraw ||= result.redraw;
     }
@@ -254,7 +329,7 @@ async function start() {
       // 手动单步默认从已派发输入开始；定时回放显式给出本批最后一步的时刻。
       const first = endTime === undefined ? performance.now() : endTime - (steps-1)*1000/60;
       for (let i=0;i<steps;i++) simulate(1/60, first+i*1000/60, axes?.[i]);
-    } else if (!pause.open) clock(elapsed,(dt,lag)=>simulate(dt,now-lag*1000));
+    } else if (local && !paused) clock(elapsed,(dt,lag)=>simulate(dt,now-lag*1000));
     if (redraw) {
       view.sync();
       sun.shadow.needsUpdate = true;
@@ -268,16 +343,22 @@ async function start() {
     renderer.render(scene, camera);
     if (checking) timings.render=performance.now()-renderStart;
     const target = resolveTarget(world,rubble,camera.position,dir,buttons.tool);
-    tools.draw(buttons.tool, buttons.active, !!target?.allowed, world.sign.held || rubble.held, view.effects.shake(),target);
+    tools.draw(buttons.tool, buttons.active, !!target?.allowed, world.sign.held || sim.held, view.effects.shake(),target);
     if (!inspect) requestAnimationFrame(frame);
   }
   frame(last);
+  remote?.pause(paused);
   status.hidden = true;
   canvas.dataset.ready = 'true';
 }
 
-start().catch(error => {
+function failed(error:Error) {
+  status.hidden=false;
   console.error(error);
   status.textContent = '街区加载失败。请使用支持 WebGPU 或 WebGL 2 的浏览器，并启用硬件加速。';
   canvas.dataset.ready = 'false';
-});
+}
+
+export function start(source:string) {
+  void play(source).catch(failed);
+}
