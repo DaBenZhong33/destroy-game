@@ -73,7 +73,8 @@ async function check(page,width,height) {
     await page.evaluate(()=>Object.assign(preview.player,{
       x:1,y:0,z:11.8,yaw:Math.atan2(8.65,-3.2),pitch:.08,grounded:true,vy:0,
     }));
-    await ticks(page,12);
+    // 从人行道换到路面时眼高逐步平滑。前后截图等同样的 72 步，避免亚像素视差。
+    await ticks(page,72);
   };
   const collapse = async interrupt=>{
     await page.evaluate(()=>Object.assign(preview.player,{
@@ -148,7 +149,6 @@ async function check(page,width,height) {
     compare(await state(page),pristine);
   }
   await overview();
-  await ticks(page,60);
   compare(await state(page),pristine);
   const drift = difference(before,await shot('rebuilt'));
   assert.ok(drift<.005,'十次重建后画面漂移：'+drift);
