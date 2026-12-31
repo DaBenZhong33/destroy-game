@@ -20,4 +20,4 @@
 
 ## 规划中的共享材质
 
-[MAT1](../nyc/block.md#mat1-共享材质外观) 将对照[落地实验](../../scripts/voxel/panel.mjs)的木纹、骨料和砖缝，复核[墙体](../../src/game/rendering/masonry.ts)、[室内](../../src/game/rendering/rooms.ts)与[模型](../../src/game/rendering/models.ts)已有的纹理和批次。目标是让固定件与残骸共用外观定义，在原部件局部坐标中区分饰面与断面。验收覆盖混材和旋转后复击，保留双后端对照和性能数据。
+[MAT1](../nyc/block.md#mat1-共享材质外观) 为 [T1 六层样楼](../nyc/t1.md)全楼和新街区共用。独立设计木纹、骨料和砖缝，`drop.html` 仅供参考。核对[墙体](../../src/game/rendering/masonry.ts)、[室内](../../src/game/rendering/rooms.ts)与[模型](../../src/game/rendering/models.ts)各绘制路径，固定件与残骸共用外观定义，在原部件局部坐标中区分饰面与断面。验收覆盖混材和旋转后复击，保留双后端对照和性能数据。两个场景均须用户确认视觉效果。
