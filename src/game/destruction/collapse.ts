@@ -23,7 +23,14 @@ import {interiorSupport} from '../interior/support.ts';
 import {createMaterialState, materialImpact} from './materialRules.ts';
 
 const volume = (parts: Part[]) => parts.reduce((v,p) => v+p.width*p.height*p.depth,0);
-export function collapse(world: WorldState, view: ReturnType<typeof projection>, grip: Awaited<ReturnType<typeof setupGrip>>) {
+type Projection = ReturnType<typeof projection>;
+type View = {
+  parts: Projection['parts'];
+  effects: Pick<Projection['effects'],'reset'|'burst'|'impact'|'tick'> & {
+    blocks: Pick<Projection['effects']['blocks'],'emit'>;
+  };
+};
+export function collapse(world: WorldState, view: View, grip: Awaited<ReturnType<typeof setupGrip>>) {
   const {parts} = world.blueprint;
   const {cuts,remnants,marks,missing,supports} = world;
   const {rubble} = grip;

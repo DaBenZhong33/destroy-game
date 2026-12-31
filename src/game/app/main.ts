@@ -5,17 +5,17 @@ import { PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
 import { createTools } from '../rendering/tools';
 import { projection } from '../rendering/changes';
 import { actions } from '../ui/actions';
-import { bladeLocal, resolveTarget } from '../gameplay/target';
-import { collapse } from '../destruction/collapse';
+import { resolveTarget } from '../gameplay/target';
+import { simulation } from './simulation';
 import { daylight } from '../rendering/daylight';
 import { orchard, sampleStreet, workshop } from '../world/scenes';
 import { installSampleGuide } from '../ui/sampleGuide';
 import { recentModel, installModel } from '../persistence/workshop';
 import { installImporter } from '../ui/importer';
 import { locomotion } from '../gameplay/locomotion';
-import { setupGrip } from '../gameplay/grab';
+import { createBlade } from '../rendering/blade';
 import { fixedClock } from './clock';
-import { strokes } from '../gameplay/stroke';
+import { bladePart } from '../world/blade';
 import { WorldState } from '../world/state';
 import { controls } from '../ui/controls';
 import { viewport } from '../core/viewport';
@@ -74,46 +74,30 @@ async function start() {
     sun.shadow.camera.updateProjectionMatrix();
   }
   const world = new WorldState(initial);
-  const walk = locomotion(initial.city, initial.objects, initial.parts, world.missing,initial.yard?.limit,world.surfaceIndex);
   const view = projection(scene, world, facade);
-  const grip = await setupGrip(scene, world, view.effects.impact,view.effects.blocks.emit);
-  const building = collapse(world,view,grip);
-  const {rubble} = grip;
-  const stable = () => world.sign.sleeping && rubble.stable() && player.grounded && walk.safe(player);
   const tools = createTools(renderer, canvas);
+  const sign = initial.parts.some(p=>p.id===bladePart.id) ? createBlade(scene) : undefined;
   const dir = new Vector3();
-  const stroke = strokes(tools.start, (area,single) => {
-    const hit = resolveTarget(world,rubble,camera.position,dir,area?1:0);
-    if (options.has('check')) Object.assign(world,{lastSwing:{tick:world.tick,yaw:player.yaw,pitch:player.pitch},lastStrike:hit ? {
-      tick:world.tick,kind:hit.kind,id:hit.part.id,point:hit.point,distance:hit.distance,allowed:hit.allowed,
-      local:hit.kind==='blade' ? bladeLocal(world,hit.point).point :
-        hit.kind==='debris' ? hit.point.clone().applyMatrix4(hit.piece.inverse) : hit.point,
-    } : null});
-    tools.swing(!!hit && building.strike(camera.position,dir,area,single,hit));
-  });
   const checking = options.has('check');
+  const inspect = checking && options.has('steps');
   const look:object[] = [];
   let frameMs = 0;
-  const { player } = world;
-  const input = controls(canvas, player, () => { grip.release(); world.home(); },
-    () => { action.cancel(); walk.cancel(); }, checking ? sample => {
-      if (look.length >= 512) look.splice(0,128);
-      look.push({tick:world.tick,frameMs,...sample});
-    } : undefined);
-  const action = actions(canvas,()=>{ stroke.reset(); tools.reset(); grip.release(); },input.enabled);
-  const buttons = action.state;
+  const {player} = world;
+  const trace = checking ? (sample:object) => {
+    if (look.length >= 512) look.splice(0,128);
+    look.push({tick:world.tick,frameMs,...sample});
+  } : undefined;
+  const sim = await simulation(world,view,tools,checking,trace,id=>input.turned(id));
+  const {walk,grip,building,buttons,track,impacts,timings} = sim;
+  const {rubble} = grip;
+  const input = controls(canvas,player,()=>{grip.release();world.home();},
+    (reason,time)=>{resetWheel();sim.cancel(reason,time);},sim.control,trace);
+  const resetWheel = actions(canvas,sim.action,input.enabled);
   const pause = document.querySelector('dialog')!;
   const clock = fixedClock();
-  const impacts: (ReturnType<typeof grip.step>['collisions'][number] & {tick:number})[] = [];
-  const track:number[][]=[];
   function rebuild() {
     input.clear('rebuild');
-    impacts.length = 0;
-    track.length = 0;
-    action.select(0);
-    building.restore();
-    walk.rubble(world.debris);
-    if (floor) Object.assign(player,landingView(floor));
+    sim.rebuild(floor && landingView(floor));
     view.sync();
     sun.shadow.needsUpdate = true;
   }
@@ -150,14 +134,7 @@ async function start() {
   window.addEventListener('keydown', e => {
     if (e.code === 'KeyR' && !e.repeat && input.enabled(e)) rebuild();
   });
-  const inspect = checking && options.has('steps');
-  const timings = {physics:0,damage:0,effects:0,render:0};
-  // 压测只安排共振器单击和观测，不接管帧时钟或补步。
-  const bench = checking && sample && !inspect && options.has('bench') ? {
-    counts: grip.counts, roots: rubble.roots,
-    fire: undefined as undefined | (()=>boolean),
-    record: undefined as undefined | ((measurement:Record<string,number>)=>void),
-  } : undefined;
+  const bench = checking && sample && !inspect && options.has('bench') ? sim.bench : undefined;
   if (checking) Object.assign(window, { preview: Object.assign(world, {
     placeSign(p:typeof player,pose:typeof world.sign) {
       rebuild();
@@ -247,10 +224,8 @@ async function start() {
       const point = hit.point.clone().project(camera);
       return Math.hypot(point.x*innerWidth,point.y*innerHeight)/2;
     },
-    rebuild, stats: () => ({bodies: Number(world.sign.detached)+world.debris.size,
-      meshMs: world.meshMs, ...rubble.stats, secondary:building.secondary, voxels:view.effects.blocks.count(), stable:stable(), held:rubble.held,
-      timings, activeVoxels:view.effects.blocks.active(),
-      active:Number(!world.sign.sleeping)+[...world.debris].filter(d=>!d.body.isFixed() && !d.body.isSleeping()).length}),
+    rebuild, stats: () => ({...sim.stats(),meshMs:world.meshMs,voxels:view.effects.blocks.count(),
+      timings,activeVoxels:view.effects.blocks.active()}),
   }) });
 
   function resize() {
@@ -263,78 +238,29 @@ async function start() {
   }
   window.addEventListener('resize', resize);
   resize();
-  let last = performance.now(), eye = player.y;
+  let last = performance.now();
   function frame(now: number, steps?:number,axes?:[number,number][],endTime?:number) {
     const elapsed = (now - last) / 1000;
     frameMs = elapsed * 1000;
     last = now;
-    if (pause.open) action.cancel();
     let redraw = false;
     if (checking) timings.physics=timings.damage=timings.effects=0;
     function simulate(dt:number,time:number,axis?:[number,number]) {
-      if (inspect && !track.length) track.push([player.x,player.y,player.z]);
-      if (!pause.open && axis) walk(player,axis[0],axis[1],6*dt,false,dt);
-      else if (!pause.open) input.step(dt, walk.control, time);
-      else walk.control(player, 0, 0, 0, false, dt);
-      if (!pause.open) action.step(time);
-      if (!pause.open && bench?.fire?.()) {
-        buttons.tool = 1;
-        buttons.pressed = true;
-        eye = player.y;
-      }
-      // 在命中前更新视点；补步也逐步平滑，最终绘制复用末步眼高。
-      eye = player.grounded && Math.abs(eye - player.y) < .45
-        ? eye + (player.y - eye) * (1 - Math.exp(-dt * 20)) : player.y;
-      camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
-      camera.position.set(player.x, eye + 1.64, player.z);
-      camera.getWorldDirection(dir);
-      const before = world.sign;
-      const meter = bench?.record ? {starts:0, solveMs:0} : undefined;
-      const previous = impacts.length;
-      let start = checking ? performance.now() : 0;
-      const {hits:contacts,moving,collisions} = grip.step(camera.position, dir, buttons.tool === 2 && buttons.pressed, buttons.tool === 2 && buttons.active, meter);
-      if (before !== world.sign) sun.shadow.needsUpdate = true;
-      const physicsMs = checking ? performance.now()-start : 0;
-      if (checking) {
-        timings.physics+=physicsMs;
-        start=performance.now();
-      }
-      for (const {id,speed,point} of contacts) building.apply({id,amount:speed*.65,point});
-      for (const hit of collisions) if (building.crush(hit) && checking) {
-        impacts.push({...hit,tick:world.tick});
-      }
-      // 先提交当步碰撞造成的断口，再从最新的实心盒判定本步落锤。
-      const impacted = building.step();
-      if (!pause.open) stroke.update(world.tick,buttons);
-      const changed = building.step() || impacted;
-      if (changed || moving) {
-        walk.rubble(world.debris);
-        if (!model && !sample) world.change('building:120');
-        redraw = true;
-      }
-      buttons.pressed = false;
-      if (checking) {
-        timings.damage+=performance.now()-start;
-        start=performance.now();
-      }
-      view.effects.tick(dt);
-      if (checking) timings.effects+=performance.now()-start;
-      if (meter) bench?.record?.({...meter, ...grip.counts(), physicsMs,
-        candidates:collisions.length, effective:impacts.length-previous});
-      world.tick++;
-      if (inspect) track.push([player.x,player.y,player.z]);
+      const result=sim.simulate(dt,time,axis,inspect);
+      if (result.shadow) sun.shadow.needsUpdate = true;
+      redraw ||= result.redraw;
     }
     if (steps!==undefined) {
       // 手动单步默认从已派发输入开始；定时回放显式给出本批最后一步的时刻。
       const first = endTime === undefined ? performance.now() : endTime - (steps-1)*1000/60;
       for (let i=0;i<steps;i++) simulate(1/60, first+i*1000/60, axes?.[i]);
-    } else if (!pause.open || !stable()) clock(elapsed,(dt,lag)=>simulate(dt,now-lag*1000));
+    } else if (!pause.open) clock(elapsed,(dt,lag)=>simulate(dt,now-lag*1000));
     if (redraw) {
       view.sync();
       sun.shadow.needsUpdate = true;
     }
-    if (pause.open && stable()) eye = player.y;
-    camera.position.set(player.x, eye + 1.64, player.z);
+    sign?.sync(world.sign,world.sign.detached || (!world.missing.has(bladePart.id) && !world.remnants.has(bladePart.id)));
+    camera.position.set(player.x, sim.eye + 1.64, player.z);
     const angles = input.view();
     camera.rotation.set(angles.pitch, angles.yaw, 0, 'YXZ');
     camera.getWorldDirection(dir);

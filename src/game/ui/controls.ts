@@ -1,37 +1,28 @@
 import { createIcons, Pause, Play, MapPin, ArrowUp } from 'lucide';
 import type { Player } from '../gameplay/walk';
-import { inputQueue } from './inputQueue.ts';
+import { rotate, type Control } from '../gameplay/commands.ts';
 
 const mouseSensitivity = .0022, touchSensitivity = .005, pitchScale = .75;
-type Control =
-  | {type:'key'; code:string; down:boolean}
-  | {type:'jump'}
-  | {type:'move'; x:number; y:number; sprint:boolean}
-  | {type:'turn'; source:string; x:number; y:number; dx:number; dy:number};
 
-function rotate(view: Pick<Player,'yaw'|'pitch'>, dx:number, dy:number) {
-  view.yaw -= dx;
-  if (dy) view.pitch = Math.min(1.48, Math.max(-1.48, view.pitch - dy));
-}
-
-export function controls(canvas: HTMLCanvasElement, player: Player, reset: () => void, cancel: () => void,
+export function controls(canvas: HTMLCanvasElement, player: Player, reset: () => void,
+                         cancel:(reason:string,time:number)=>void, push:(time:number,event:Control)=>void,
                          trace?: (sample: object) => void) {
   createIcons({icons: {Pause, Play, MapPin, ArrowUp}});
-  let jump = false;
-  const queue = inputQueue<Control>();
+  type Turn = Extract<Control,{type:'turn'}>;
+  const pending = new Map<number,Turn>();
+  let turnId = 0;
   const pause = document.querySelector('dialog')!;
   let focused = document.hasFocus(), locked = false, pendingLock = false;
   let since = 0, pointerSince = 0;
   const enabled = (event?: Event) => focused && !document.hidden && !pause.open &&
     (!event || event.timeStamp >= since);
   document.querySelector('#jump')!.addEventListener('pointerdown', e => {
-    if (enabled(e)) queue.push(e.timeStamp,{type:'jump'});
+    if (enabled(e)) push(e.timeStamp,{type:'jump'});
   });
   const stick = document.querySelector<HTMLElement>('#stick')!;
   const thumb = stick.firstElementChild as HTMLElement;
-  const keys = new Set<string>();
   let drag: number | undefined, move: number | undefined, lastX = 0, lastY = 0;
-  let sx = 0, sy = 0, sprint = false, outer = false;
+  let outer = false;
   const clearStick = () => {
     move = undefined;
     outer = false;
@@ -41,18 +32,10 @@ export function controls(canvas: HTMLCanvasElement, player: Player, reset: () =>
   function clear(reason: string, time = performance.now()) {
     since = Math.max(since, time);
     pendingLock = false;
-    // 正常退出时保留最后看到的朝向，但不要在切换时触发跳跃或攻击。
-    if (reason === 'unlock' || reason === 'beforetoggle') {
-      queue.consume(time,(event,at)=>{ if (event.type === 'turn') apply(event,at); });
-    }
-    queue.clear();
-    sx = sy = 0;
-    sprint = false;
-    jump = false;
-    keys.clear();
+    pending.clear();
     drag = undefined;
     clearStick();
-    cancel();
+    cancel(reason,time);
     trace?.({reason, since, locked, focused, yaw:player.yaw, pitch:player.pitch});
   }
   function toggle() {
@@ -77,12 +60,12 @@ export function controls(canvas: HTMLCanvasElement, player: Player, reset: () =>
     } else if (enabled(e)) {
       if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
       if (e.repeat) return;
-      if (e.code === 'Space') queue.push(e.timeStamp,{type:'jump'});
-      else queue.push(e.timeStamp,{type:'key',code:e.code,down:true});
+      if (e.code === 'Space') push(e.timeStamp,{type:'jump'});
+      else push(e.timeStamp,{type:'key',code:e.code,down:true});
     }
   });
   window.addEventListener('keyup', e => {
-    if (enabled(e)) queue.push(e.timeStamp,{type:'key',code:e.code,down:false});
+    if (enabled(e)) push(e.timeStamp,{type:'key',code:e.code,down:false});
   });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('pointerdown', e => {
@@ -97,12 +80,6 @@ export function controls(canvas: HTMLCanvasElement, player: Player, reset: () =>
       canvas.requestPointerLock()?.catch(() => { pendingLock = false; });
     }
   });
-  function turn(source: string, x: number, y: number, dx: number, dy: number, time: number) {
-    if ((!dx && !dy) || !Number.isFinite(dx) || !Number.isFinite(dy)) return;
-    const before = player.pitch;
-    rotate(player,dx,dy);
-    trace?.({source, time, x, y, locked, focused, dx:-dx, dy:player.pitch-before, yaw:player.yaw, pitch:player.pitch});
-  }
   canvas.addEventListener('pointermove', e => {
     // 不混用相对位移和页面坐标，也不对正常快速甩动做限幅。
     if (!enabled(e) || e.timeStamp < pointerSince || locked !== (document.pointerLockElement === canvas)) return;
@@ -110,10 +87,14 @@ export function controls(canvas: HTMLCanvasElement, player: Player, reset: () =>
     const sensitivity = e.pointerType === 'mouse' ? mouseSensitivity : touchSensitivity;
     const dx = locked ? e.movementX : e.clientX - lastX;
     const dy = locked ? e.movementY : e.clientY - lastY;
-    if (Number.isFinite(dx) && Number.isFinite(dy)) queue.push(e.timeStamp,{
-      type:'turn',source:locked ? 'lock' : e.pointerType, x:dx, y:dy,
-      dx:dx*sensitivity, dy:dy*sensitivity*pitchScale,
-    });
+    if (Number.isFinite(dx) && Number.isFinite(dy)) {
+      const event:Turn = {
+        id:++turnId,type:'turn',source:locked ? 'lock' : e.pointerType, x:dx, y:dy,
+        dx:dx*sensitivity, dy:dy*sensitivity*pitchScale,
+      };
+      pending.set(event.id,event);
+      push(e.timeStamp,event);
+    }
     lastX = e.clientX;
     lastY = e.clientY;
   });
@@ -140,7 +121,7 @@ export function controls(canvas: HTMLCanvasElement, player: Player, reset: () =>
     const tilt = length / (b.width / 2);
     const scale = Math.min(1, Math.max(0, (tilt - .1) / .58)) / Math.max(1,length);
     outer = tilt >= (outer ? .75 : .88);
-    queue.push(e.timeStamp,{type:'move',x:x*scale,y:-y*scale,sprint:outer});
+    push(e.timeStamp,{type:'move',x:x*scale,y:-y*scale,sprint:outer});
     stick.classList.toggle('sprint', outer);
     thumb.style.transform = `translate(${x * scale * radius}px,${y * scale * radius}px)`;
   };
@@ -154,36 +135,16 @@ export function controls(canvas: HTMLCanvasElement, player: Player, reset: () =>
   const endMove = (e: PointerEvent) => {
     if (e.pointerId !== move) return;
     clearStick();
-    queue.push(e.timeStamp,{type:'move',x:0,y:0,sprint:false});
+    push(e.timeStamp,{type:'move',x:0,y:0,sprint:false});
   };
   stick.addEventListener('pointerup', endMove);
   stick.addEventListener('pointercancel', endMove);
   stick.addEventListener('lostpointercapture', endMove);
-  function apply(event:Control, time:number) {
-    switch (event.type) {
-      case 'key': if (event.down) keys.add(event.code); else keys.delete(event.code); break;
-      case 'jump': jump = true; break;
-      case 'move': sx = event.x; sy = event.y; sprint = event.sprint; break;
-      case 'turn': turn(event.source,event.x,event.y,event.dx,event.dy,time); break;
-    }
-  }
-  // 仅渲染预览未到物理步的指针增量，不将未来的转角写回玩家和落锤射线。
+  // 只预览尚未被物理步消费的转角，避免回传姿态和本帧鼠标位移重复叠加。
   function view() {
     const pose = {yaw:player.yaw,pitch:player.pitch};
-    for (const {value} of queue.pending) {
-      if (value.type === 'turn') rotate(pose,value.dx,value.dy);
-    }
+    for (const turn of pending.values()) rotate(pose,turn.dx,turn.dy);
     return pose;
   }
-  function step(dt: number, walk: (p: Player, x: number, z: number, distance: number, jump: boolean, dt: number) => void,
-                time:number) {
-    queue.consume(time,apply);
-    const axis = (a: string, b: string) => Number(keys.has(a)) - Number(keys.has(b));
-    const x = axis('ArrowRight', 'ArrowLeft'), y = axis('ArrowDown', 'ArrowUp');
-    turn('keyboard', x, y, x * dt * 1.9, y * dt * 1.45, time);
-    const speed = sprint || keys.has('ShiftLeft') || keys.has('ShiftRight') ? 6 : 3.5;
-    walk(player, sx + axis('KeyD', 'KeyA'), sy + axis('KeyW', 'KeyS'), dt * speed, jump, dt);
-    jump = false;
-  }
-  return {step, clear, enabled, view};
+  return {clear,enabled,view,turned:(id:number)=>pending.delete(id)};
 }

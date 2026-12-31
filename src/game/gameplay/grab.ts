@@ -1,5 +1,4 @@
-import { Vector3, type Scene } from 'three/webgpu';
-import { createBlade } from '../rendering/blade';
+import { Matrix4, Quaternion, Vector3 } from 'three/webgpu';
 import { createSignPhysics } from '../physics/sign';
 import { createRubble } from '../physics/rubble';
 import { resolveTarget } from './target.ts';
@@ -7,20 +6,24 @@ import type { WorldState } from '../world/state';
 import {isSample} from '../city/types.ts';
 import {bladePart} from '../world/blade.ts';
 
-export async function setupGrip(scene: Scene, world: WorldState, impact: Parameters<typeof createRubble>[2],
+export async function setupGrip(world: WorldState, impact: Parameters<typeof createRubble>[2],
                                 emit:Parameters<typeof createRubble>[3]) {
   const {parts, objects} = world.blueprint;
   const physics = await createSignPhysics(parts, objects,world.blueprint.yard?.limit,world.blueprint.city,
     isSample(world.blueprint.city?.layout));
   const rubble = createRubble(world,physics.world,impact,emit,physics.fixedId);
-  const sign = parts.some(p=>p.id===bladePart.id) ? createBlade(scene) : undefined;
+  const sign = parts.some(p=>p.id===bladePart.id);
   const id = bladePart.id;
   const initial = physics.snapshot();
   let started = -1;
   const target = new Vector3();
   function sync() {
     world.sign = physics.snapshot();
-    sign?.sync(world.sign,world.sign.detached || (!world.missing.has(id) && !world.remnants.has(id)));
+  }
+  function bladeTransform() {
+    const p=world.sign;
+    return new Matrix4().compose(new Vector3(p.x,p.y,p.z),new Quaternion(p.qx,p.qy,p.qz,p.qw),new Vector3(1,1,1))
+      .multiply(new Matrix4().makeTranslation(-bladePart.x,-bladePart.y,-bladePart.z));
   }
   sync();
   function detach() {
@@ -31,7 +34,7 @@ export async function setupGrip(scene: Scene, world: WorldState, impact: Paramet
   // 完整侧招可整块提起。首次切削已脱落的灯牌时，按当前姿态和速度交给通用残骸系统。
   function fragmentBlade() {
     const boxes = world.remnants.get(id) ?? [bladePart];
-    const transform = sign!.transform();
+    const transform = bladeTransform();
     if (world.sign.detached) rubble.wakeBlade(transform);
     const {velocity,spin} = physics.takeBlade();
     if (!world.missing.has(id)) detach();
@@ -65,7 +68,7 @@ export async function setupGrip(scene: Scene, world: WorldState, impact: Paramet
       const picked = resolveTarget(world,rubble,origin,dir,2);
       if (picked?.allowed && picked.kind !== 'debris') {
         if (world.sign.detached) {
-          rubble.wakeBlade(sign!.transform());
+          rubble.wakeBlade(bladeTransform());
           physics.grab();
         }
         else detachMounted(true);

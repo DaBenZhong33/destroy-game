@@ -22,8 +22,5 @@ export function createBlade(scene: T.Scene) {
       blade.quaternion.set(p.qx, p.qy, p.qz, p.qw);
       blade.updateMatrixWorld();
     },
-    transform() {
-      return blade.matrixWorld.clone().multiply(new T.Matrix4().makeTranslation(-bladePart.x,-bladePart.y,-bladePart.z));
-    },
   };
 }

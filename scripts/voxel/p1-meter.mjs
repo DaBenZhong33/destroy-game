@@ -10,7 +10,7 @@ const scopes={
   'materialRules.ts':{materialImpact:'damage',fractureByMaterial:'damage'},
 }
 export default {name:'p1',setup(build){
-  build.onLoad({filter:/[\\/](sign|rubble|connectivity|materialRules|main)\.ts$/},async ({path})=>{
+  build.onLoad({filter:/[\\/](sign|rubble|connectivity|materialRules|main|simulation)\.ts$/},async ({path})=>{
     let contents=await readFile(path,'utf8')
     const labels=scopes[basename(path)]
     if(labels){
@@ -31,11 +31,15 @@ export default {name:'p1',setup(build){
       const before='const before = world.sign;'
       const after='world.tick++;'
       const render='if (!inspect) requestAnimationFrame(frame);'
-      if(![before,after,render].every(s=>contents.includes(s)))throw Error('缺少实时采样位置')
-      contents=`import '../../../scripts/voxel/p3-probe.mjs';\n`+contents
-        .replace(before,`if(globalThis.p3.before(world,grip,building,view.parts,walk)) redraw=true;\n`+before)
-        .replace(after,after+'globalThis.p3.after(world,grip);')
-        .replace(render,'globalThis.p3Frame?.(now,world.tick,timings.render);'+render)
+      if(basename(path)==='simulation.ts'){
+        if(![before,after].every(s=>contents.includes(s)))throw Error('缺少实时采样位置')
+        contents=`import '../../../scripts/voxel/p3-probe.mjs';\n`+contents
+          .replace(before,`if(globalThis.p3.before(world,grip,building,view.parts,walk)) redraw=true;\n`+before)
+          .replace(after,after+'globalThis.p3.after(world,grip);')
+      }else{
+        if(!contents.includes(render))throw Error('缺少绘制采样位置')
+        contents=contents.replace(render,'globalThis.p3Frame?.(now,world.tick,timings.render);'+render)
+      }
     }else if(contents.includes('materialStrike:')){
       contents=contents.replace('materialStrike: (id:string)',`
         release(id:string,x:number,y:number,z:number,speed:number){

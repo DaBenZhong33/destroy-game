@@ -5,6 +5,7 @@ import {locomotion} from '../src/game/gameplay/locomotion.ts';
 import {spawn} from '../src/game/gameplay/walk.ts';
 import {strokes} from '../src/game/gameplay/stroke.ts';
 import {controls} from '../src/game/ui/controls.ts';
+import {motionCommands,toolCommands} from '../src/game/gameplay/commands.ts';
 import {actions} from '../src/game/ui/actions.ts';
 
 // 只替代浏览器表面。事件处理、时钟、碰撞、翻越和落锤均使用游戏代码。
@@ -27,8 +28,15 @@ function replay(hz, events, platform = false) {
     [{id:'step',x:0,y:.5,z:-1.4,width:4,height:1,depth:2}] : []);
   const hits = [], track = [];
   const stroke = strokes(()=>{},(area,single)=>hits.push({tick:track.length,yaw:player.yaw,area,single}));
-  const input = controls(canvas, player, ()=>{}, ()=>{ action.cancel(); walk.cancel(); });
-  const action = actions(canvas, stroke.reset, input.enabled);
+  const action = toolCommands(stroke.reset);
+  const input = motionCommands(player,undefined,id=>ui.turned(id));
+  const ui = controls(canvas, player, ()=>{}, (reason,time)=>{
+    resetWheel();
+    input.clear(reason,time);
+    action.cancel();
+    walk.cancel();
+  },(time,event)=>input.push(time,structuredClone(event)));
+  const resetWheel = actions(canvas,(time,event)=>action.push(time,structuredClone(event)),ui.enabled);
   const clock = fixedClock(()=>0);
   let index = 0;
   for (let frame = 1; frame <= hz; frame++) {
@@ -110,3 +118,35 @@ test('在下一步之前主动解锁保留回正转角，但清除未开始的�
     assert.equal(result.track.at(-1).yaw,0);
   }
 });
+
+test('补步只确认到期转角，暂停清除未消费的转向、跳跃与移动',()=>{
+  const pose={yaw:0,pitch:0},ids=[],steps=[]
+  const input=motionCommands(pose,undefined,id=>ids.push(id))
+  const walk=(_,x,z,distance,jump)=>steps.push({x,z,jump})
+  input.push(30,{type:'turn',id:2,dx:.3,dy:.1})
+  input.push(10,{type:'turn',id:1,dx:.5,dy:.1})
+  input.push(19,{type:'key',code:'KeyW',down:true})
+  input.push(20,{type:'jump'})
+  input.step(1/60,walk,15)
+  input.clear('beforetoggle',22)
+  input.step(1/60,walk,45)
+  assert.deepEqual(ids,[1])
+  assert.deepEqual(pose,{yaw:-.5,pitch:-.1})
+  assert.deepEqual(steps,[{x:0,z:0,jump:false},{x:0,z:0,jump:false}])
+})
+
+test('同一步换挡取消旧手势，迟到的松手不会抢走新工具',()=>{
+  let count=0
+  const actions=toolCommands(()=>count++)
+  actions.push(10,{type:'press',source:3})
+  actions.push(11,{type:'wheel',direction:1})
+  actions.push(11,{type:'press',source:'key'})
+  actions.push(12,{type:'stop',source:3})
+  actions.step(12)
+  assert.deepEqual(actions.state,{tool:1,active:true,pressed:true,single:false})
+  actions.push(14,{type:'select',index:0})
+  actions.cancel()
+  actions.step(22)
+  assert.equal(count,2)
+  assert.deepEqual(actions.state,{tool:1,active:false,pressed:false,single:false})
+})
