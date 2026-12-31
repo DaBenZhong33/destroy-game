@@ -12,7 +12,7 @@
 | 日常合并前 | `npm.cmd test` | 类型检查、单文件构建、单测、离线基础操作、部件抽测、店面、室内及上层窗回归全部通过 |
 | 发布、换地图、改物理或存档时 | `npm.cmd run test:release` | 包含日常测试，再跑窗户、连续输入、残骸、碎片、坍塌、续玩、街道、切削深度、模型工坊和渲染回退 |
 
-P3 多线程专项运行 `node scripts/voxel/p3-live.mjs`，六场景实击运行 `node scripts/voxel/p3-scenes.mjs`。使用最新离线预览，在 WebGPU 和 WebGL 2 下验证物理线程忙时的视角和换挡、补步、暂停、重建与场景切换。实时性能三轮在独立测试构建中运行，命令、取样与基线见 [P3](docs/nyc/p3.md)。直接访问刚体或冻结送帧的旧检查显式使用同步模式。
+P3 多线程专项运行 `node scripts/voxel/p3-live.mjs`，六场景实击运行 `node scripts/voxel/p3-scenes.mjs`。使用最新离线预览，在 WebGPU 和 WebGL 2 下验证物理线程忙时的视角和换挡、补步、暂停、重建与场景切换。实时性能三轮在独立测试构建中运行，另用 `node scripts/voxel/p3-stall.mjs` 检查主线程阻塞时的物理进度和恢复后的显示归属，命令、取样与基线见 [P3](docs/nyc/p3.md)。直接访问刚体或冻结送帧的旧检查显式使用同步模式。
 
 测试在独立的浏览器上下文中运行。浏览器用例串行执行，避免争抢显卡。基础检查失败立即停止；专项失败会列出复测命令并返回非零状态。先确认预览是最新构建，再运行单个脚本。截图在 `checks/` 对应目录。
 
@@ -24,17 +24,17 @@ P3 多线程专项运行 `node scripts/voxel/p3-live.mjs`，六场景实击运�
 | 固定样本室内 | 20 栋编号、入口、家具正面与楼梯往返；127667 隔墙、饰面、挂画、玻璃、失托与残骸复击 | check-interior-entry、check-interior-strike |
 | 实楼上层窗 | 普通窗、玻璃立面二层和十四层的双向透视；安全室内站位击穿玻璃后命中真实陈设，固定余料与重建 | check-upper-windows；upper-windows、interior-daylight 单测 |
 | 红色侧灯牌 | 挂墙和旧档翻转落地后连续锤击；精凿未击穿时路面不受损；其他字母保留；读档续凿、提起残件、共振波及路面、重建 | check-blade |
-| 近件遮挡 | 墙后灯牌不提示夹取，精凿四层贯通后才能直接击中；共振以墙面为中心波及后方，范围外邻窗不变 | check-occlusion |
+| 近件遮挡 | 墙后灯牌不提示夹取，20 厘米实墙按 10 厘米格距精凿两层贯通后才能直接击中。共振以墙面为中心波及后方，范围外邻窗不变。整牌与残骸不重复计量 | check-occlusion，追加 `--sync` 对照同步路径 |
 | 运动中落锤 | 真实摘牌、空中连续命中整牌与残骸，核对落锤步的局部坐标、余量和碰撞盒，再落地、搬运、备份、重开续拆 | check-moving |
 | 多次恢复 | 检查两处切口、邻片、失托中重建、手动恢复、重开及十次重建后的姿态、碰撞和像素；另用单测验证 240 体、480 盒 | check-endurance |
 | 侧招与雨棚 | 摘下整牌，撞破真实布面；不得有隐藏玻璃支撑；重开后缺口和姿态一致 | check-preview、check-continuation |
 | 店招、斜雨棚 | 正面、斜侧和侧墙视角；命中点发生变化，未受击文字及棚边保留；不加厚、不遮窗 | check-shop-signs、check-awning |
 | 门窗、墙体、路面、车辆、树木 | 单格、浅坑、打通、落地、再拆、重建；检查相邻目标和实际通行性 | check-windows、check-depth、check-street |
-| 地面最高破坏难度 | 同厚度锤击、精凿和共振对比金属；马路固定机位共振首击浅坑、备份重开、累计四击挖到基底、扩宽后步行入坑与重建 | [切削单测](tests/fracture.test.mjs)、check-street |
+| 地面最高破坏难度 | 同厚度锤击、精凿和共振对比金属。马路固定机位共振每次挖深 10 厘米，三击到基底，再击不穿底，扩宽后步行入坑与重建 | [切削单测](tests/fracture.test.mjs)、check-street |
 | 原街角碎片、坍塌 | 支撑被切断后掉落，保留部分不凭空消失；残骸停稳、搬运和再次切削 | check-chips、check-collapse、check-rubble |
 | 输入、工坊、兼容性 | 长按、松开和取消；导入及改材质；渲染回退和失败提示 | check-strokes、check-workshop、check-fallback |
 | 20 栋实楼导览 | 离线往返原街角，按登记表核对实楼位置与高度，双后端桌面和竖屏逐面前往 24 处导览点 | check-sample |
-| [实楼局部破坏](docs/nyc/destruction.md) | 逐栋登记、逐件精凿；双后端桌面和竖屏实击砖墙、橱窗、玻璃塔和二层宽窗，检查失托、重建、重开续拆及原街角双向存档隔离 | check-parts --sample、check-sample-damage |
+| [实楼局部破坏](docs/nyc/destruction.md) | 逐栋登记、逐件精凿。双后端桌面和竖屏实击砖墙、橱窗、玻璃塔和二层宽窗，检查穿窗射程、失托、续拆、重建及原街角双向切换隔离 | check-parts --sample、check-sample-damage |
 | [转角墙体](docs/milestones/V2.9.md#缺陷回归) | 同楼直角无重复墙料、无空缝，两面精凿同一角柱，贯穿后不能多出一层墙；复查旧布局拒绝 | [实楼单测](tests/nyc-sample.test.mjs)、check-sample-damage |
 | [模板街景](docs/nyc/streetscape.md) | 四段稳定重算、定制优先、33 个店铺入口、两条街步行通过路口、全量街具隔离抽测；两后端桌面实击两种灯杆、失托、重开续拆与跨布局拒档 | streetscape.test、props.test、check-sample、check-parts --sample、check-streetscape |
 | [实楼坍塌](docs/nyc/collapse/README.md) | 20 栋逐一从完好做局部和整楼路线；核对真实命中、全程逐步限速与抬升上限、逐层残留和实际触底链、接触归因、通行、停稳净空、手动备份、导出、复击及重建槽。另验整楼纯失托、无接触、搬运和运动中重建 | `node scripts/nyc/collapse.mjs` 单独串行运行；nyc-collapse、nyc-impact、nyc-grounding、nyc-high-save、locomotion、sample-debris 单测 |

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
 import {PNG} from 'pngjs';
+import {pitch} from '../src/game/engine/pitch.ts';
+import {bedrock} from '../src/game/destruction/assemblies.ts';
 
 const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || 'chrome'});
 async function run(width,height) {
@@ -101,20 +103,21 @@ async function run(width,height) {
     await strike();
     assert.ok((await hits('road/')).length);
     const shallow = await ground();
-    assert.ok(shallow<0 && shallow>=-.1,'共振首击应只留下浅坑：'+shallow);
+    assert.ok(Math.abs(shallow+pitch)<1e-6,'共振首击应只凿入一格：'+shallow);
     await wait(75);
     changed(street,await shot('shallow'));
-    assert.equal(await ground(),shallow,'重开后路坑深度改变');
+    assert.equal(await ground(),shallow,'等待后路坑深度改变');
     await page.keyboard.press('2');
-    let depth = shallow;
-    for (let count=2;count<=4;count++) {
+    const layers = Math.round(-bedrock/pitch);
+    for (let count=2;count<=layers;count++) {
       await strike();
-      const next = await ground();
-      assert.ok(next<depth,'未在坑底继续挖深：'+next);
-      depth = next;
+      const depth = await ground();
+      assert.ok(Math.abs(depth+count*pitch)<1e-6,'未在坑底继续挖深：'+depth);
     }
-    assert.equal(depth,-.3);
-    console.log(width,'共振首击坑深（米）',-shallow,'四击到达基底');
+    assert.equal(await ground(),bedrock);
+    await strike();
+    assert.equal(await ground(),bedrock,'共振穿过了基底');
+    console.log(width,'共振首击坑深（米）',-shallow,layers,'击到达基底，再击未穿底');
     await wait(75);
     await shot('crater');
     // 中心穿透不等于整个脚印都能落地。后退 60 厘米，沿近侧坑沿继续扩挖。

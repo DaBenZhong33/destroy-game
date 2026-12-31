@@ -59,19 +59,39 @@ try{
     await ready()
     // 物理线程忙时仍能操作视角和换挡。只阻塞测试线程一次，结束后核对实际补步。
     const [worker]=page.workers()
-    const initial=await page.evaluate(()=>({tick:preview.tick,t:performance.now()}))
+    await page.mouse.move(640,360)
+    await page.mouse.down({button:'middle'})
+    const initial=await page.evaluate(async()=>{
+      // 首显和阻塞期间的响应分开记录。输入从画面开始连续绘制后发出。
+      const start=performance.now()
+      let last=start,longest=0,steady=0
+      while(steady<10){
+        await new Promise(resolve=>requestAnimationFrame(resolve))
+        const now=performance.now()
+        longest=Math.max(longest,now-last)
+        steady=now-last<50?steady+1:0
+        last=now
+        if(now-start>15000)throw Error('未连续绘制十帧')
+      }
+      const observe=()=>{
+        const yaw=preview.viewAngles().yaw-preview.player.yaw
+        if(document.querySelector('[data-tool="1"]').getAttribute('aria-pressed')==='true' && Math.abs(yaw+.132)<1e-6)
+          window.feedback={t:performance.now(),yaw}
+        else requestAnimationFrame(observe)
+      }
+      requestAnimationFrame(observe)
+      return {tick:preview.tick,t:last,wait:last-start,longest}
+    })
     const busy=worker.evaluate(()=>{
       const start=performance.now()
       while(performance.now()<start+400){}
       return {start:performance.timeOrigin+start,end:performance.timeOrigin+performance.now()}
     })
     await page.keyboard.press('Digit2')
-    await page.mouse.move(640,360)
-    await page.mouse.down({button:'middle'})
     await page.mouse.move(700,360)
     await page.mouse.up({button:'middle'})
-    await page.waitForFunction(()=>document.querySelector('[data-tool="1"]').getAttribute('aria-pressed')==='true')
-    const feedback=await page.evaluate(()=>({t:performance.now(),yaw:preview.viewAngles().yaw-preview.player.yaw}))
+    await page.waitForFunction(()=>window.feedback?.t,null,{timeout:5000})
+    const feedback=await page.evaluate(()=>window.feedback)
     const block=await busy
     const origin=await page.evaluate(()=>performance.timeOrigin)
     console.log(backend,'阻塞起止、反馈、转角',block.start-origin-initial.t,block.end-origin-initial.t,feedback.t-initial.t,feedback.yaw)
@@ -155,7 +175,7 @@ try{
     const returned=await state()
     assert(!returned.cuts&&!returned.missing&&!returned.chips&&!returned.bodies)
     assert.deepEqual(errors,[])
-    const report={backend,feedbackMs:feedback.t-initial.t,caught,pauseTick:stopped.tick,
+    const report={backend,settleMs:initial.wait,longestStartMs:initial.longest,feedbackMs:feedback.t-initial.t,caught,pauseTick:stopped.tick,
       resumedTick:resumed.tick,resetTick:reset.tick,epochs:clean.epoch,sampleTick:sample.tick,returnTick:returned.tick}
     reports.push(report)
     console.log(report)

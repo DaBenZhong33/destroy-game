@@ -53,6 +53,8 @@ export class WorldState<D extends VisibleDebris = Debris> {
   readonly buildingLoads = new Map<string,ReturnType<typeof traceBuilding>>();
   readonly debris = new Set<D>();
   readonly materialStates = new Map<string,MaterialState>();
+  // 仅跨线程投影订阅。合并多个物理步时，每个固定件只需发送最终状态。
+  fixedChanges?: Set<string>;
   surfaces: readonly ApartmentPart[];
   readonly surfaceIndex: SurfaceIndex;
   surfaceRevision = 0;
@@ -132,10 +134,15 @@ export class WorldState<D extends VisibleDebris = Debris> {
   }
   refreshSurfaces(ids:Iterable<string>) {
     this.surfaceRevision++;
+    if (this.fixedChanges) {
+      ids = Array.from(ids);
+      for (const id of ids) this.fixedChanges.add(id);
+    }
     this.surfaceIndex.invalidate(ids);
     this.surfaces=this.surfaceIndex.snapshot();
   }
   reset(withLoads=true) {
+    this.fixedChanges?.clear();
     this.surfaceIndex.invalidate(this.missing);
     this.surfaceIndex.invalidate(this.remnants.keys());
     this.marks.clear();

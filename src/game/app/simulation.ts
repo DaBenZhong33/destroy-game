@@ -61,7 +61,8 @@ export async function simulation(world:WorldState,view:SimulationView,tools:Tool
   function rebuild(landing?:Partial<typeof player>) {
     if (checking) {
       strike.lastSwing=strike.lastStrike=undefined;
-      Object.assign(world,strike);
+      Reflect.deleteProperty(world,'lastSwing');
+      Reflect.deleteProperty(world,'lastStrike');
     }
     impacts.length = 0;
     track.length = 0;

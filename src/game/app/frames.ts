@@ -13,23 +13,16 @@ const stride=20; // 编号、质心和原始矩阵。保留双精度，避免远
 // 每次发包都以最后发出的集合为基准。跳过中间显示帧时仍可完整恢复最终的盒归属。
 export function encodeGeometry(world:WorldState) {
   const seen = new Map<number,number>();
-  const fixed = new Map<string,Part[]|undefined>();
-  const missing = new Set<string>();
-  let revision=-1;
+  const changed = new Set([...world.remnants.keys(),...world.missing,...world.cuts.keys(),
+    ...world.materialStates.keys(),...world.supports.retained.keys()]);
+  world.fixedChanges=changed;
   return () => {
     const packet:Geometry={fixed:[],added:[],removed:[],poses:new Float64Array(world.debris.size*stride)};
-    if (revision!==world.surfaceRevision) {
-      revision=world.surfaceRevision;
-      const ids=new Set([...world.remnants.keys(),...world.missing]);
-      for (const id of ids) {
-        const boxes=world.remnants.get(id),gone=world.missing.has(id);
-        if (fixed.has(id) && fixed.get(id)===boxes && missing.has(id)===gone) continue;
-        fixed.set(id,boxes);
-        if (gone) missing.add(id);
-        packet.fixed.push({id,boxes,missing:gone,cuts:world.cuts.get(id),
-          retained:world.supports.retained.has(id),material:world.materialStates.get(id)});
-      }
+    for (const id of changed) {
+      packet.fixed.push({id,boxes:world.remnants.get(id),missing:world.missing.has(id),cuts:world.cuts.get(id),
+        retained:world.supports.retained.has(id),material:world.materialStates.get(id)});
     }
+    changed.clear();
     const alive = new Set<number>();
     let index=0;
     for (const d of world.debris) {
@@ -66,8 +59,8 @@ export function decodeGeometry(world:VisibleWorld,parts:ReadonlyMap<string,Part>
         // 初始轮廓在显示层按引用区分，跨线程复制后要重新指回本地蓝图。
         const profile=parts.get(id)?.profile;
         world.remnants.set(id,(!cuts && !retained && profile) || boxes);
-        if (retained) world.supports.retained.set(id,boxes);
       }
+      if (retained) world.supports.retained.set(id,boxes??[]);
       if (cuts) world.cuts.set(id,cuts);
       if (material) world.materialStates.set(id,material);
     }

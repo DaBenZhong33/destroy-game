@@ -60,7 +60,8 @@ try{
     await ticks(20)
     assert(Math.abs(await volume(target.id)-before)<1e-9,scene+' 重建后材料不一致')
     assert(await page.evaluate(()=>!preview.cuts.size && !preview.stats().voxels &&
-      !preview.missing.size && !preview.debris.size && !preview.lastStrike))
+      !preview.missing.size && !preview.debris.size &&
+      !Object.hasOwn(preview,'lastStrike') && !Object.hasOwn(preview,'lastSwing')))
     assert.deepEqual(errors,[])
     const result={scene,layout,id:hit.id,before,after,...stats}
     console.log(JSON.stringify(result))

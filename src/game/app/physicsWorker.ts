@@ -30,7 +30,7 @@ async function start({blueprint,origin,checking,landing}:Init) {
   // 一次只允许一份未确认的显示结果。等待绘制时继续计算，合并姿态但保留各步输入确认和特效。
   function publish(full=false) {
     if (!full && (waiting || paused || !dirty)) return;
-    const geometry=full || redraw ? encode() : undefined;
+    const geometry=full || redraw || world.fixedChanges?.size ? encode() : undefined;
     const {lastStrike,lastSwing}=sim.strike;
     const message:Frame={kind:'frame',epoch,stepTime,seq:++seq,position,full,tick:world.tick,player:world.player,
       eye:sim.eye,sign:world.sign,buttons:sim.buttons,held:sim.grip.rubble.held,turned,geometry,shadow,events,

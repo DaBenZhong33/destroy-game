@@ -120,7 +120,8 @@ export async function physicsThread(source:string,world:VisibleWorld,view:Simula
     view.effects.reset();
     impacts.length=0;
     lastSwing=undefined;
-    Object.assign(world,{lastSwing:undefined,lastStrike:undefined});
+    Reflect.deleteProperty(world,'lastSwing');
+    Reflect.deleteProperty(world,'lastStrike');
     decoder.clear();
     world.reset(false);
     for (const [id,boxes] of initialFixed) world.remnants.set(id,boxes);

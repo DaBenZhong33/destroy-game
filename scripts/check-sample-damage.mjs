@@ -163,11 +163,17 @@ async function run({page,ready,press,check,name},touch) {
   await aim(-4.6,10,-.54)
   await shot('失托')
   await aim(-5.7,18.34)
-  assert.equal(await page.evaluate(()=>preview.target()),null,'读档后窗洞重新封闭')
+  const inside=await page.evaluate(()=>preview.target())
+  assert.match(inside?.id,/^orchard-interior-lab-\d+\/b719052-v1\/1\/room\/3\/wall\/1$/,'共振器未穿过橱窗瞄到室内隔墙')
+  assert.ok(inside.allowed && Math.abs(inside.distance-6.987)<1e-5,'室内隔墙命中距离异常')
+  if(touch)await press('[data-tool="0"]')
+  else await page.keyboard.press('Digit1')
+  await ticks(4)
+  assert.equal(await page.evaluate(()=>preview.target()),null,'锤子在窗洞处仍有遮挡')
   await faceWall()
-  await damage(wall,pane,'读档续拆',2)
+  await damage(wall,pane,'砖墙续拆',2)
   assert.equal(await page.evaluate(()=>preview.target()),null,'续拆后墙洞仍有遮挡')
-  // 按恢复后的刚体姿态瞄准最大残片，不能沿用失托前的墙上坐标。
+  // 按落地后的刚体姿态瞄准最大残片，不能沿用失托前的墙上坐标。
   const point=await page.evaluate(id=>{
     const size=b=>b.width*b.height*b.depth
     const [{d,box}]=[...preview.debris].flatMap(d=>d.boxes.filter(b=>b.id===id).map(box=>({d,box})))
@@ -178,7 +184,7 @@ async function run({page,ready,press,check,name},touch) {
   const loose=await volume(rail,true)
   await strike(rail,'debris')
   const left=await volume(rail,true)
-  assert(left<loose,'恢复后落地残件无法继续拆除')
+  assert(left<loose,'落地残件无法继续拆除')
   console.log(name,'落地饰条续拆',loose.toFixed(5),left.toFixed(5))
   await page.keyboard.press('KeyR')
   compare(await state(page),pristine)

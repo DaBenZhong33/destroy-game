@@ -133,19 +133,29 @@ async function play(page) {
   const distance = Math.hypot(end.x-start.x,end.y-start.y,end.z-start.z);
   assert.ok(distance > 1, '夹爪没有搬离残块：'+await piece.evaluate(d=>d.boxes[0].id)+' '+distance);
   console.log('夹取并搬动', await piece.evaluate(d => d.boxes[0].id), distance.toFixed(2), '米');
+  // 松爪后目标仍在下落。把机位和按键放进同一物理步，避免浏览器通信耗时改变出手时机。
+  await holdFrames(page,{syncInput:true});
   await keyboard.up('KeyF');
-  await ticks(page, 2);
+  await page.evaluate(()=>window.advance(2));
   assert.equal(await page.evaluate(() => preview.stats().held), false);
   await keyboard.press('Digit2');
-  await piece.evaluate(d => {
+  const ids = await piece.evaluate(d => {
     const p = preview.player;
     const b = d.boxes.reduce((a,b) => a.width*a.height*a.depth > b.width*b.height*b.depth ? a : b);
     const c = d.center.clone().set(b.x,b.y,b.z).applyMatrix4(d.matrix);
     p.yaw = Math.atan2(p.x-c.x,p.z-c.z);
     p.pitch = Math.atan2(c.y-p.y-1.64,Math.hypot(c.x-p.x,c.z-p.z));
+    return d.boxes.map(b=>b.id);
   });
   await keyboard.press('KeyF');
-  await ticks(page, 3);
+  const hit = await page.evaluate(()=>{
+    const tick=preview.tick;
+    window.advance(3);
+    window.resumeFrames();
+    return {tick,actual:preview.lastStrike};
+  });
+  assert.equal(hit.actual?.tick,hit.tick,'共振没有在瞄准的物理步执行');
+  assert.ok(hit.actual.kind==='debris' && ids.includes(hit.actual.id),'共振未命中搬离的残块 '+JSON.stringify(hit));
   assert.equal(await piece.evaluate(d => preview.debris.has(d)), false, '搬离的残块未被继续破坏');
   await keyboard.press('KeyR');
   await ticks(page, 45);

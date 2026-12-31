@@ -19,6 +19,7 @@ async function check(page, touch) {
   await page.goto(url.href);
   await page.waitForSelector('canvas[data-ready=true]', {timeout: 60000});
   assert.equal(await canvas.getAttribute('data-backend'), backend);
+  assert.equal(await canvas.getAttribute('data-physics'),'worker');
   if (backend === 'webgpu') assert.equal(await canvas.getAttribute('data-fallback'), 'false');
 
   // 只摆机位。用页面真实的命中提示采样，避免轮询错过短短几帧的标记。
@@ -32,11 +33,15 @@ async function check(page, touch) {
       if (hit && !lit) {
         const blocked = preview.surfaces.some(b => b.id.startsWith('shell/east@') &&
           Math.abs(b.z-13.75) < b.depth/2 && Math.abs(b.y-1.79) < b.height/2);
-        contacts.push({tick:preview.tick, blocked, voxels:preview.stats().voxels});
+        contacts.push({tick:preview.lastSwing.tick, shown:preview.tick, blocked, voxels:preview.stats().voxels});
       }
       lit = hit;
     }).observe(reticle, {attributes:true, attributeFilter:['class']});
-    document.addEventListener('pointerdown', () => { window.pressedAt = preview.tick; });
+    // 输入发生时，屏幕上最后收到的步可能偏旧。按物理截止时间找到可消费本次按下的第一步。
+    document.addEventListener('pointerdown', e => {
+      const due = Math.ceil((e.timeStamp-preview.thread.stepTime)*60/1000);
+      window.pressedAt = preview.tick+Math.max(0,due-1);
+    });
   });
   await ticks(page, 30);
   const session = await page.context().newCDPSession(page);
@@ -59,8 +64,11 @@ async function check(page, touch) {
   async function hold() {
     await ticks(page, 24);
     await press();
-    await page.waitForFunction(() => contacts.length >= 2, null, {timeout:5000});
+    // 首击预摆三步。相隔 16 步的第二锤已起手时松开，让它完成，避免用绘制耗时控制长按。
+    await page.waitForFunction(() => contacts.length && preview.tick>=contacts[0].tick+14,
+      null, {timeout:5000,polling:5});
     await release();
+    await page.waitForFunction(() => contacts.length >= 2, null, {timeout:5000});
     await page.screenshot({path:path+'-hit.png'});
     await ticks(page, 30);
   }
@@ -77,9 +85,9 @@ async function check(page, touch) {
   assert.ok(contacts[0].voxels > 0 && contacts[1].voxels > contacts[0].voxels, '每次锤击都应产生新的体素散块');
   assert.equal(cuts.length, 2);
   assert.ok(Math.abs(cuts[0].x+7.65)<.001 && Math.abs(cuts[1].x+7.75)<.001, '追击应落在坑底');
-  // 每帧最多补六步，画面采样可能比实际命中晚五步。
-  const first = contacts[0].tick - pressedAt, interval = contacts[1].tick - contacts[0].tick;
-  assert.ok(first >= 4 && first <= 9 && Math.abs(interval - 16) <= 5, '预摆或连击间隔异常');
+  const first = contacts[0].tick - pressedAt + 1, interval = contacts[1].tick - contacts[0].tick;
+  assert.ok(first >= 4 && first <= 9, '预摆异常 '+JSON.stringify({contacts,pressedAt,first}));
+  assert.equal(interval,16,'连续两次真实落锤必须相隔 16 步');
   const after = await image('hole');
   let changed = 0;
   for (let y = height/2 - 60; y < height/2 + 60; y++) for (let x = width/2 - 60; x < width/2 + 60; x++) {
@@ -93,7 +101,7 @@ async function check(page, touch) {
   await ticks(page, 35);
   assert.equal(await count(), 2, '松手后仍在敲击');
   await press();
-  await page.waitForFunction(() => window.contacts.length === 3, null, {timeout:5000});
+  await page.waitForFunction(() => window.contacts.length === 3, null, {timeout:5000,polling:5});
   if (touch) await tap('touchCancel');
   else {
     await page.keyboard.press('KeyP');

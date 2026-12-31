@@ -40,6 +40,7 @@ export async function setupGrip(world: WorldState, impact: Parameters<typeof cre
     if (!world.missing.has(id)) detach();
     world.supports.retained.set(id,[]);
     world.remnants.set(id,[]);
+    world.fixedChanges?.add(id);
     sync();
     return rubble.spawn(boxes,0,velocity,spin,transform);
   }
@@ -91,7 +92,10 @@ export async function setupGrip(world: WorldState, impact: Parameters<typeof cre
     return {hits,moving:moving || (wasMoving && !rubble.stable()),collisions};
   }
   function restore(pose = initial) {
-    if (pose.detached) world.missing.add(id);
+    if (pose.detached && !world.missing.has(id)) {
+      world.missing.add(id);
+      world.refreshSurfaces([id]);
+    }
     physics.restore(pose, world.missing, world.remnants);
     sync();
   }

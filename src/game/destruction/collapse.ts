@@ -150,6 +150,7 @@ export function collapse(world: WorldState, view: View, grip: Awaited<ReturnType
     if (loss < 1e-9) {
       if (cut.thin && cut.single) {
         cuts.set(p.id,[...list,cut]);
+        world.fixedChanges?.add(p.id);
         return true;
       }
       return;
@@ -256,6 +257,7 @@ export function collapse(world: WorldState, view: View, grip: Awaited<ReturnType
     const state=world.materialStates.get(id) ?? createMaterialState([p]);
     materialImpact(state,speed,{x,y,z},[p]);
     world.materialStates.set(id,state);
+    world.fixedChanges?.add(id);
     const direction = new Vector3(p.x-x,p.y-y,p.z-z).normalize();
     const cut = chiselCut(p,{x,y,z},direction);
     const scale = Math.min(2.5,Math.sqrt(energy/threshold));
