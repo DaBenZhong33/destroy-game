@@ -37,28 +37,73 @@ function voxelShape(group,p){
   return R.ColliderDesc.voxels(coords,{x:p,y:p,z:p})
 }
 
+function velocityAt(piece,point,v){
+  return v.subVectors(point,piece.center).crossVectors(piece.spin,v).add(piece.velocity)
+}
+
+// 格心到局部质心的最远距离，再留一格覆盖体素角点及薄板凸包。
+function radius(piece,p){
+  const center=piece.body.localCom()
+  let r2=0
+  for(const c of piece.track.cells){
+    const dx=(c.x+.5)*p-center.x,dy=(c.y+.5)*p-center.y,dz=(c.z+.5)*p-center.z
+    r2=Math.max(r2,dx*dx+dy*dy+dz*dz)
+  }
+  return Math.sqrt(r2)+p
+}
+
+function recordImpact(contacts,piece,other,points){
+  let speed=0
+  for(const point of points)speed=Math.max(speed,point.speed)
+  if(speed>(contacts.get(piece)?.speed??0))contacts.set(piece,{other,speed,points})
+}
+
 const ready=R.init()
 export async function drop(cells,p,opts,observe){
   assertPitch(p)
   await ready
   // 堆叠碎块的穿地检查失败时，用更小的物理步长重新求解一次。
-  return simulateDrop(cells,p,opts,4,observe)??simulateDrop(cells,p,opts,2,observe)
+  return simulateDrop(cells,p,opts,false,observe)??simulateDrop(cells,p,opts,true,observe)
 }
 
-function simulateDrop(cells,p,opts,maxStride,observe){
-  const meter=observe&&{hz:240/maxStride,steps:0,events:0,pairs:0}
+function simulateDrop(cells,p,opts,retry,observe){
+  const meter=observe&&{steps:0,events:0,pairs:0}
   const world=new R.World({x:0,y:-9.81,z:0})
   const events=new R.EventQueue(true)
   const hz=240
+  const large=cells.length*p**3>=28
+  const mutual=opts.damage&&opts.mutual!==false
+  let maxStride=retry?2:4
   world.timestep=1/hz
-  const ground=world.createCollider(R.ColliderDesc.cuboid(120,.5,120).setTranslation(0,-.5,0)
+  const half=120
+  const ground=world.createCollider(R.ColliderDesc.cuboid(half,.5,half).setTranslation(0,-.5,0)
     .setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS))
   const live=new Map(),tracks=[]
   let impact=null
-  const duration=Math.ceil((Math.sqrt(2*opts.height/9.81)+4)*60)
+  const duration=Math.ceil((Math.sqrt(2*opts.height/9.81)+(observe?.seconds??4))*60)
   const offset=opts.height-cells.reduce((v,c)=>Math.min(v,c.y),Infinity)*p
 
   const breaks=[],bondDamage=[]
+  const first=new Vector3(),second=new Vector3()
+  function candidate(piece,other,tick){
+    if(tick<piece.eligible||piece.track.cells.length<2)return false
+    // 以本方步前质心为参考，接触点的相对速度至多再增加角速差乘扫过半径。
+    const speed=velocityAt(other,piece.center,first).sub(piece.velocity).length()
+    const threshold=piece.rule.threshold*Math.sqrt((piece.mass+other.mass)/other.mass)
+    if(speed>=threshold)return true
+    piece.radius??=radius(piece,p)
+    piece.sweep??=piece.radius+piece.body.worldCom(first).distanceTo(piece.center)
+    return (speed+second.subVectors(piece.spin,other.spin).length()*piece.sweep)*1.00001>=threshold
+  }
+  function sampleImpact(piece,other,local,normal,sign,points){
+    piece.rotation??=piece.body.rotation()
+    piece.translation??=piece.body.translation()
+    const point=new Vector3().copy(local).applyQuaternion(piece.rotation).add(piece.translation)
+    const relative=velocityAt(piece,point,first).sub(velocityAt(other,point,second))
+    point.speed=sign*relative.dot(normal)*Math.sqrt(other.mass/(piece.mass+other.mass))
+    if(point.speed>piece.rule.threshold)points.push(point)
+  }
+
   function spawn(group,tick,parent,incoming,priorRule){
     const desc=R.RigidBodyDesc.dynamic().setTranslation(0,offset,0)
     if(parent){
@@ -70,6 +115,7 @@ function simulateDrop(cells,p,opts,maxStride,observe){
     const approximate=parent&&group.length*p**3<28&&rule.kind!=='brick'
     const shape=approximate||rule.axis?hull(group,p,rule.axis):voxelShape(group,p)
     if(rule.kind==='brick')shape.setDensity(materials.brick.density)
+    // 单格和仅撞地组同样订阅，保持 Rapier 力事件顺序，排除无效查询放在回调内。
     const col=world.createCollider(shape.setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS),body)
     if(parent){
       // Re-solve the first ground impact on the pieces instead of stopping the entire tower.
@@ -81,7 +127,7 @@ function simulateDrop(cells,p,opts,maxStride,observe){
     }
     const track={cells:group,axis:rule.axis,step:Math.ceil(tick/4),frames:[]}
     tracks.push(track)
-    live.set(col.handle,{body,col,track,rule,eligible:parent?tick+rule.cooldown*hz:0})
+    live.set(col.handle,{body,col,track,rule,mass:body.mass(),eligible:parent?tick+rule.cooldown*hz:0})
   }
 
   try{
@@ -91,7 +137,7 @@ function simulateDrop(cells,p,opts,maxStride,observe){
     for(let tick=0;tick<duration*4;tick+=stride){
       if(impact&&tick%4===0){
         // 整楼首撞后的高速接触仍按小步长求解，回放保持每秒 60 帧。
-        stride=cells.length*p**3>=28&&tick/4-impact.step<6?1:maxStride
+        stride=large&&tick/4-impact.step<6?1:maxStride
         world.timestep=stride/hz
       }
       for(const piece of live.values()){
@@ -101,9 +147,10 @@ function simulateDrop(cells,p,opts,maxStride,observe){
           track.frames.push([t.x,t.y,t.z,q.x,q.y,q.z,q.w])
         }
         if(impact&&(!opts.damage||opts.mutual===false&&(track.cells.length<2||tick<piece.eligible)))continue
-        piece.velocity=body.linvel()
-        piece.spin=body.angvel()
-        piece.center=body.worldCom()
+        piece.velocity=body.linvel(piece.velocity)
+        piece.spin=body.angvel(piece.spin)
+        piece.center=body.worldCom(piece.center)
+        piece.rotation=piece.translation=piece.sweep=undefined
       }
       if(meter)meter.steps++
       world.step(events)
@@ -118,30 +165,29 @@ function simulateDrop(cells,p,opts,maxStride,observe){
               &&!contacts.has(target))contacts.set(target,{other:null,speed:0})
           return
         }
-        if(!opts.damage||opts.mutual===false)return
-        for(const [piece,other] of [[a,b],[b,a]]){
-          if(tick<piece.eligible||piece.track.cells.length<2)continue
-          const points=[]
-          if(meter)meter.pairs++
-          world.contactPair(piece.col,other.col,(m,flip)=>{
-            const normal=new Vector3().copy(m.normal()).multiplyScalar(flip?-1:1)
-            for(let j=0;j<m.numContacts();j++){
-              const local=flip?m.localContactPoint2(j):m.localContactPoint1(j)
-              const point=new Vector3().copy(local).applyQuaternion(piece.body.rotation()).add(piece.body.translation())
-              const velocityAt=obj=>new Vector3().copy(obj.spin).cross(point.clone().sub(obj.center)).add(obj.velocity)
-              const speed=velocityAt(piece).sub(velocityAt(other)).dot(normal)
-              point.speed=speed*Math.sqrt(other.body.mass()/(piece.body.mass()+other.body.mass()))
-              if(point.speed>piece.rule.threshold)points.push(point)
-            }
-          })
-          const speed=Math.max(0,...points.map(a=>a.speed))
-          if(speed>(contacts.get(piece)?.speed??0))contacts.set(piece,{other,speed,points})
-        }
+        if(!mutual)return
+        const left=candidate(a,b,tick)?[]:null
+        const right=candidate(b,a,tick)?[]:null
+        if(!left&&!right)return
+        if(meter)meter.pairs++
+        // 两侧共用一次流形查询，仍分别取本侧的接触点、质量比和破坏阈值。
+        world.contactPair(a.col,b.col,(m,flip)=>{
+          const normal=m.normal()
+          for(let j=0;j<m.numContacts();j++){
+            if(left)sampleImpact(a,b,flip?m.localContactPoint2(j):m.localContactPoint1(j),normal,flip?-1:1,left)
+            if(right)sampleImpact(b,a,flip?m.localContactPoint1(j):m.localContactPoint2(j),normal,flip?1:-1,right)
+          }
+        })
+        if(left?.length)recordImpact(contacts,a,b,left)
+        if(right?.length)recordImpact(contacts,b,a,right)
       })
       for(const [piece,event] of contacts){
         if(!piece||tick<piece.eligible)continue
         const {col,body,velocity,spin,center,track}=piece
         if(impact&&(!opts.damage||track.cells.length<2))continue
+        // 地面接触点在固定盒内。先保留事件次序，确认没有更强互撞后再过滤。
+        if(impact&&!event.other&&-velocity.y+Math.abs(spin.z)*(half+Math.abs(center.x))+
+          Math.abs(spin.x)*(half+Math.abs(center.z))<piece.rule.threshold)continue
         const points=event.points??[]
         if(meter&&!event.other)meter.pairs++
         if(!event.other)world.contactPair(ground,col,(m,flip)=>{
@@ -169,6 +215,8 @@ function simulateDrop(cells,p,opts,maxStride,observe){
           bondDamage.push({step:Math.ceil((tick+stride)/4),brick,mortar:lost.length-brick})
         }
         if(parts.length===1)continue
+        // 大体积首撞后若没有过半的主体，且互撞无法继续解开大块，直接细分堆叠步长。
+        if(large&&!mutual&&track.step===0&&parts.every(g=>g.length*2<=cells.length))maxStride=retry?1:2
         breaks.push({step:Math.ceil((tick+stride)/4),mutual:!!event.other,parts:parts.length,
           glass:piece.rule.glass,size:track.cells.length,
           rebarExposed:rebar?.exposed.length??0,rebarBroken:rebar?.broken.length??0})
@@ -195,9 +243,9 @@ function simulateDrop(cells,p,opts,maxStride,observe){
       }
     }
     if(unassigned.size||!Number.isFinite(bottom))throw Error('体素丢失或坐标无效')
-    if(meter)observe({...meter,bottom,deepest:deepest.cells.length,count:live.size,largest},live)
+    if(meter)observe.end({hz:hz/maxStride,...meter,bottom,deepest:deepest.cells.length,count:live.size,largest},live)
     if(bottom < -p){
-      if(maxStride===4)return null
+      if(!retry)return null
       throw Error('体素穿地：'+bottom)
     }
     return {tracks,duration,impact,remaining,top,largest,count:live.size,breaks,bondDamage}

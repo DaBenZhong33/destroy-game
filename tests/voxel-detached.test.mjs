@@ -41,3 +41,22 @@ test('小窗真实落地后独立分裂，低速和禁用损伤时保持完整',
     assert.equal(control.breaks.length,0)
   }
 })
+
+test('小窗过滤无效流形仍保留首撞、单格参与的互撞及仅撞地对照',async()=>{
+  // P2 优化前同一 192 格窗、Rapier 0.21 的分裂和查询计数。
+  for(const [height,mutual,count,splits,again,queries] of [
+    [.1,true,1,0,0,31],[10,true,149,86,61,12030],[10,false,99,36,0,3355],
+  ]){
+    const attempts=[]
+    const result=await drop(samplePane(),pitch,{...defaults,height,mutual},{end:m=>attempts.push(m)})
+    assert.equal(attempts.length,1)
+    const [meter]=attempts
+    assert(meter.pairs>0&&meter.pairs<queries)
+    assert(meter.bottom>=-pitch)
+    assert(Math.abs(result.impact.speed-Math.sqrt(19.62*height))<.1)
+    assert.equal(result.remaining,192)
+    assert.equal(result.count,count)
+    assert.equal(result.breaks.length,splits)
+    assert.equal(result.breaks.filter(b=>b.mutual).length,again)
+  }
+})

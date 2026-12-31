@@ -1,0 +1,628 @@
+{
+  "cpu": "Intel(R) Core(TM) i7-14700",
+  "node": "v24.18.0",
+  "pitch": 0.1,
+  "runs": [
+    {
+      "round": 1,
+      "group": "low",
+      "solve": 65.8497,
+      "starts": 1,
+      "pairs": 0,
+      "impacts": 0,
+      "splits": 0,
+      "bodies": 1,
+      "boxes": 1,
+      "volume": 0.288,
+      "penetrationMm": 0.11152,
+      "endMm": 0.111247,
+      "settled": 42,
+      "quietStep": 11,
+      "tailMm": 0
+    },
+    {
+      "round": 1,
+      "group": "offset",
+      "solve": 17.4308,
+      "starts": 16,
+      "pairs": 8,
+      "impacts": 3,
+      "splits": 1,
+      "bodies": 2,
+      "boxes": 12,
+      "volume": 1.232,
+      "penetrationMm": 1.481847,
+      "endMm": 0.147881,
+      "settled": 137,
+      "quietStep": 106,
+      "tailMm": 0
+    },
+    {
+      "round": 1,
+      "group": "stack",
+      "solve": 30.5768,
+      "starts": 61,
+      "pairs": 31,
+      "impacts": 4,
+      "splits": 0,
+      "bodies": 6,
+      "boxes": 36,
+      "volume": 1.728,
+      "penetrationMm": 0.198665,
+      "endMm": 0.082184,
+      "settled": 72,
+      "quietStep": 42,
+      "tailMm": 0
+    },
+    {
+      "round": 1,
+      "group": "one",
+      "ms": 391.8068,
+      "attempts": [
+        {
+          "hz": 60,
+          "steps": 370,
+          "events": 70,
+          "pairs": 1,
+          "bottom": 0.049947,
+          "deepest": 596447,
+          "count": 1,
+          "largest": 596447
+        }
+      ],
+      "duration": 268,
+      "first": 28,
+      "remaining": 596447,
+      "count": 1,
+      "largest": 596447,
+      "splits": 0,
+      "mutual": 0,
+      "quietStep": 47,
+      "tailMm": 0
+    },
+    {
+      "round": 1,
+      "group": "short",
+      "ms": 417.6096,
+      "attempts": [
+        {
+          "hz": 60,
+          "steps": 434,
+          "events": 95,
+          "pairs": 2,
+          "bottom": 0.049947,
+          "deepest": 596447,
+          "count": 1,
+          "largest": 596447
+        }
+      ],
+      "duration": 284,
+      "first": 44,
+      "remaining": 596447,
+      "count": 1,
+      "largest": 596447,
+      "splits": 0,
+      "mutual": 0,
+      "quietStep": 95,
+      "tailMm": 0
+    },
+    {
+      "round": 1,
+      "group": "full",
+      "ms": 9431.4351,
+      "attempts": [
+        {
+          "hz": 60,
+          "steps": 602,
+          "events": 267755,
+          "pairs": 22521,
+          "bottom": -0.05874,
+          "deepest": 2665,
+          "count": 1638,
+          "largest": 545156
+        }
+      ],
+      "duration": 326,
+      "first": 86,
+      "remaining": 596447,
+      "count": 1638,
+      "largest": 545156,
+      "splits": 1041,
+      "mutual": 776,
+      "quietStep": null,
+      "tailMm": 109.447824
+    },
+    {
+      "round": 1,
+      "group": "plain",
+      "ms": 8081.0384,
+      "attempts": [
+        {
+          "hz": 60,
+          "steps": 602,
+          "events": 344185,
+          "pairs": 26869,
+          "bottom": -0.032522,
+          "deepest": 6684,
+          "count": 2006,
+          "largest": 226875
+        }
+      ],
+      "duration": 326,
+      "first": 86,
+      "remaining": 596447,
+      "count": 2006,
+      "largest": 226875,
+      "splits": 1304,
+      "mutual": 1021,
+      "quietStep": null,
+      "tailMm": 217.848421
+    },
+    {
+      "round": 1,
+      "group": "ground",
+      "ms": 6446.8027,
+      "attempts": [
+        {
+          "hz": 60,
+          "steps": 602,
+          "events": 35240,
+          "pairs": 3086,
+          "bottom": -0.071473,
+          "deepest": 2665,
+          "count": 308,
+          "largest": 545156
+        }
+      ],
+      "duration": 326,
+      "first": 86,
+      "remaining": 596447,
+      "count": 308,
+      "largest": 545156,
+      "splits": 104,
+      "mutual": 0,
+      "quietStep": null,
+      "tailMm": 228.528979
+    },
+    {
+      "round": 1,
+      "group": "bothOff",
+      "ms": 5412.6797,
+      "attempts": [
+        {
+          "hz": 120,
+          "steps": 836,
+          "events": 119467,
+          "pairs": 18515,
+          "bottom": -0.021733,
+          "deepest": 2835,
+          "count": 479,
+          "largest": 226875
+        }
+      ],
+      "duration": 326,
+      "first": 86,
+      "remaining": 596447,
+      "count": 479,
+      "largest": 226875,
+      "splits": 177,
+      "mutual": 0,
+      "quietStep": null,
+      "tailMm": 194.219338
+    },
+    {
+      "round": 2,
+      "group": "low",
+      "solve": 0.9191,
+      "starts": 1,
+      "pairs": 0,
+      "impacts": 0,
+      "splits": 0,
+      "bodies": 1,
+      "boxes": 1,
+      "volume": 0.288,
+      "penetrationMm": 0.11152,
+      "endMm": 0.111247,
+      "settled": 42,
+      "quietStep": 11,
+      "tailMm": 0
+    },
+    {
+      "round": 2,
+      "group": "offset",
+      "solve": 7.7883,
+      "starts": 16,
+      "pairs": 8,
+      "impacts": 3,
+      "splits": 1,
+      "bodies": 2,
+      "boxes": 12,
+      "volume": 1.232,
+      "penetrationMm": 1.481847,
+      "endMm": 0.147881,
+      "settled": 137,
+      "quietStep": 106,
+      "tailMm": 0
+    },
+    {
+      "round": 2,
+      "group": "stack",
+      "solve": 20.768,
+      "starts": 61,
+      "pairs": 31,
+      "impacts": 4,
+      "splits": 0,
+      "bodies": 6,
+      "boxes": 36,
+      "volume": 1.728,
+      "penetrationMm": 0.198665,
+      "endMm": 0.082184,
+      "settled": 72,
+      "quietStep": 42,
+      "tailMm": 0
+    },
+    {
+      "round": 2,
+      "group": "one",
+      "ms": 290.9058,
+      "attempts": [
+        {
+          "hz": 60,
+          "steps": 370,
+          "events": 70,
+          "pairs": 1,
+          "bottom": 0.049947,
+          "deepest": 596447,
+          "count": 1,
+          "largest": 596447
+        }
+      ],
+      "duration": 268,
+      "first": 28,
+      "remaining": 596447,
+      "count": 1,
+      "largest": 596447,
+      "splits": 0,
+      "mutual": 0,
+      "quietStep": 47,
+      "tailMm": 0
+    },
+    {
+      "round": 2,
+      "group": "short",
+      "ms": 292.5625,
+      "attempts": [
+        {
+          "hz": 60,
+          "steps": 434,
+          "events": 95,
+          "pairs": 2,
+          "bottom": 0.049947,
+          "deepest": 596447,
+          "count": 1,
+          "largest": 596447
+        }
+      ],
+      "duration": 284,
+      "first": 44,
+      "remaining": 596447,
+      "count": 1,
+      "largest": 596447,
+      "splits": 0,
+      "mutual": 0,
+      "quietStep": 95,
+      "tailMm": 0
+    },
+    {
+      "round": 2,
+      "group": "full",
+      "ms": 7436.149,
+      "attempts": [
+        {
+          "hz": 60,
+          "steps": 602,
+          "events": 267755,
+          "pairs": 22521,
+          "bottom": -0.05874,
+          "deepest": 2665,
+          "count": 1638,
+          "largest": 545156
+        }
+      ],
+      "duration": 326,
+      "first": 86,
+      "remaining": 596447,
+      "count": 1638,
+      "largest": 545156,
+      "splits": 1041,
+      "mutual": 776,
+      "quietStep": null,
+      "tailMm": 109.447824
+    },
+    {
+      "round": 2,
+      "group": "plain",
+      "ms": 7146.0443,
+      "attempts": [
+        {
+          "hz": 60,
+          "steps": 602,
+          "events": 344185,
+          "pairs": 26869,
+          "bottom": -0.032522,
+          "deepest": 6684,
+          "count": 2006,
+          "largest": 226875
+        }
+      ],
+      "duration": 326,
+      "first": 86,
+      "remaining": 596447,
+      "count": 2006,
+      "largest": 226875,
+      "splits": 1304,
+      "mutual": 1021,
+      "quietStep": null,
+      "tailMm": 217.848421
+    },
+    {
+      "round": 2,
+      "group": "ground",
+      "ms": 6044.9284,
+      "attempts": [
+        {
+          "hz": 60,
+          "steps": 602,
+          "events": 35240,
+          "pairs": 3086,
+          "bottom": -0.071473,
+          "deepest": 2665,
+          "count": 308,
+          "largest": 545156
+        }
+      ],
+      "duration": 326,
+      "first": 86,
+      "remaining": 596447,
+      "count": 308,
+      "largest": 545156,
+      "splits": 104,
+      "mutual": 0,
+      "quietStep": null,
+      "tailMm": 228.528979
+    },
+    {
+      "round": 2,
+      "group": "bothOff",
+      "ms": 5439.887,
+      "attempts": [
+        {
+          "hz": 120,
+          "steps": 836,
+          "events": 119467,
+          "pairs": 18515,
+          "bottom": -0.021733,
+          "deepest": 2835,
+          "count": 479,
+          "largest": 226875
+        }
+      ],
+      "duration": 326,
+      "first": 86,
+      "remaining": 596447,
+      "count": 479,
+      "largest": 226875,
+      "splits": 177,
+      "mutual": 0,
+      "quietStep": null,
+      "tailMm": 194.219338
+    },
+    {
+      "round": 3,
+      "group": "low",
+      "solve": 0.947,
+      "starts": 1,
+      "pairs": 0,
+      "impacts": 0,
+      "splits": 0,
+      "bodies": 1,
+      "boxes": 1,
+      "volume": 0.288,
+      "penetrationMm": 0.11152,
+      "endMm": 0.111247,
+      "settled": 42,
+      "quietStep": 11,
+      "tailMm": 0
+    },
+    {
+      "round": 3,
+      "group": "offset",
+      "solve": 7.7861,
+      "starts": 16,
+      "pairs": 8,
+      "impacts": 3,
+      "splits": 1,
+      "bodies": 2,
+      "boxes": 12,
+      "volume": 1.232,
+      "penetrationMm": 1.481847,
+      "endMm": 0.147881,
+      "settled": 137,
+      "quietStep": 106,
+      "tailMm": 0
+    },
+    {
+      "round": 3,
+      "group": "stack",
+      "solve": 20.439,
+      "starts": 61,
+      "pairs": 31,
+      "impacts": 4,
+      "splits": 0,
+      "bodies": 6,
+      "boxes": 36,
+      "volume": 1.728,
+      "penetrationMm": 0.198665,
+      "endMm": 0.082184,
+      "settled": 72,
+      "quietStep": 42,
+      "tailMm": 0
+    },
+    {
+      "round": 3,
+      "group": "one",
+      "ms": 262.4661,
+      "attempts": [
+        {
+          "hz": 60,
+          "steps": 370,
+          "events": 70,
+          "pairs": 1,
+          "bottom": 0.049947,
+          "deepest": 596447,
+          "count": 1,
+          "largest": 596447
+        }
+      ],
+      "duration": 268,
+      "first": 28,
+      "remaining": 596447,
+      "count": 1,
+      "largest": 596447,
+      "splits": 0,
+      "mutual": 0,
+      "quietStep": 47,
+      "tailMm": 0
+    },
+    {
+      "round": 3,
+      "group": "short",
+      "ms": 317.1358,
+      "attempts": [
+        {
+          "hz": 60,
+          "steps": 434,
+          "events": 95,
+          "pairs": 2,
+          "bottom": 0.049947,
+          "deepest": 596447,
+          "count": 1,
+          "largest": 596447
+        }
+      ],
+      "duration": 284,
+      "first": 44,
+      "remaining": 596447,
+      "count": 1,
+      "largest": 596447,
+      "splits": 0,
+      "mutual": 0,
+      "quietStep": 95,
+      "tailMm": 0
+    },
+    {
+      "round": 3,
+      "group": "full",
+      "ms": 7198.9981,
+      "attempts": [
+        {
+          "hz": 60,
+          "steps": 602,
+          "events": 267755,
+          "pairs": 22521,
+          "bottom": -0.05874,
+          "deepest": 2665,
+          "count": 1638,
+          "largest": 545156
+        }
+      ],
+      "duration": 326,
+      "first": 86,
+      "remaining": 596447,
+      "count": 1638,
+      "largest": 545156,
+      "splits": 1041,
+      "mutual": 776,
+      "quietStep": null,
+      "tailMm": 109.447824
+    },
+    {
+      "round": 3,
+      "group": "plain",
+      "ms": 6801.5495,
+      "attempts": [
+        {
+          "hz": 60,
+          "steps": 602,
+          "events": 344185,
+          "pairs": 26869,
+          "bottom": -0.032522,
+          "deepest": 6684,
+          "count": 2006,
+          "largest": 226875
+        }
+      ],
+      "duration": 326,
+      "first": 86,
+      "remaining": 596447,
+      "count": 2006,
+      "largest": 226875,
+      "splits": 1304,
+      "mutual": 1021,
+      "quietStep": null,
+      "tailMm": 217.848421
+    },
+    {
+      "round": 3,
+      "group": "ground",
+      "ms": 5981.6496,
+      "attempts": [
+        {
+          "hz": 60,
+          "steps": 602,
+          "events": 35240,
+          "pairs": 3086,
+          "bottom": -0.071473,
+          "deepest": 2665,
+          "count": 308,
+          "largest": 545156
+        }
+      ],
+      "duration": 326,
+      "first": 86,
+      "remaining": 596447,
+      "count": 308,
+      "largest": 545156,
+      "splits": 104,
+      "mutual": 0,
+      "quietStep": null,
+      "tailMm": 228.528979
+    },
+    {
+      "round": 3,
+      "group": "bothOff",
+      "ms": 5767.8475,
+      "attempts": [
+        {
+          "hz": 120,
+          "steps": 836,
+          "events": 119467,
+          "pairs": 18515,
+          "bottom": -0.021733,
+          "deepest": 2835,
+          "count": 479,
+          "largest": 226875
+        }
+      ],
+      "duration": 326,
+      "first": 86,
+      "remaining": 596447,
+      "count": 479,
+      "largest": 226875,
+      "splits": 177,
+      "mutual": 0,
+      "quietStep": null,
+      "tailMm": 194.219338
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import {preset} from './replay.mjs'
 import {createRubble} from '../../src/game/physics/rubble.ts'
 import {createSignPhysics} from '../../src/game/physics/sign.ts'
 import {pitch} from './pitch.mjs'
+import baseline from '../../docs/nyc/p2-contacts-before.json' with {type:'json'}
 
 const zero=new Vector3(),one=new Vector3(1,1,1)
 function pose(body){
@@ -42,20 +43,24 @@ function motion(duration){
   return {track,result:()=>({quietStep:last<=duration-30?last:null,tailMm})}
 }
 
-async function building(cells,p,options){
+async function building(cells,p,options,seconds){
   const attempts=[],survivors=[]
   const start=performance.now()
-  const result=await drop(cells,p,options,(meter,live)=>{
+  let awake=0
+  const result=await drop(cells,p,options,{seconds,end(meter,live){
     attempts.push(meter)
-    if(meter.bottom>=-p)for(const {body,track} of live.values())survivors.push({track,end:pose(body)})
-  })
+    if(meter.bottom>=-p)for(const {body,track} of live.values()){
+      if(seconds>4&&!body.isSleeping())awake++
+      survivors.push({track,end:pose(body)})
+    }
+  }})
   const ms=performance.now()-start
   const {duration,remaining,count,largest,breaks,impact}=result
   assert.equal(remaining,596447)
   assert.equal(survivors.length,count)
   if(options.height<=2.6)assert.equal(count,1)
   if(options.mutual===false)assert(!breaks.some(b=>b.mutual))
-  if(options.height===10&&options.mutual&&options.rebar){
+  if(seconds===4&&options.height===10&&options.mutual&&options.rebar){
     assert.equal(count,1638)
     assert.equal(largest,545156)
     assert(breaks.some(b=>b.mutual))
@@ -68,7 +73,7 @@ async function building(cells,p,options){
     sample.track({...track,frames:[...track.frames,end]},bounds.expandByScalar(p/2))
   }
   return {ms,attempts,duration,first:impact.step,remaining,count,largest,splits:breaks.length,
-    mutual:breaks.filter(b=>b.mutual).length,...sample.result()}
+    mutual:breaks.filter(b=>b.mutual).length,...sample.result(),awake:seconds>4?awake:undefined}
 }
 
 async function fragments(group){
@@ -122,18 +127,36 @@ async function fragments(group){
   }finally{sim.dispose()}
 }
 
+function verify(group,run){
+  const before=baseline.runs.find(r=>r.group===group)
+  const fields=run.attempts?['duration','first','remaining','count','largest','splits','mutual']:
+    ['impacts','splits','bodies','boxes','volume','penetrationMm','endMm','settled']
+  for(const field of [...fields,'quietStep','tailMm']){
+    assert.equal(run[field],before[field],group+' '+field)
+  }
+  if(run.attempts){
+    assert.equal(run.attempts.length,1,group+' 发生穿地重算')
+    const expected=before.attempts.at(-1),actual=run.attempts[0]
+    for(const field of ['hz','steps','bottom','deepest','events'])assert.equal(actual[field],expected[field],group+' '+field)
+    assert(actual.pairs<expected.pairs,group+' 未减少流形查询')
+  }else if(group!=='low')assert(run.starts<before.starts,group+' 未减少接触上报')
+}
+
 export async function measure(cells,p=pitch){
   const report={cpu:cpus()[0].model,node:process.version,pitch:p,runs:[]}
-  const cases={low:null,offset:null,stack:null}
-  if(cells)Object.assign(cases,{one:{height:1},short:{height:2.6},
-    full:{},plain:{rebar:false},ground:{mutual:false},bothOff:{rebar:false,mutual:false}})
-  const output=cells?'checks/p2.json':'checks/p2-fragments.json'
+  const extended=cells&&process.argv.includes('--settle')
+  const cases=extended?{}:{low:null,offset:null,stack:null}
+  if(cells&&!extended)Object.assign(cases,{one:{height:1},short:{height:2.6}})
+  if(cells)Object.assign(cases,{full:{},plain:{rebar:false},ground:{mutual:false},bothOff:{rebar:false,mutual:false}})
+  const output=extended?'checks/p2-settle.json':cells?'checks/p2.json':'checks/p2-fragments.json'
   await mkdir('checks',{recursive:true})
   for(let round=1;round<=3;round++)for(const [group,opts] of Object.entries(cases)){
-    const run=opts?await building(cells,p,{...preset,...opts}):await fragments(group)
+    const raw=opts?await building(cells,p,{...preset,...opts},extended?30:4):await fragments(group)
+    const run=JSON.parse(JSON.stringify(raw,(_,v)=>typeof v==='number'?+v.toFixed(6):v))
+    if(!extended)verify(group,run)
     console.log(round,group,JSON.stringify(run))
     report.runs.push({round,group,...run})
-    await writeFile(output,JSON.stringify(report,(_,v)=>typeof v==='number'?+v.toFixed(6):v,2)+'\n')
+    await writeFile(output,JSON.stringify(report,null,2)+'\n')
   }
 }
 
