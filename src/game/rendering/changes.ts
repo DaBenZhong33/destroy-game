@@ -27,7 +27,7 @@ export function projection(scene: T.Scene, world: VisibleWorld, facade?: ReturnT
   const structure = world.blueprint.parts.filter(p=>!p.role && structural(p));
   const signs = facade && shopSigns(scene,world,parts,facade.signs,facade.frontSigns,facade.atlas);
   const walls = facade && masonry(scene, structure);
-  const models = world.blueprint.parts.some(p=>p.grid) ? modelView(scene,world) : undefined;
+  const models = world.blueprint.parts.some(p=>p.grid) ? modelView(scene,world,parts) : undefined;
   const street = world.blueprint.parts.filter(p=>p.id.startsWith('prop/'));
   const pavement = roadView(scene,world);
   const pieces = fragments(scene,motion.track);

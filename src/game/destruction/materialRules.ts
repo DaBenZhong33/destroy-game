@@ -193,7 +193,12 @@ export function bendBoxes(boxes:Part[],angle:number) {
     return Array.from({length:n},(_,i)=>{
       const len=i===n-1?b[size]-pitch*i:pitch;
       const mid=low+i*pitch+len/2;
-      return {...b,[size]:len,[axis]:mid,[lateral]:b[lateral]-Math.abs(mid-pivot)*Math.tan(angle/2)};
+      const offset=Math.abs(mid-pivot)*Math.tan(angle/2);
+      const segment={...b,[size]:len,[axis]:mid,[lateral]:b[lateral]-offset};
+      // 变形改变分段位置，跟随平移格系原点才能保留弯折前的格号。
+      const origin=b.grid?.origin;
+      if (b.grid && origin) segment.grid={...b.grid,origin:{...origin,[lateral]:origin[lateral]-offset}};
+      return segment;
     });
   });
 }

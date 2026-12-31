@@ -1,9 +1,26 @@
-#lab-enter svg, #lab-log summary { color: #a5dfcc; }
+#lab-entries { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#lab-entries button { gap: 5px; font-size: 14px; padding: 0 2px; }
+#lab-entries svg, #lab-log summary { color: #a5dfcc; }
+#lab-entries svg { width: 18px; height: 18px; }
+@media (max-width: 360px) {
+  dialog:has(#lab-entries):not(.model-open,.guide-open) { padding-inline: 16px; }
+}
+@media (min-width: 540px) and (max-height: 500px) {
+  dialog[open]:has(#lab-entries):not(.model-open,.guide-open) {
+    display: grid; width: min(640px,96%); padding: 14px; align-items: center;
+    grid-template-columns: 1fr 1fr; gap: 8px 12px;
+  }
+  dialog:has(#lab-entries):not(.model-open,.guide-open) :is(button,p,#street-note) { margin: 0; }
+  dialog:has(#lab-entries):not(.model-open,.guide-open) #area { font-size: 20px; }
+  dialog:has(#lab-entries):not(.model-open,.guide-open) p { font-size: 13px; }
+  dialog:has(#sample-guide) #street-note { grid-column: 1 / -1; text-align: right; }
+}
 dialog.lab-menu { width: min(380px, 95%); padding: 22px; }
 #lab-modes { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 6px; background: #0c191b; }
 #lab-modes button { height: 42px; margin: 0; background: transparent; color: #c1d4d1; gap: 6px; }
 #lab-modes button[aria-pressed=true] { color: #ccfaed; background: #265553; font-weight: bold; cursor: default; }
 #lab-modes button:disabled { opacity: 1; filter: none; }
+#lab-slab:hover, #lab-room:hover { background: #265553; }
 #lab-log { margin-top: 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
 #lab-log summary { padding: 6px 0; cursor: pointer; }
 #lab-log label { display: flex; gap: 6px; align-items: center; min-height: 36px; cursor: pointer; }
@@ -22,6 +39,8 @@ dialog.lab-menu { width: min(380px, 95%); padding: 22px; }
 #lab-stats header { display: flex; justify-content: space-between; align-items: baseline; color: #a5dfcc; }
 #lab-stats strong { color: #ffd06a; font-size: 15px; }
 #lab-stats small { display: block; color: #c1d4d1; font-size: 13px; }
+#lab-stats:has(footer) { width: min(264px,calc(100% - 94px)); }
+#lab-stats footer { padding-top: 4px; margin-top: 4px; border-top: 1px solid #c2f8e139; color: #a5dfcc; }
 body:has(dialog[open]) #lab-stats { visibility: hidden; }
 @media (max-width: 390px), (max-height: 500px) {
   dialog.lab-menu { padding: 14px; }

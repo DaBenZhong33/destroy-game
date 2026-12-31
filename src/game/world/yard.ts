@@ -43,7 +43,7 @@ function concrete() {
   return map;
 }
 
-export function yard(scene: T.Scene) {
+export function yard(scene: T.Scene,limit=8.6) {
   const floor = new T.Mesh(new T.PlaneGeometry(288,288),new T.MeshLambertMaterial({map:concrete()}));
   floor.rotation.x = -Math.PI/2;
   floor.name = '试拆场水泥地面';
@@ -79,6 +79,7 @@ export function yard(scene: T.Scene) {
     }
   }
   const mesh = new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),parts.length);
+  mesh.scale.set(limit/8.6,1,limit/8.6);
   mesh.name = '试拆场界线与围挡';
   const color = new T.Color();
   parts.forEach((part,i) => {

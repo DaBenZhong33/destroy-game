@@ -3,6 +3,7 @@ import { attribute, normalGeometry, positionGeometry, texture, varying, vec2 } f
 import type { Part } from '../engine/types';
 import type { VisibleWorld } from '../world/state';
 import type {Track} from './motion';
+import {axes,dimensions} from '../engine/occupancy.ts';
 
 type Finish = 'matte' | 'metal' | 'glass';
 const repeat = 16, capacity = 512;
@@ -31,7 +32,7 @@ function grain() {
   return map;
 }
 
-function finishMaterial(style: Finish, map: T.DataTexture) {
+function finishMaterial(style: Finish, map: T.DataTexture, sections:boolean) {
   const glass = style==='glass';
   const material = style==='matte' ? new T.MeshLambertNodeMaterial() : new T.MeshPhongNodeMaterial({
     shininess: glass ? 88 : 34, specular: glass ? 0xffffff : 0x80868d,
@@ -43,11 +44,16 @@ function finishMaterial(style: Finish, map: T.DataTexture) {
   const u = grid.x.add(grid.z.sub(grid.x).mul(axis.x));
   const v = grid.y.add(grid.z.sub(grid.y).mul(axis.y));
   const coord = varying(vec2(u,v).div(repeat));
-  material.colorNode = texture(map,coord).rgb.mul(1.29).mul(attribute('cellColor','vec3'));
+  const tint=texture(map,coord).rgb.mul(1.29).mul(attribute('cellColor','vec3'));
+  if (sections) {
+    const front=normalGeometry.max(0).dot(attribute('highShade','vec3'));
+    const back=normalGeometry.negate().max(0).dot(attribute('lowShade','vec3'));
+    material.colorNode=tint.mul(varying(front.add(back)));
+  } else material.colorNode=tint;
   return material;
 }
 
-function page(scene: T.Scene, style: Finish, material: T.Material) {
+function page(scene: T.Scene, style: Finish, material: T.Material, originals?:ReadonlyMap<string,Part>) {
   const geometry = new T.BoxGeometry();
   const size = new T.InstancedBufferAttribute(new Float32Array(capacity*3),3);
   const center = new T.InstancedBufferAttribute(new Float32Array(capacity*3),3);
@@ -55,6 +61,11 @@ function page(scene: T.Scene, style: Finish, material: T.Material) {
   geometry.setAttribute('cellSize',size);
   geometry.setAttribute('cellCenter',center);
   geometry.setAttribute('cellColor',color);
+  const shades=originals ? [-1,1].map(sign=>{
+    const attr=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3);
+    geometry.setAttribute(sign<0?'lowShade':'highShade',attr);
+    return {attr,sign};
+  }) : [];
   const mesh = new T.InstancedMesh(geometry,material,capacity);
   mesh.castShadow = mesh.receiveShadow = style!=='glass';
   mesh.name = '试拆体素：'+style;
@@ -65,7 +76,7 @@ function page(scene: T.Scene, style: Finish, material: T.Material) {
   const poses: (T.Matrix4 | undefined)[] = [];
   let changed = false;
 
-  function write(slot: number, p: Part, origin: T.Vector3, pose?: T.Matrix4) {
+  function write(slot: number, p: Part, origin: T.Vector3Like, pose?: T.Matrix4) {
     const update = boxes[slot]!==p;
     if (!update && (pose ? poses[slot]?.equals(pose) : !poses[slot])) return;
     matrix.makeScale(p.width,p.height,p.depth).setPosition(p.x,p.y,p.z);
@@ -80,6 +91,15 @@ function page(scene: T.Scene, style: Finish, material: T.Material) {
       center.setXYZ(slot,(p.x-origin.x)/pitch,(p.y-origin.y)/pitch,(p.z-origin.z)/pitch);
       tint.setHex(p.color);
       color.setXYZ(slot,tint.r,tint.g,tint.b);
+      // 局部格系的内切面略暗。分盒不改变原表面，也不改材料色或命中体积。
+      if (originals) {
+        const source=originals.get(p.id)!;
+        for (const {attr,sign} of shades) for (const [index,axis] of axes.entries()) {
+          const size=dimensions[axis];
+          const inset=(source[axis]-p[axis])*sign+(source[size]-p[size])/2;
+          attr.setComponent(slot,index,inset>1e-6 ? .56 : 1);
+        }
+      }
       changed = true;
     }
     mesh.setMatrixAt(slot,matrix);
@@ -88,6 +108,7 @@ function page(scene: T.Scene, style: Finish, material: T.Material) {
   function flush(count: number) {
     mesh.count = boxes.length = poses.length = count;
     if (changed) size.needsUpdate = center.needsUpdate = color.needsUpdate = true;
+    if (changed) for (const {attr} of shades) attr.needsUpdate=true;
     changed = false;
   }
   function dispose() {
@@ -98,12 +119,13 @@ function page(scene: T.Scene, style: Finish, material: T.Material) {
   return {write,flush,dispose};
 }
 
-export function modelView(scene: T.Scene, world: VisibleWorld): (track?:Track) => void {
+export function modelView(scene: T.Scene, world: VisibleWorld, parts:ReadonlyMap<string,Part>): (track?:Track) => void {
   const origins = new Map<string,T.Vector3>();
   for (const p of world.blueprint.parts) if (p.grid && !origins.has(p.grid.group)) {
     origins.set(p.grid.group,new T.Vector3(p.x-p.width/2,p.y-p.height/2,p.z-p.depth/2));
   }
   if (!origins.size) return () => {};
+  const originals=world.blueprint.parts.some(p=>p.grid?.origin) ? parts : undefined;
   const batches = new Map<Finish,{material:T.Material; pages:ReturnType<typeof page>[]; count:number}>();
   let map: T.DataTexture | undefined;
   function add(p: Part, pose?: T.Matrix4, track?:Track) {
@@ -111,12 +133,12 @@ export function modelView(scene: T.Scene, world: VisibleWorld): (track?:Track) =
     const style = p.material==='glass' || p.material==='metal' ? p.material : 'matte';
     let group = batches.get(style);
     if (!group) {
-      group = {material:finishMaterial(style,map ??= grain()),pages:[],count:0};
+      group = {material:finishMaterial(style,map ??= grain(),!!originals),pages:[],count:0};
       batches.set(style,group);
     }
     const i = group.count++, index = Math.floor(i/capacity);
-    const target = group.pages[index] ??= page(scene,style,group.material);
-    const origin = origins.get(p.grid.group)!;
+    const target = group.pages[index] ??= page(scene,style,group.material,originals);
+    const origin = p.grid.origin ?? origins.get(p.grid.group)!;
     target.write(i%capacity,p,origin,pose);
     if (pose) track?.(pose,()=>target.write(i%capacity,p,origin,pose));
   }

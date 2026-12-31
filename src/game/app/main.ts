@@ -13,6 +13,7 @@ import { debrisRay } from '../physics/rubble';
 import { daylight } from '../rendering/daylight';
 import { orchard, sampleStreet, workshop } from '../world/scenes';
 import { ruleLab } from '../world/ruleLab';
+import { sixLab,sixSpots } from '../world/sixLab';
 import { yard } from '../world/yard';
 import { installRuleLab } from '../ui/ruleLab';
 import { installSampleGuide } from '../ui/sampleGuide';
@@ -41,7 +42,8 @@ async function play(source:string) {
   const camera = new PerspectiveCamera(66, 1, .04, 300);
   const sun = daylight(scene, renderer);
   if (low) renderer.shadowMap.enabled = false;
-  const lab = options.has('t0') ? ruleLab(options.get('rule')==='legacy'?'legacy':'teardown') : undefined;
+  const six=options.has('t1');
+  const lab = six ? sixLab() : options.has('t0') ? ruleLab(options.get('rule')==='legacy'?'legacy':'teardown') : undefined;
   const recent = lab ? undefined : await recentModel().catch(()=>undefined);
   const model = options.has('model') ? recent : undefined;
   const {aspect,fov} = viewport(innerWidth,innerHeight,devicePixelRatio);
@@ -52,11 +54,11 @@ async function play(source:string) {
   const levels=trialFloors.filter(p=>p.building===site);
   const requested=Math.trunc(Number(options.get('walkup')))||2;
   const floor=levels.find(p=>p.level===Math.max(1,Math.min(levels.length,requested)));
-  if (lab) yard(scene);
+  if (lab) yard(scene,lab.yard?.limit);
   const {initial,facade} = lab ? {initial:lab,facade:undefined} :
     model ? workshop(scene,model.asset,aspect,fov) : sample ?? orchard(scene);
   const layout = initial.city.layout ?? 'orchard-1';
-  canvas.dataset.layout = lab ? 't0' : model ? 'workshop' : layout;
+  canvas.dataset.layout = six ? 't1' : lab ? 't0' : model ? 'workshop' : layout;
   if (lab) canvas.dataset.rule=lab.experiment;
   if (sample) {
     document.title = '纽约街角 · 20 栋实楼';
@@ -80,7 +82,7 @@ async function play(source:string) {
     document.querySelector('dialog p')!.textContent = model.asset.name;
     document.querySelector('#home')!.lastChild!.textContent = '返回起点';
   }
-  if (model || lab) {
+  if (model || (lab && !six)) {
     sun.position.set(9,16,10);
     Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10,far:42});
     sun.shadow.camera.updateProjectionMatrix();
@@ -200,14 +202,26 @@ async function play(source:string) {
     }
     return false;
   });
+  const visit=six ? (spot:keyof typeof sixSpots)=>{
+    const pose=sixSpots[spot];
+    const walk=local?.walk ?? locomotion(initial.city,initial.objects,initial.parts,world.missing,
+      initial.yard?.limit,world.surfaceIndex);
+    walk.rubble(world.debris);
+    if (!walk.safe(pose)) return false;
+    local?.grip.release();
+    Object.assign(player,pose,{vy:0,grounded:true});
+    remote?.place();
+    return true;
+  } : undefined;
   const updateLab=installRuleLab(world,rule=>{
     // 保留来源场景和画质选项，换规则重开物理线程，退出时恢复原入口。
-    if (rule) options.set('t0','');
-    else options.delete('t0');
+    options.delete('t0');
+    options.delete('t1');
+    if (rule) options.set(rule==='six'?'t1':'t0','');
     if (rule==='legacy') options.set('rule',rule);
     else options.delete('rule');
     reload();
-  },()=>rebuild());
+  },()=>rebuild(),visit);
   window.addEventListener('keydown', e => {
     if (e.code === 'KeyR' && !e.repeat && input.enabled(e)) rebuild();
   });
@@ -277,6 +291,7 @@ async function play(source:string) {
         const origin=new Vector3().fromArray(from);
         const hit=resolveTarget(world,rubble,origin,new Vector3().fromArray(aim).sub(origin),tool);
         return hit && {kind:hit.kind,id:hit.part.id,point:hit.point,distance:hit.distance,allowed:hit.allowed,
+          ...(hit.cell && {cell:hit.cell}),
           serial:hit.kind==='debris'?hit.piece.serial:undefined};
       },
       // 截帧时停在确定的物理步。仍由原输入、落锤、固定步和投影链执行。
@@ -295,7 +310,8 @@ async function play(source:string) {
     ...(inspect && inspector(local!)),
     target(tool = buttons.tool) {
       const hit = resolveTarget(world,rubble,camera.position,dir,tool);
-      return hit ? {kind:hit.kind,id:hit.part.id,point:hit.point,distance:hit.distance,allowed:hit.allowed} : null;
+      return hit ? {kind:hit.kind,id:hit.part.id,point:hit.point,distance:hit.distance,allowed:hit.allowed,
+        ...(hit.cell && {cell:hit.cell})} : null;
     },
     strikeOffset() {
       const hit = (world as {lastStrike?: {point:Vector3}}).lastStrike;
@@ -324,7 +340,7 @@ async function play(source:string) {
     const {aspect, fov, scale} = viewport(innerWidth, innerHeight, devicePixelRatio);
     camera.aspect = aspect;
     // 试架在近距离精凿射程内，竖屏也要能看到远端的第二根木销。
-    camera.fov = lab ? Math.max(86,Math.atan(.82/aspect)*360/Math.PI) : fov;
+    camera.fov = lab && !six ? Math.max(86,Math.atan(.82/aspect)*360/Math.PI) : fov;
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(low ? Math.min(1, scale) : scale);
     renderer.setSize(innerWidth, innerHeight, false);
@@ -355,7 +371,6 @@ async function play(source:string) {
       view.sync();
       sun.shadow.needsUpdate = true;
     }
-    updateLab?.();
     sign?.sync(world.sign,world.sign.detached || (!world.missing.has(bladePart.id) && !world.remnants.has(bladePart.id)));
     camera.position.set(player.x, sim.eye + 1.64, player.z);
     const angles = input.view();
@@ -365,6 +380,7 @@ async function play(source:string) {
     renderer.render(scene, camera);
     if (checking) timings.render=performance.now()-renderStart;
     const target = resolveTarget(world,rubble,camera.position,dir,buttons.tool);
+    updateLab?.(target?.cell);
     tools.draw(buttons.tool, buttons.active, !!target?.allowed, world.sign.held || sim.held, view.effects.shake(),target);
     if (!inspect) requestAnimationFrame(frame);
   }

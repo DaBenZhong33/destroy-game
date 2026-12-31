@@ -34,8 +34,14 @@ export function sixSources() {
   });
 }
 
+export const sixSpots={
+  wall:{x:15.5,y:0,z:2.15,yaw:Math.PI/2,pitch:0},
+  slab:{x:3.75,y:3.8,z:.35,yaw:Math.PI/2,pitch:-Math.atan2(1.64,.6)},
+  room:{x:-12.35,y:.2,z:-1.65,yaw:0,pitch:0},
+};
+
 export function sixLab() {
   const {parts}=localGrid(site,sixSources());
-  const home={x:16,y:0,z:2.8,yaw:Math.PI/2,pitch:0,vy:0,grounded:true};
+  const home={...sixSpots.wall,vy:0,grounded:true};
   return blueprint({buildings:[],curbs:[],sidewalks:[]},[],parts,{limit:22,home},'teardown');
 }

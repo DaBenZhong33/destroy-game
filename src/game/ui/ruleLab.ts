@@ -1,6 +1,9 @@
-import {ArrowLeft, FlaskConical, Link2, RotateCcw, Weight, createElement, type IconNode} from 'lucide';
+import {ArrowLeft, Building2, FlaskConical, Layers, Link2, PanelsTopLeft, RotateCcw, Weight, createElement, type IconNode} from 'lucide';
 import type {ExperimentRule, VisibleWorld} from '../world/state';
 import {occupancy} from '../engine/occupancy';
+import {materials} from '../engine/materials';
+import type {gridCell} from '../engine/localGrid';
+import type {sixSpots} from '../world/sixLab';
 
 function button(id:string,label:string,icon:IconNode,action:()=>void) {
   const el=document.createElement('button');
@@ -11,26 +14,40 @@ function button(id:string,label:string,icon:IconNode,action:()=>void) {
   return el;
 }
 
-export function installRuleLab(world:VisibleWorld,change:(rule?:ExperimentRule)=>void,reset:()=>void) {
+export function installRuleLab(world:VisibleWorld,change:(rule?:ExperimentRule|'six')=>void,reset:()=>void,
+                               visit?:(spot:keyof typeof sixSpots)=>boolean) {
   const menu=document.querySelector('dialog')!;
   const rule=world.blueprint.experiment,log=world.cutLog;
   if (!rule || !log) {
-    menu.querySelector('#model-import')!.after(button('lab-enter','双柱规则实验',FlaskConical,()=>change('teardown')));
+    const entries=document.createElement('div');
+    entries.id='lab-entries';
+    entries.append(button('lab-enter','双柱规则实验',FlaskConical,()=>change('teardown')),
+      button('lab-six','六层样楼',Building2,()=>change('six')));
+    menu.querySelector('#model-import')!.after(entries);
     return;
   }
-  const title='双柱规则实验';
+  const title=visit?'六层样楼':'双柱规则实验';
   document.title='纽约街角 · '+title;
   document.querySelector('canvas')!.setAttribute('aria-label',title);
   menu.querySelector('#area')!.textContent=title;
-  menu.querySelector('p')!.textContent='10 厘米体素 · 双柱试架';
-  menu.querySelector('#home')!.lastChild!.textContent='返回起点';
+  const subtitle=menu.querySelector('p')!;
+  subtitle.textContent=visit?'15298 · 10 厘米体素':'10 厘米体素 · 双柱试架';
+  menu.querySelector('#home')!.lastChild!.textContent=visit?'返回外墙':'返回起点';
   menu.classList.add('lab-menu');
   const modes=document.createElement('div');
   modes.id='lab-modes';
   modes.setAttribute('role','group');
-  modes.setAttribute('aria-label','破坏规则');
+  modes.setAttribute('aria-label',visit?'样楼位置':'破坏规则');
   const names={teardown:'体素连通',legacy:'旧承重'};
-  for (const mode of ['teardown','legacy'] as const) {
+  if (visit) {
+    const go=(spot:'slab'|'room')=>{
+      if (!visit(spot)) {subtitle.textContent='落脚处已损坏或被挡住';return;}
+      subtitle.textContent='15298 · 10 厘米体素';
+      menu.close();
+    };
+    modes.append(button('lab-slab','二层楼板',Layers,()=>go('slab')),
+      button('lab-room','室内隔墙',PanelsTopLeft,()=>go('room')));
+  } else for (const mode of ['teardown','legacy'] as const) {
     const control=button('lab-'+mode,names[mode],mode==='teardown'?Link2:Weight,()=>change(mode));
     control.setAttribute('aria-pressed',String(rule===mode));
     control.disabled=rule===mode;
@@ -46,14 +63,16 @@ export function installRuleLab(world:VisibleWorld,change:(rule?:ExperimentRule)=
     <tbody></tbody></table></div>`;
   const caption=history.querySelector('summary')!,body=history.querySelector('tbody')!;
   const scope=history.querySelector('input')!;
-  menu.querySelector('#home')!.after(button('lab-reset','重建试架',RotateCcw,()=>{reset();menu.close();}),
+  menu.querySelector('#home')!.after(button('lab-reset',visit?'重建样楼':'重建试架',RotateCcw,()=>{reset();menu.close();}),
     history,button('lab-leave','退出实验',ArrowLeft,()=>change()));
 
   const hud=document.createElement('div');
   hud.id='lab-stats';
   hud.setAttribute('role','status');
   hud.innerHTML='<header><strong></strong><span></span></header><div></div><small></small>';
-  hud.querySelector('strong')!.textContent=names[rule];
+  hud.querySelector('strong')!.textContent=visit?'六层样楼':names[rule];
+  const reading=document.createElement('footer');
+  if (visit) hud.append(reading);
   document.body.append(hud);
   const total=world.blueprint.parts.reduce((n,p)=>n+occupancy(p).count,0);
   const rows=()=>{
@@ -67,7 +86,11 @@ export function installRuleLab(world:VisibleWorld,change:(rule?:ExperimentRule)=
   scope.onchange=()=>{body.replaceChildren();rows();};
   history.ontoggle=()=>{if (history.open) rows();};
   let shown=-1;
-  const update=()=>{
+  const update=(cell?:ReturnType<typeof gridCell>)=>{
+    if (visit) {
+      const label=cell ? materials[cell.material].label+' · 格 ('+[cell.x,cell.y,cell.z].join(', ')+')' : '射程内无目标';
+      if (reading.textContent!==label) reading.textContent=label;
+    }
     if (shown===log.length) return;
     shown=log.length;
     const last=log.at(-1);

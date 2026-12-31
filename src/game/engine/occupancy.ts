@@ -5,6 +5,15 @@ export const dimensions = {x:'width',y:'height',z:'depth'} as const;
 export type Axis = keyof typeof dimensions;
 export const axes = ['x','y','z'] as const;
 
+// 精凿和准星读数都取射线刚进入实体的那一侧。
+export function entryPoint(hit:PartBox,point:Record<Axis,number>,dir:Record<Axis,number>) {
+  const inside=(a:Axis)=>{
+    const r=hit[dimensions[a]]/2-1e-6;
+    return Math.min(hit[a]+r,Math.max(hit[a]-r,point[a]+dir[a]*1e-6));
+  };
+  return {x:inside('x'),y:inside('y'),z:inside('z')};
+}
+
 // 占格是局部整数半开区间。正端的原始轮廓仅裁剪表面，不平分格距。
 // 切面只落在整数面，因而子盒负端仍是原网格原点的整数平移。
 export function span(box:PartBox, axis:Axis) {

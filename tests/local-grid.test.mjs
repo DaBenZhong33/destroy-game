@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {connected,cutGroups} from '../src/game/destruction/connectivity.ts'
 import {carve,chiselCut} from '../src/game/destruction/fracture.ts'
+import {bendBoxes} from '../src/game/destruction/materialRules.ts'
 import {localGrid,gridCell} from '../src/game/engine/localGrid.ts'
 import {materials} from '../src/game/engine/materials.ts'
 import {axes,dimensions,occupancy} from '../src/game/engine/occupancy.ts'
@@ -71,6 +72,29 @@ test('六种材料共格混排，分裂后原色和格号唯一，精凿只移�
   })
   assert.deepEqual(cells([...edited,...pieces[1]]),expected)
   assert.deepEqual(cells(build()),cells(pieces.flat()))
+})
+
+test('金属梁分段弯折两次后仍可用原格号精凿',()=>{
+  const [beam]=localGrid('beam',[{...wall,material:'metal',role:'beam',id:'span'}]).parts
+  const cells=boxes=>{
+    const ids=new Set()
+    visit(boxes,cell=>{
+      assert(!ids.has(cell.id))
+      ids.add(cell.id)
+    })
+    return ids
+  }
+  const expected=cells([beam])
+  const bent=bendBoxes(bendBoxes([beam],.42),.19)
+  assert.deepEqual(cells(bent),expected)
+  const b=bent[0]
+  const point={x:b.x,y:b.y+.15,z:b.z+.1}
+  const hit=gridCell(b,point)
+  assert.equal(hit.id,'beam@-18,1,0')
+  const cut=chiselCut(beam,point,{x:0,y:0,z:-1},true,b)
+  const remains=carve(beam,[cut],pitch,undefined,[b])
+  expected.delete(hit.id)
+  assert.deepEqual(cells([...remains,...bent.slice(1)]),expected)
 })
 
 test('六层样楼逐格唯一，六种材质逐一替换全楼及重建后占格和编号相同',()=>{

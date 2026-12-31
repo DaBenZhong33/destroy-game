@@ -12,6 +12,8 @@
 | 日常合并前 | `npm.cmd test` | 类型检查、单文件构建、单测、离线基础操作、部件抽测、店面、室内及上层窗回归全部通过 |
 | 发布、换地图、改物理或存档时 | `npm.cmd run test:release` | 包含日常测试，再跑窗户、连续输入、残骸、碎片、坍塌、续玩、街道、切削深度、模型工坊和渲染回退 |
 
+[六层样楼专项](docs/nyc/t1.md)运行 `node --test tests/local-grid.test.mjs tests/six-lab.test.mjs`。构建预览后串行运行 `node scripts/voxel/t1.mjs` 和 `node scripts/voxel/t0.mjs`，分别检查样楼的三处切口和双柱试架的两种规则。
+
 P3 多线程专项运行 `node scripts/voxel/p3-live.mjs`，六场景实击运行 `node scripts/voxel/p3-scenes.mjs`。使用最新离线预览，在 WebGPU 和 WebGL 2 下验证物理线程忙时的视角和换挡、补步、暂停、重建与场景切换。实时性能三轮在独立测试构建中运行，另用 `node scripts/voxel/p3-stall.mjs` 检查主线程阻塞时的物理进度和恢复后的显示归属，命令、取样与基线见 [P3](docs/nyc/p3.md)。直接访问刚体或冻结送帧的旧检查显式使用同步模式。
 
 测试在独立的浏览器上下文中运行。浏览器用例串行执行，避免争抢显卡。基础检查失败立即停止；专项失败会列出复测命令并返回非零状态。先确认预览是最新构建，再运行单个脚本。截图在 `checks/` 对应目录。
@@ -22,6 +24,7 @@ P3 多线程专项运行 `node scripts/voxel/p3-live.mjs`，六场景实击运�
 | --- | --- | --- |
 | 所有已登记部件 | 蓝图与初始表面编号一致；每件选一个实体盒，从薄轴单独发射射线，精凿一格并核对体积；受保护部件不得丢失材料 | check-parts |
 | 固定样本室内 | 20 栋编号、入口、家具正面与楼梯往返；127667 隔墙、饰面、挂画、玻璃、失托与残骸复击 | check-interior-entry、check-interior-strike |
+| 六层样楼实验 | 六材轮换和混材分裂逐格核对，外墙、楼板和木隔墙精凿，比较前后显示、命中、碰撞及重建编号 | voxel/t1、local-grid 和 six-lab 单测 |
 | 实楼上层窗 | 普通窗、玻璃立面二层和十四层的双向透视；安全室内站位击穿玻璃后命中真实陈设，固定余料与重建 | check-upper-windows；upper-windows、interior-daylight 单测 |
 | 红色侧灯牌 | 挂墙和旧档翻转落地后连续锤击；精凿未击穿时路面不受损；其他字母保留；读档续凿、提起残件、共振波及路面、重建 | check-blade |
 | 近件遮挡 | 墙后灯牌不提示夹取，20 厘米实墙按 10 厘米格距精凿两层贯通后才能直接击中。共振以墙面为中心波及后方，范围外邻窗不变。整牌与残骸不重复计量 | check-occlusion，追加 `--sync` 对照同步路径 |

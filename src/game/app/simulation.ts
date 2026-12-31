@@ -25,6 +25,7 @@ export async function simulation(world:WorldState,view:SimulationView,tools:Tool
   const stable = () => world.sign.sleeping && rubble.stable() && player.grounded && walk.safe(player);
   const camera = new PerspectiveCamera(), dir = new Vector3();
   const strike:{lastSwing?:{tick:number;yaw:number;pitch:number};lastStrike?:{
+    cell?: NonNullable<ReturnType<typeof resolveTarget>>['cell'];
     tick:number;kind:string;id:string;point:Vector3;distance:number;allowed:boolean;local:Vector3;
   }|null}={};
   const stroke = strokes(tools.start, (area,single) => {
@@ -33,6 +34,7 @@ export async function simulation(world:WorldState,view:SimulationView,tools:Tool
       strike.lastSwing={tick:world.tick,yaw:player.yaw,pitch:player.pitch};
       strike.lastStrike=hit ? {
         tick:world.tick,kind:hit.kind,id:hit.part.id,point:hit.point,distance:hit.distance,allowed:hit.allowed,
+        ...(hit.cell && {cell:hit.cell}),
         local:hit.kind==='blade' ? bladeLocal(world,hit.point).point :
           hit.kind==='debris' ? hit.point.clone().applyMatrix4(hit.piece.inverse) : hit.point,
       } : null;

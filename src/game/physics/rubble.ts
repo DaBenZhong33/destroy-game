@@ -215,7 +215,9 @@ export function createRubble(world: WorldState, physics: R.World, impact: Impact
       reporting:false,materialRevision:0};
     for (const b of boxes) {
       const volume = b.width*b.height*b.depth;
-      const c = physics.createCollider(R.ColliderDesc.cuboid(b.width*.493,b.height*.493,b.depth*.493)
+      // 有局部格号的实验件以实际格面接触。普通场景仍留出碎块间的求解间隙。
+      const half=b.grid?.origin ? .5 : .493;
+      const c = physics.createCollider(R.ColliderDesc.cuboid(b.width*half,b.height*half,b.depth*half)
         .setTranslation(b.x-center.x,b.y-center.y,b.z-center.z)
         .setFriction(sheared ? .035 : .65).setMass(b.id===bladePart.id ? volume*bladeDensity :
           b.grid ? volume*materials[b.material].density : structural(b) ? volume*320 : Math.max(.6,volume*105)),body);

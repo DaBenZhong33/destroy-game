@@ -1,6 +1,8 @@
 # 当前交接
 
-**V2.14 T1 进行中。** [六层样楼](nyc/t1.md)运行 `node --test tests/local-grid.test.mjs` 核对格距、占格、六材轮换、混材分裂和再次生成的编号。下一步接入离线入口，实击外墙、楼板和室内表面，检查显示、材质、射线、碰撞与重建。
+**V2.14 T1 已完成，T2 仍待开始。** 暂停菜单选择[六层样楼](nyc/t1.md)或直接打开 `#t1`。起点在门旁外墙，暂停后可前往二层楼板和室内隔墙，按 R 重建。`#check&t1` 下用 `preview.target()?.cell` 和 `preview.lastStrike?.cell` 对照准星和落锤格号。
+
+运行 `node --test tests/local-grid.test.mjs tests/six-lab.test.mjs` 核对六种材料、逐层实击、楼梯往返和重建。构建预览后串行运行 `node scripts/voxel/t1.mjs` 和 `node scripts/voxel/t0.mjs`。样楼仍从旧实楼 `b15298-v1` 生成，M0 清理旧地图时需保留独立样楼及其复测。
 
 **V2.14 T0 规则隔离已完成。** 暂停菜单的「双柱规则实验」默认使用体素连通。也可用 `#t0` 和 `#t0&rule=legacy` 直接对照。普通场景沿用 P3 规则。切换规则会重建，退出实验会重新加载来源场景。
 

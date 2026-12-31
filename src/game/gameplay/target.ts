@@ -1,11 +1,14 @@
 import {Quaternion,Vector3} from 'three/webgpu';
 import {cast} from '../destruction/damage.ts';
+import {entryPoint} from '../engine/occupancy.ts';
+import {gridCell} from '../engine/localGrid.ts';
 import type {Part} from '../engine/types.ts';
 import type {debrisRay, VisibleDebris} from '../physics/rubble.ts';
 import type {VisibleWorld} from '../world/state.ts';
 import {bladePart} from '../world/blade.ts';
 
 type Target<D extends VisibleDebris> = {
+  cell?: ReturnType<typeof gridCell>;
   part: Part; point: Vector3; distance: number; canGrab: boolean; canDamage: boolean; allowed: boolean;
 } & ({kind:'fixed'} | {kind:'blade'} | {kind:'debris'; piece: D});
 
@@ -43,6 +46,14 @@ export function resolveTarget<D extends VisibleDebris>(world: VisibleWorld, rubb
       : {kind:'fixed' as const, part:fixed!.part, distance:fixed!.distance};
   const canDamage = !hit.part.protected;
   const canGrab = hit.kind==='debris' ? hit.piece.span<=2.85 : hit.part.id===bladePart.id;
-  return {...hit, point:origin.clone().addScaledVector(dir,hit.distance), canGrab, canDamage,
+  const point=origin.clone().addScaledVector(dir,hit.distance);
+  let cell;
+  if (hit.part.grid?.origin) {
+    const inverse=hit.kind==='debris' && hit.piece.inverse;
+    const inside=entryPoint(hit.part,inverse ? point.clone().applyMatrix4(inverse) : point,
+      inverse ? dir.transformDirection(inverse) : dir);
+    cell=gridCell(hit.part,inside);
+  }
+  return {...hit, point, ...(cell && {cell}), canGrab, canDamage,
     allowed:tool===2 ? canGrab : canDamage};
 }
