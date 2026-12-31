@@ -77,7 +77,11 @@ for(const g of groups){
 }
 console.log('peak RSS MB',process.resourceUsage().maxRSS/1024)
 import {simulate} from './fall.mjs'
-if(process.argv.includes('--lab')){
+if(process.argv.includes('--p2')){
+  assert.ok(!precut)
+  const {measure}=await import('./p2.mjs')
+  await measure(groups.find(g=>!g.anchored).parts.flat(),pitch)
+}else if(process.argv.includes('--lab')){
   assert.ok(!precut)
   const {run}=await import('./lab.mjs')
   await run(groups.find(g=>!g.anchored).parts.flat(),pitch)

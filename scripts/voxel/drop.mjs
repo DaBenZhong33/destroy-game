@@ -38,14 +38,15 @@ function voxelShape(group,p){
 }
 
 const ready=R.init()
-export async function drop(cells,p,opts){
+export async function drop(cells,p,opts,observe){
   assertPitch(p)
   await ready
   // 堆叠碎块的穿地检查失败时，用更小的物理步长重新求解一次。
-  return simulateDrop(cells,p,opts,4)??simulateDrop(cells,p,opts,2)
+  return simulateDrop(cells,p,opts,4,observe)??simulateDrop(cells,p,opts,2,observe)
 }
 
-function simulateDrop(cells,p,opts,maxStride){
+function simulateDrop(cells,p,opts,maxStride,observe){
+  const meter=observe&&{hz:240/maxStride,steps:0,events:0,pairs:0}
   const world=new R.World({x:0,y:-9.81,z:0})
   const events=new R.EventQueue(true)
   const hz=240
@@ -104,9 +105,11 @@ function simulateDrop(cells,p,opts,maxStride){
         piece.spin=body.angvel()
         piece.center=body.worldCom()
       }
+      if(meter)meter.steps++
       world.step(events)
       const contacts=new Map()
       events.drainContactForceEvents(e=>{
+        if(meter)meter.events++
         if(e.totalForceMagnitude()<=0)return
         const a=live.get(e.collider1()),b=live.get(e.collider2())
         if(!a||!b){
@@ -119,6 +122,7 @@ function simulateDrop(cells,p,opts,maxStride){
         for(const [piece,other] of [[a,b],[b,a]]){
           if(tick<piece.eligible||piece.track.cells.length<2)continue
           const points=[]
+          if(meter)meter.pairs++
           world.contactPair(piece.col,other.col,(m,flip)=>{
             const normal=new Vector3().copy(m.normal()).multiplyScalar(flip?-1:1)
             for(let j=0;j<m.numContacts();j++){
@@ -139,6 +143,7 @@ function simulateDrop(cells,p,opts,maxStride){
         const {col,body,velocity,spin,center,track}=piece
         if(impact&&(!opts.damage||track.cells.length<2))continue
         const points=event.points??[]
+        if(meter&&!event.other)meter.pairs++
         if(!event.other)world.contactPair(ground,col,(m,flip)=>{
           for(let j=0;j<m.numContacts();j++){
             const a=flip?m.localContactPoint2(j):m.localContactPoint1(j)
@@ -177,17 +182,20 @@ function simulateDrop(cells,p,opts,maxStride){
     let top=0,largest=0,bottom=Infinity
     const unassigned=new Set(cells)
     const v=new Vector3()
+    let deepest
     for(const {body,track} of live.values()){
       const q=new Quaternion().copy(body.rotation()),t=body.translation()
       largest=Math.max(largest,track.cells.length)
       for(const c of track.cells){
         if(!unassigned.delete(c))throw Error('体素重复分配')
         v.set(c.x+.5,c.y+.5,c.z+.5).multiplyScalar(p).applyQuaternion(q)
+        if(meter&&v.y+t.y<bottom)deepest=track
         bottom=Math.min(bottom,v.y+t.y)
         top=Math.max(top,v.y+t.y+p/2)
       }
     }
     if(unassigned.size||!Number.isFinite(bottom))throw Error('体素丢失或坐标无效')
+    if(meter)observe({...meter,bottom,deepest:deepest.cells.length,count:live.size,largest},live)
     if(bottom < -p){
       if(maxStride===4)return null
       throw Error('体素穿地：'+bottom)
