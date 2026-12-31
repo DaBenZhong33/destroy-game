@@ -2,6 +2,8 @@ import {chromium} from 'playwright'
 import {PNG} from 'pngjs'
 import assert from 'node:assert/strict'
 import {thresholds} from './materials.mjs'
+import baseline from '../../docs/nyc/i15-contacts.json' with {type:'json'}
+const sample=baseline.runs.find(r=>r.group==='full')
 const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
 try{
   for(const [width,height] of [[1200,800],[390,844]]){
@@ -67,9 +69,9 @@ try{
     assert.ok(changed>width*height*.01)
     const stats=page.locator('#stats')
     console.log(width,changed,await stats.textContent())
-    assert.match(await stats.textContent(),/· 1638 块 · 596447 格/)
+    assert.ok((await stats.textContent()).endsWith(`· ${sample.count} 块 · ${sample.remaining} 格`))
     assert.match(await page.locator('header b + small').textContent(),/有配筋 · 最大块 91%/)
-    assert.match(await stats.textContent(),/互撞复裂 [1-9]\d* 次/)
+    assert.ok((await stats.textContent()).includes(`互撞复裂 ${sample.mutual} 次`))
     await page.selectOption('#scene','glass')
     await page.waitForSelector('header b:has-text("单窗")')
     await page.waitForSelector('#stats:has-text("192 格")')

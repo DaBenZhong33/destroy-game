@@ -26,7 +26,7 @@ function hull(group,p,axis){
     .setMass(group.length*p**3).setFriction(.55)
 }
 
-function voxelShape(group,p){
+export function voxelShape(group,p,axis){
   const coords=new Int32Array(group.length*3)
   let i=0
   for(const c of group){
@@ -34,7 +34,13 @@ function voxelShape(group,p){
     coords[i++]=c.y
     coords[i++]=c.z
   }
-  return R.ColliderDesc.voxels(coords,{x:p,y:p,z:p})
+  const size={x:p,y:p,z:p}
+  if(!axis)return R.ColliderDesc.voxels(coords,size)
+  // 薄玻璃同轴同层。仅缩小法向厚度，补回格心偏移，保留原来的逐格质量。
+  size[axis]=p*glassDepth
+  const shift=(group[0][axis]+.5)*p*(1-glassDepth)
+  return R.ColliderDesc.voxels(coords,size)
+    .setTranslation(axis==='x'?shift:0,0,axis==='z'?shift:0).setMass(group.length*p**3)
 }
 
 function velocityAt(piece,point,v){
@@ -72,6 +78,7 @@ function simulateDrop(cells,p,opts,retry,observe){
   const events=new R.EventQueue(true)
   const hz=240
   const large=cells.length*p**3>=28
+  let hasCore=false
   const mutual=opts.damage&&opts.mutual!==false
   let maxStride=retry?2:4
   world.timestep=1/hz
@@ -98,7 +105,9 @@ function simulateDrop(cells,p,opts,retry,observe){
   function sampleImpact(piece,other,local,normal,sign,points){
     piece.rotation??=piece.body.rotation()
     piece.translation??=piece.body.translation()
-    const point=new Vector3().copy(local).applyQuaternion(piece.rotation).add(piece.translation)
+    const point=new Vector3().copy(local)
+    if(piece.offset)point.add(piece.offset)
+    point.applyQuaternion(piece.rotation).add(piece.translation)
     const relative=velocityAt(piece,point,first).sub(velocityAt(other,point,second))
     point.speed=sign*relative.dot(normal)*Math.sqrt(other.mass/(piece.mass+other.mass))
     if(point.speed>piece.rule.threshold)points.push(point)
@@ -112,8 +121,9 @@ function simulateDrop(cells,p,opts,retry,observe){
     }
     const body=world.createRigidBody(desc)
     const rule=materialRule(group,opts,priorRule)
-    const approximate=parent&&group.length*p**3<28&&rule.kind!=='brick'
-    const shape=approximate||rule.axis?hull(group,p,rule.axis):voxelShape(group,p)
+    // 主体尚在时，凸包会填满凹口甚至包住相邻碎块。整组沿用原体素形状。
+    const approximate=!hasCore&&(rule.axis||parent&&group.length*p**3<28&&rule.kind!=='brick')
+    const shape=approximate?hull(group,p,rule.axis):voxelShape(group,p,rule.axis)
     if(rule.kind==='brick')shape.setDensity(materials.brick.density)
     // 单格和仅撞地组同样订阅，保持 Rapier 力事件顺序，排除无效查询放在回调内。
     const col=world.createCollider(shape.setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS),body)
@@ -125,9 +135,12 @@ function simulateDrop(cells,p,opts,retry,observe){
       body.enableCcd(true)
       body.setAngvel(parent.angvel(),true)
     }
+    const offsetInBody=hasCore&&rule.axis?col.translationWrtParent():null
+    // 细步长堆叠中，多层薄片接触仍易反复转动，只给它们所在的接触岛增加迭代。
+    if(offsetInBody&&maxStride<4)body.setAdditionalSolverIterations(4)
     const track={cells:group,axis:rule.axis,step:Math.ceil(tick/4),frames:[]}
     tracks.push(track)
-    live.set(col.handle,{body,col,track,rule,mass:body.mass(),eligible:parent?tick+rule.cooldown*hz:0})
+    live.set(col.handle,{body,col,track,rule,offset:offsetInBody,mass:body.mass(),eligible:parent?tick+rule.cooldown*hz:0})
   }
 
   try{
@@ -215,6 +228,8 @@ function simulateDrop(cells,p,opts,retry,observe){
           bondDamage.push({step:Math.ceil((tick+stride)/4),brick,mortar:lost.length-brick})
         }
         if(parts.length===1)continue
+        // 按首次分裂判定一次。最大块不足一成时已整体散架，保留原有小块近似。
+        if(large&&track.step===0)hasCore=parts.some(g=>g.length*10>=cells.length)
         // 大体积首撞后若没有过半的主体，且互撞无法继续解开大块，直接细分堆叠步长。
         if(large&&!mutual&&track.step===0&&parts.every(g=>g.length*2<=cells.length))maxStride=retry?1:2
         breaks.push({step:Math.ceil((tick+stride)/4),mutual:!!event.other,parts:parts.length,

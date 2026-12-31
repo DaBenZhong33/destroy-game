@@ -8,6 +8,7 @@ import {createRubble} from '../../src/game/physics/rubble.ts'
 import {createSignPhysics} from '../../src/game/physics/sign.ts'
 import {pitch} from './pitch.mjs'
 import baseline from '../../docs/nyc/p2-contacts-before.json' with {type:'json'}
+import voxelBaseline from '../../docs/nyc/i15-contacts.json' with {type:'json'}
 
 const zero=new Vector3(),one=new Vector3(1,1,1)
 function pose(body){
@@ -61,9 +62,9 @@ async function building(cells,p,options,seconds){
   if(options.height<=2.6)assert.equal(count,1)
   if(options.mutual===false)assert(!breaks.some(b=>b.mutual))
   if(seconds===4&&options.height===10&&options.mutual&&options.rebar){
-    assert.equal(count,1638)
+    assert.equal(count,282)
     assert.equal(largest,545156)
-    assert(breaks.some(b=>b.mutual))
+    assert.equal(breaks.filter(b=>b.mutual).length,137)
   }
   const sample=motion(duration),point=new Vector3()
   for(const {track,end} of survivors){
@@ -129,16 +130,29 @@ async function fragments(group){
 
 function verify(group,run){
   const before=baseline.runs.find(r=>r.group===group)
+  const pile=['full','plain','ground','bothOff'].includes(group)
+  if(run.attempts)assert.equal(run.attempts.length,1,group+' 发生穿地重算')
+  if(pile){
+    assert(run.attempts[0].bottom>=0,group+' 格心穿地')
+    assert(run.count>1&&run.splits>0,group+' 未发生破碎')
+    assert.equal(run.mutual>0,group==='full'||group==='plain',group+' 互撞复裂')
+    if(run.awake!==undefined){
+      assert(run.quietStep!==null&&run.tailMm<=1,group+' 末段仍有运动')
+      assert.equal(run.awake,0,group+' 碎块未自然休眠')
+      return
+    }
+  }
+  // 只有 10 米四组改变了碰撞几何，其他组继续逐项对照 P2 优化前的数据。
+  const expectedRun=pile?voxelBaseline.runs.find(r=>r.group===group):before
   const fields=run.attempts?['duration','first','remaining','count','largest','splits','mutual']:
     ['impacts','splits','bodies','boxes','volume','penetrationMm','endMm','settled']
   for(const field of [...fields,'quietStep','tailMm']){
-    assert.equal(run[field],before[field],group+' '+field)
+    assert.equal(run[field],expectedRun[field],group+' '+field)
   }
   if(run.attempts){
-    assert.equal(run.attempts.length,1,group+' 发生穿地重算')
-    const expected=before.attempts.at(-1),actual=run.attempts[0]
+    const expected=expectedRun.attempts.at(-1),actual=run.attempts[0]
     for(const field of ['hz','steps','bottom','deepest','events'])assert.equal(actual[field],expected[field],group+' '+field)
-    assert(actual.pairs<expected.pairs,group+' 未减少流形查询')
+    assert(actual.pairs<before.attempts.at(-1).pairs,group+' 未减少流形查询')
   }else if(group!=='low')assert(run.starts<before.starts,group+' 未减少接触上报')
 }
 
@@ -153,7 +167,7 @@ export async function measure(cells,p=pitch){
   for(let round=1;round<=3;round++)for(const [group,opts] of Object.entries(cases)){
     const raw=opts?await building(cells,p,{...preset,...opts},extended?30:4):await fragments(group)
     const run=JSON.parse(JSON.stringify(raw,(_,v)=>typeof v==='number'?+v.toFixed(6):v))
-    if(!extended)verify(group,run)
+    verify(group,run)
     console.log(round,group,JSON.stringify(run))
     report.runs.push({round,group,...run})
     await writeFile(output,JSON.stringify(report,null,2)+'\n')
