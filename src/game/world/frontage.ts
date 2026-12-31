@@ -88,7 +88,7 @@ export function frontage() {
     }
     return { fronts, syncFronts, frontSigns:mounts.signs };
   }
-  return { add, finish };
+  return { add, finish, fronts };
 }
 
 // 路口轮廓带有约半度的测绘偏转。碰撞和切削用短轴对齐分段，贴图仍沿测绘方向连续取样。

@@ -46,7 +46,7 @@ export interface Part extends MeshRule {
   height: number;
   depth: number;
   kind: 'floor' | 'wall' | 'step' | 'rail' | 'fixture' | 'furniture' | 'voxel';
-  grid?: {group:string; pitch:number};
+  grid?: {group:string; pitch:number; origin?:{x:number;y:number;z:number}};
   profile?: Part[];
   // 门洞独立于已侧开的门扇，入口定位不再取门扇的实际占地。
   doorway?: PartBox;
